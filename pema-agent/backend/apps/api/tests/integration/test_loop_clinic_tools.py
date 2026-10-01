@@ -8,6 +8,8 @@ records what it was given.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from sqlalchemy import text
 
@@ -81,7 +83,7 @@ async def test_dat_lich_la_de_xuat_nhan_vien_xac_nhan_thi_lich_moi_duoc_dat_va_t
 
         items = await loop.wait_review_items(2)
 
-        (proposal,) = [i for i in items if (i["payload"] or {}).get("proposal") == "appointment"]
+        (proposal,) = [i for i in items if _is_appointment_proposal(i)]
         assert proposal["status"] == "pending"
         assert await _appointments_at(loop, "2026-10-05 09:30") == 0, "đề xuất chưa phải lịch hẹn"
         assert loop.bot.sent == []
@@ -107,6 +109,11 @@ async def test_staff_assistant_khong_nhan_tool_phong_kham(make_loop: LoopFactory
         offered = set(tool_keys(model.calls[0]))
         assert not offered & set(CLINIC_TOOL_KEYS)
         assert "get_datetime" in offered
+
+
+def _is_appointment_proposal(item: dict[str, Any]) -> bool:
+    payload: Any = item.get("payload")
+    return isinstance(payload, dict) and payload.get("proposal") == "appointment"  # type: ignore[reportUnknownMemberType]
 
 
 async def _appointments_at(loop: Loop, local_start: str) -> int:

@@ -185,7 +185,9 @@ async def test_a_bare_app_never_serves_a_staff_route_to_an_anonymous_caller(
             if p["in"] == "query" and p.get("required")
         }
         resp = await client.get(_fill_path(path), params=params)
-        body = resp.json()["error"]["code"]
+        envelope: Any = resp.json()
+        assert "error" in envelope, f"{path} answered {resp.status_code} with data"
+        body = envelope["error"]["code"]
         if path.startswith(UNWIRED_WHEN_BARE_PREFIXES):
             assert (resp.status_code, body) == (501, "not_implemented"), path
         elif resp.status_code == 401:
