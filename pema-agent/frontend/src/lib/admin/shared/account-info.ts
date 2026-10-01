@@ -1,0 +1,7 @@
+// ported from: web/src/dashboard-api-client.ts (type AccountInfo)
+//
+// The original read this from `GET /api/overview`. Here the signed-in shell builds it from
+// `GET /api/v1/admin/accounts` (`AccountOut.running` = online) and shares it through
+// `AccountsProvider`, so every admin page filters by account without its own request.
+
+export type AccountInfo = { id: string; label: string; enabled: boolean; online: boolean };
