@@ -38,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pema.api import dashboard_password_store as password_store
 from pema.api import dashboard_session_store as session_store
 from pema.api.client_ip import resolve_client_ip
+from pema.api.request_id import clean_request_id
 from pema.clinic import audit
 from pema.clinic.actions._common import now
 from pema.clinic.actions.outbound import OutboundDelivery
@@ -465,7 +466,7 @@ def action_context(request: Request, user: CurrentUser) -> ActionContext:
     """``ActionContext`` of the signed-in staff member. ``Idempotency-Key`` is read from the header (the
     routes that accept it declare it in OpenAPI; reading it here keeps every route's signature unchanged)."""
     return user.action_context(
-        request_id=request.headers.get("x-request-id"),
+        request_id=clean_request_id(request.headers.get("x-request-id")),
         idempotency_key=(request.headers.get("idempotency-key") or None),
     )
 

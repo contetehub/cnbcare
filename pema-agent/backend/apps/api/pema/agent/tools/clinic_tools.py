@@ -92,8 +92,13 @@ async def _verified_patient_code(actions: AgentFacingClinicActions, ctx: ToolCon
 async def _conversation_ref(actions: AgentFacingClinicActions, ctx: ToolContext) -> str | None:
     """The Inbox conversation of this turn, so a review item can be sent from (``record_inbound_message`` is
     idempotent on ``update_id``: the message is already recorded, the answer carries the conversation id)."""
+    # ``ctx.message`` is the message AS THE MODEL SEES IT: the sender name and the text are already masked
+    # (``[NGUOI_1]``, ``[SDT_1]``). ``record_inbound_message`` upserts the channel identity, so handing it the
+    # masked name would overwrite the real display name with a placeholder. It only needs the update id (the
+    # message is already recorded), so the personal content is dropped (SECURITY-REVIEW-AI01 SEC-07).
+    lookup = ctx.message.model_copy(update={"sender_name": "", "text": ""})
     try:
-        ref = await actions.record_inbound_message(_action_context(ctx), ctx.message)
+        ref = await actions.record_inbound_message(_action_context(ctx), lookup)
     except Exception as err:
         log.warning("conversation of the turn not found", err=err)
         return None
