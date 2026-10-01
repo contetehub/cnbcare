@@ -8,7 +8,7 @@ Needs ``PEMA_TEST_DATABASE_URL`` for the parts that touch the database.
 
 from __future__ import annotations
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from pydantic import SecretStr
@@ -16,10 +16,10 @@ from sqlalchemy import create_engine, text
 
 from pema.api import dashboard_auth as auth
 from pema.api import dashboard_password_store as store
+from pema.api.clinic_testing import ACCOUNT_PASSWORD
 from pema.clinic.actions.seed_demo import SeedResult
 from pema.clinic.models import UserAccount
 from pema.clinic.rbac import passwords
-from pema.clinic.testing import ACCOUNT_PASSWORD
 from pema.core.db import ClinicDatabase
 from pema_contracts.auth import LoginRequest
 from pema_contracts.errors import DomainError, ErrorCode
@@ -208,7 +208,7 @@ async def test_an_owner_resets_another_account_and_every_session_of_it_ends(
     assert caught.value.code is ErrorCode.FORBIDDEN
 
 
-async def _add_user(db: ClinicDatabase, world: SeedResult, email: str) -> object:
+async def _add_user(db: ClinicDatabase, world: SeedResult, email: str) -> UUID:
     from pema.clinic import audit
 
     user_id = uuid4()

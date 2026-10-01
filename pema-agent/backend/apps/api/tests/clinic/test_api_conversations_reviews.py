@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 from uuid import uuid4
 
@@ -10,9 +11,9 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from pema.api.clinic_testing import ClientFactory, fresh_start, record_inbound
 from pema.clinic.actions import AppointmentProposalRequest, ClinicAgentFacingActions, FakeOutboundDelivery
 from pema.clinic.actions.seed_demo import SeedResult
-from pema.clinic.testing import ClientFactory, fresh_start, record_inbound
 from pema.core.db import ClinicDatabase
 from pema_contracts.actions import ActionContext
 from pema_contracts.channel import SendResult, SendStatus
@@ -446,7 +447,7 @@ async def test_an_agent_appointment_proposal_becomes_an_appointment_only_when_st
             job_id=f"job-{uuid4().hex}",
             patient_ref="P025",
             conversation_ref=str(ref.conversation_id),
-            starts_at=start,
+            starts_at=datetime.fromisoformat(start),
             doctor_id=world_a.users["doctor.mai"],
         ),
     )
@@ -487,7 +488,7 @@ async def test_a_proposal_that_now_conflicts_stays_pending_and_books_nothing(
             job_id=f"job-{uuid4().hex}",
             patient_ref="P025",
             conversation_ref=str(ref.conversation_id),
-            starts_at=start,
+            starts_at=datetime.fromisoformat(start),
             doctor_id=world_a.users["doctor.mai"],
         ),
     )
@@ -519,7 +520,7 @@ async def test_reception_cannot_confirm_a_proposal_a_doctor_confirms_only_their_
             job_id=f"job-{uuid4().hex}",
             patient_ref="P025",
             conversation_ref=str(ref.conversation_id),
-            starts_at=fresh_start(11),
+            starts_at=datetime.fromisoformat(fresh_start(11)),
             doctor_id=world_a.users["doctor.mai"],
         ),
     )

@@ -7,8 +7,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from pema.api.clinic_testing import ACCOUNT_PASSWORD
 from pema.clinic.actions.seed_demo import CASES, USERS, SeedResult, seed_demo
-from pema.clinic.testing import ACCOUNT_PASSWORD
 from pema.core.db import ClinicDatabase
 from pema_contracts.roles import Role
 

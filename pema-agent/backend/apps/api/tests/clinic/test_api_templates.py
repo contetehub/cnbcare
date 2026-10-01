@@ -8,8 +8,8 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 
+from pema.api.clinic_testing import ClientFactory
 from pema.clinic.actions.seed_demo import SeedResult
-from pema.clinic.testing import ClientFactory
 from pema.core.db import ClinicDatabase
 
 pytestmark = pytest.mark.db

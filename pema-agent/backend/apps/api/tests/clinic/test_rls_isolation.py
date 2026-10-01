@@ -7,12 +7,12 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import CursorResult, Engine
 from sqlalchemy.exc import DBAPIError
 
+from pema.api.clinic_testing import ClientFactory, fresh_start
 from pema.clinic.actions import ClinicAgentFacingActions
 from pema.clinic.actions.seed_demo import SeedResult
-from pema.clinic.testing import ClientFactory, fresh_start
 from pema.core.db import ClinicDatabase
 from pema_contracts.actions import ActionContext
 from pema_contracts.roles import ActorType
@@ -76,10 +76,12 @@ async def test_a_row_of_another_clinic_cannot_be_written_or_changed(
             text("UPDATE clinic.patient SET full_name = 'hijacked' WHERE clinic_id = :c"),
             {"c": world_b.clinic_id},
         )
+        assert isinstance(updated, CursorResult)
         assert updated.rowcount == 0
         deleted = await session.execute(
             text("DELETE FROM clinic.patient WHERE clinic_id = :c"), {"c": world_b.clinic_id}
         )
+        assert isinstance(deleted, CursorResult)
         assert deleted.rowcount == 0
     with admin.connect() as conn:
         assert (

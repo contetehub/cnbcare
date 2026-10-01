@@ -16,9 +16,9 @@ from pydantic import SecretStr
 
 from pema.api import dashboard_auth as auth
 from pema.api import dashboard_session_store as sessions
+from pema.api.clinic_testing import ACCOUNT_PASSWORD, DEMO_NOW, JWT_SECRET
 from pema.clinic.actions import _common
 from pema.clinic.actions.seed_demo import SeedResult
-from pema.clinic.testing import ACCOUNT_PASSWORD, DEMO_NOW, JWT_SECRET
 from pema.core.db import ClinicDatabase
 from pema_contracts.auth import LoginRequest
 from pema_contracts.errors import DomainError, ErrorCode

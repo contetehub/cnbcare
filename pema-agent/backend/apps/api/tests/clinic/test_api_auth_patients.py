@@ -8,8 +8,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from pema.api.clinic_testing import ACCOUNT_PASSWORD, ClientFactory
 from pema.clinic.actions.seed_demo import SeedResult
-from pema.clinic.testing import ACCOUNT_PASSWORD, ClientFactory
 
 pytestmark = pytest.mark.db
 
@@ -235,7 +235,7 @@ async def test_patient_360_joins_context_and_stays_traceable_to_the_source_recor
     with admin.begin() as conn:  # other tests book P027; the overdue case needs it without a future visit
         conn.execute(
             text(
-                "UPDATE clinic.appointment SET status = 'cancelled' WHERE patient_id = :p AND status = 'booked'"
+                "UPDATE clinic.appointment SET status = 'cancelled' WHERE patient_id = :p AND status IN ('booked', 'confirmed', 'arrived', 'in_progress')"
             ),
             {"p": world_a.patients["P027"]},
         )
@@ -253,7 +253,8 @@ async def test_patient_360_joins_context_and_stays_traceable_to_the_source_recor
 
     p025 = (await cs.get(f"/api/v1/patients/{world_a.patients['P025']}/360")).json()
     assert p025["conversations"], "P025 has an Inbox conversation"
-    assert p025["conversations"][0]["has_pending_review"] is True
+    seeded = next(c for c in p025["conversations"] if c["id"] == str(world_a.conversation_id))
+    assert seeded["has_pending_review"] is True
     assert {c["kind"] for c in p025["consents"]} == {"messaging"}
 
 

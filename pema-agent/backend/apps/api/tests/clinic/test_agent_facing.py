@@ -12,9 +12,9 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from pema.api.clinic_testing import DEMO_NOW, ClientFactory, fresh_start, record_inbound
 from pema.clinic.actions import AppointmentProposalRequest, ClinicAgentFacingActions, EscalationRequest
 from pema.clinic.actions.seed_demo import SeedResult
-from pema.clinic.testing import DEMO_NOW, ClientFactory, fresh_start, record_inbound
 from pema.core.db import ClinicDatabase
 from pema_contracts.actions import ActionContext
 from pema_contracts.appointments import AppointmentCreate

@@ -44,7 +44,9 @@ def test_agent_submit_belongs_to_the_agent_and_scheduler_only() -> None:
 
 
 def test_every_permission_code_is_granted_to_someone() -> None:
-    granted = set().union(*ROLE_PERMISSIONS.values(), AGENT_PERMISSIONS)
+    granted: set[Permission] = set()
+    for permissions in (*ROLE_PERMISSIONS.values(), AGENT_PERMISSIONS):
+        granted |= permissions
     assert set(Permission) - granted == set()
 
 

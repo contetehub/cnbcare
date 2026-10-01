@@ -48,6 +48,8 @@ def _before_flush(session: Session, _ctx: object, _instances: object) -> None:
 def _before_commit(session: Session) -> None:
     if session.in_nested_transaction():
         return  # releasing a SAVEPOINT is not the commit of the unit of work
+    # ``before_commit`` runs BEFORE the final flush: look at what is still pending as well
+    _before_flush(session, None, None)
     if session.info.get(_MUTATED) and not session.info.get(_AUDITED):
         raise AuditMissingError("clinic data changed without an audit_log row in the same transaction")
 

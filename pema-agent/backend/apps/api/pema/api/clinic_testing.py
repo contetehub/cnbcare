@@ -1,5 +1,7 @@
 """Test support for everything that needs the clinic database (package B1; not imported by production code).
 
+It lives in ``pema.api`` because it builds the whole application, which ``pema.clinic`` may not import.
+
 New module, like ``pema_contracts.testing``. It holds the fixtures that every DB-backed test of the clinic
 shares, so the conftest files only import them:
 
@@ -12,7 +14,7 @@ shares, so the conftest files only import them:
 * ``demo_clock``: freezes the action clock at the demo day 2026-09-20 09:00 (+07:00);
 * ``app``, ``client_factory``: the FastAPI app wired to ``db`` and an async HTTP client per signed-in user.
 
-The module is a pytest plugin by import: ``from pema.clinic.testing import db, world_a  # noqa: F401``.
+The module is a pytest plugin by import: ``from pema.api.clinic_testing import db, world_a  # noqa: F401``.
 """
 
 from __future__ import annotations

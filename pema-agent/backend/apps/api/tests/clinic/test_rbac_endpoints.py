@@ -14,9 +14,9 @@ from uuid import uuid4
 
 import pytest
 
+from pema.api.clinic_testing import ClientFactory
 from pema.clinic import actions
 from pema.clinic.actions.seed_demo import SeedResult
-from pema.clinic.testing import ClientFactory
 from pema.core.db import ClinicDatabase
 from pema_contracts.actions import ActionContext
 from pema_contracts.errors import DomainError, ErrorCode

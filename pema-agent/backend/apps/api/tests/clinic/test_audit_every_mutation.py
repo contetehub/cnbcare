@@ -3,21 +3,21 @@
 
 from __future__ import annotations
 
+from typing import Any
 from uuid import uuid4
 
 import httpx
 import pytest
 from fastapi import FastAPI
-from fastapi.routing import APIRoute
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 
+from pema.api.clinic_testing import ACCOUNT_PASSWORD, ClientFactory, fresh_start, record_inbound
 from pema.clinic import audit
 from pema.clinic.actions import FakeOutboundDelivery
 from pema.clinic.actions.seed_demo import SeedResult
 from pema.clinic.models import Patient
-from pema.clinic.testing import ACCOUNT_PASSWORD, ClientFactory, fresh_start, record_inbound
 from pema.core.db import ClinicDatabase
 from pema_contracts.actions import ActionContext
 from pema_contracts.roles import ActorType
@@ -58,12 +58,10 @@ MUTATIONS: dict[str, str] = {
 def test_the_table_covers_every_mutating_route_of_the_clinic_api(app: FastAPI) -> None:
     """A new POST/PATCH/PUT/DELETE route without an audit expectation fails here."""
     mutating = {
-        route.unique_id
-        for route in app.routes
-        if isinstance(route, APIRoute)
-        and route.tags
-        and str(route.tags[0]) in B1_TAGS
-        and route.methods & {"POST", "PATCH", "PUT", "DELETE"}
+        operation["operationId"]
+        for item in app.openapi()["paths"].values()
+        for method, operation in item.items()
+        if method in {"post", "patch", "put", "delete"} and set(operation["tags"]) & B1_TAGS
     }
     assert mutating == set(MUTATIONS)
 
@@ -120,7 +118,7 @@ async def test_every_mutating_call_leaves_an_audit_row_tagged_with_its_request_i
         reception,
         "PATCH",
         f"/patients/{patient['id']}",
-        json={"version": 1, "source": "mẫu"},
+        json={"version": 1, "phone": "0000000123"},
     )
     await call(
         "patients_record_consent",
@@ -131,7 +129,7 @@ async def test_every_mutating_call_leaves_an_audit_row_tagged_with_its_request_i
     )
 
     doctor = str(world_a.users["doctor.mai"])
-    appts = []
+    appts: list[dict[str, Any]] = []
     for _ in range(3):
         created = await call(
             "appointments_create_appointment",
@@ -218,19 +216,20 @@ async def test_every_mutating_call_leaves_an_audit_row_tagged_with_its_request_i
     conv = f"/conversations/{ref.conversation_id}"
     await call("conversations_mark_conversation_read", cs, "POST", f"{conv}/read")
     await call("conversations_send_message", cs, "POST", f"{conv}/messages", json={"text": "Chào bạn."})
+    version = (await cs.get(f"/api/v1{conv}")).json()["version"]
     await call(
         "conversations_update_conversation",
         cs,
         "PATCH",
         conv,
-        json={"version": 4, "assigned_user_id": str(world_a.users["cs.thu"])},
+        json={"version": version, "assigned_user_id": str(world_a.users["cs.thu"])},
     )
 
     from pema.clinic.actions import ClinicAgentFacingActions
-    from pema_contracts.review import ReviewItemCreate, ReviewKind
+    from pema_contracts.review import ReviewItemCreate, ReviewItemOut, ReviewKind
 
     agent = ActionContext(clinic_id=world_a.clinic_id, actor_type=ActorType.AGENT)
-    items = []
+    items: list[ReviewItemOut] = []
     for n in range(3):
         items.append(
             await ClinicAgentFacingActions(db).create_review_item(

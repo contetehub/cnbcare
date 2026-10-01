@@ -9,8 +9,8 @@ from datetime import datetime, timedelta
 import httpx
 import pytest
 
+from pema.api.clinic_testing import ClientFactory, fresh_start
 from pema.clinic.actions.seed_demo import SeedResult
-from pema.clinic.testing import ClientFactory, fresh_start
 
 pytestmark = pytest.mark.db
 
