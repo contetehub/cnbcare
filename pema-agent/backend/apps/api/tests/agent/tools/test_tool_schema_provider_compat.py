@@ -21,7 +21,7 @@ Forced deviation: the original read ``asSchema(tool.inputSchema).jsonSchema`` (w
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -35,7 +35,7 @@ from pema_contracts.common import JsonObject
 def _every_node(node: object, path: str) -> Iterator[tuple[str, dict[str, Any]]]:
     """Every node of the JSON Schema tree, with a path so the error message points at the exact place."""
     if isinstance(node, list):
-        for i, child in enumerate(node):  # pyright: ignore[reportUnknownArgumentType, reportUnknownVariableType]
+        for i, child in enumerate(cast("list[object]", node)):
             yield from _every_node(child, f"{path}[{i}]")
         return
     if not isinstance(node, dict):
@@ -56,9 +56,7 @@ async def schemas() -> AsyncIterator[list[tuple[str, JsonObject]]]:
     """Switch on the infrastructure of the 3 tools that have a gate, so the scan sees ALL the tools and does not
     silently skip exactly the tool that is broken."""
     reset_runtime_settings_kv()
-    await update_image_settings(
-        ImageSettingsUpdate(base_url="https://router.test", model="m", api_key="k")
-    )
+    await update_image_settings(ImageSettingsUpdate(base_url="https://router.test", model="m", api_key="k"))
     kb = FakeKbAvailability({"agent-test"})
     registry = DefaultToolRegistry(make_tool_deps(kb_availability=kb, sidecar_configured=lambda: True))
     tools = await registry.build_agent_tools(make_tool_context())

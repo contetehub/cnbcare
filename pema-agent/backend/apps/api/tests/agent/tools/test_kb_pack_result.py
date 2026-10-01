@@ -100,5 +100,7 @@ def test_bat_bien_cung_quet_31_co_doan_x_201_muc_tran_luon_khong_vuot_ngan_sach(
         for tran in range(300, 2301, 10):
             kq = dong_goi_theo_ngan_sach(doan, tran)
             so_to_hop += 1
-            assert len(kq) <= tran, f"do_dai_doan={do_dai_doan} tran={tran} -> dài {len(kq)} (vượt {len(kq) - tran})"
+            assert len(kq) <= tran, (
+                f"do_dai_doan={do_dai_doan} tran={tran} -> dài {len(kq)} (vượt {len(kq) - tran})"
+            )
     assert so_to_hop > 6000, f"phải quét đủ nhiều tổ hợp, thực tế {so_to_hop}"

@@ -362,13 +362,13 @@ class FakeKnowledge:
 class FakeKbAvailability:
     def __init__(self, agents: set[str] | None = None, any_source: bool = False) -> None:
         self.agents = agents or set()
-        self._any = any_source
+        self.has_any = any_source
 
     def agent_has_sources(self, agent_id: str) -> bool:
         return agent_id in self.agents
 
     def any_source(self) -> bool:
-        return self._any
+        return self.has_any
 
 
 class FakeScheduleParser:

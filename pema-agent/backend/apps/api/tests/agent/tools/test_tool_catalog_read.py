@@ -13,7 +13,7 @@ from pema.agent.tools.testing import FakeKbAvailability, make_scope, make_tool_d
 from pema.agent.tools.tool_catalog_read import read_tool_definitions
 
 
-def _kb_spec(kb: FakeKbAvailability | None = None):  # noqa: ANN202
+def _kb_spec(kb: FakeKbAvailability | None = None):
     deps = make_tool_deps(kb_availability=kb or FakeKbAvailability())
     return next(t for t in read_tool_definitions(deps) if t.key == "kb_search")
 
@@ -41,5 +41,7 @@ def test_kb_search_available_asks_the_agent_scope_or_the_account_wide_scope_for_
 
     spec = _kb_spec(FakeKbAvailability(set(), any_source=True))
     assert spec.available is not None
-    assert spec.available(make_scope(agent_id="")) is True, "kho đã có nguồn: trang Tools không biết agent nào"
+    assert spec.available(make_scope(agent_id="")) is True, (
+        "kho đã có nguồn: trang Tools không biết agent nào"
+    )
     assert spec.available(make_scope(agent_id="agent-b")) is False, "hai nhánh không bao giờ lẫn nhau"

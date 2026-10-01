@@ -1,24 +1,25 @@
 # ported from: src/server/routes/tool-routes.ts and src/server/routes/image-routes.ts
 """Tool catalogue, source-chain settings and image generation settings (package D4 implements).
 
-``GET /admin/tools`` uses the SAME ``ToolRegistry.check_availability`` as the engine, so the page never shows a
-tool as usable that the model did not receive. Per-account and per-agent switches are changed through
-``PATCH /admin/accounts/{id}`` and ``PATCH /admin/agents/{id}`` (``disabled_tools``).
+``GET /admin/tools`` uses the SAME ``ToolRegistry.check_availability`` as the engine, so the page never
+shows a tool as usable that the model did not receive. Per-account and per-agent switches are changed
+through ``PATCH /admin/accounts/{id}`` and ``PATCH /admin/agents/{id}`` (``disabled_tools``).
 
 Forced deviations (Hono + zod -> FastAPI + pydantic; global module state -> injected services):
 
-* the routes read what they need from ``ToolsAdminServices`` (the registry, the account and agent stores, the static
-  channel capabilities, the clinic of the request), installed by the composition root through
+* the routes read what they need from ``ToolsAdminServices`` (the registry, the account and agent stores,
+  the static channel capabilities, the clinic of the request), installed by the composition root through
   ``install_tools_admin_services`` and overridable in tests with ``app.dependency_overrides``;
 * the original answered ``400`` for an unknown ``agentId`` / ``accountId`` ("do not silently fall back to the
   personal channel"); the shared error vocabulary has ``validation_failed`` (HTTP 422) for that, same meaning;
-* ``PATCH`` of the Brave key / image key is write-only: nothing here ever returns a secret, and the audit log line
-  records WHICH fields changed, never a value (the original rule);
-* ``POST /image-gen/test`` (draws a real picture to prove the model name) is not in the OpenAPI skeleton of
-  package A, so it is not served here: open item for package G (it costs money, it needs a deliberate contract).
+* ``PATCH`` of the Brave key / image key is write-only: nothing here ever returns a secret, and the audit
+  log line records WHICH fields changed, never a value (the original rule);
+* ``POST /image-gen/test`` (draws a real picture to prove the model name) is not in the OpenAPI skeleton
+  of package A, so it is not served here: open item for package G (it costs money, it needs a deliberate
+  contract).
 
-The role/permission check (RBAC) is package B1's dependency on the admin routers; it is not re-implemented here.
-"""
+The role/permission check (RBAC) is package B1's dependency on the admin routers; it is not re-implemented
+here."""
 
 from __future__ import annotations
 
@@ -70,8 +71,9 @@ JINA_STEP_ID = "jina"
 
 
 class ChannelCapabilitiesProvider(Protocol):
-    """Static capabilities of a channel KIND (package C1 for the Bot API, C2 for the personal channel). The Tools
-    page needs them for an account that is not running, where there is no channel object to ask."""
+    """Static capabilities of a channel KIND (package C1 for the Bot API, C2 for the personal channel).
+    The Tools page needs them for an account that is not running, where there is no channel object to
+    ask."""
 
     def capabilities_for(self, kind: ChannelKind) -> ChannelCapabilities: ...
 
@@ -114,18 +116,19 @@ async def _build_scope(
 ) -> tuple[ToolScope, AccountConfig | None, AgentProfile | None]:
     """The scope for ``GET /admin/tools``.
 
-    With a valid ``agent_id`` the REAL scope of that agent comes back, so ``kb_search.available`` answers "has THIS
-    agent got a source": without this the agent edit page (where the source was just assigned) would still say "not
-    usable". The ``account_id`` gives the channel of exactly the account being viewed; without it the Tools page of an
-    account would show 15 usable tools and "Send file" would stay green while the model running on a Bot account does
-    not receive it: the very class of bug the ``available`` flag exists to stop, only on the channel axis.
+    With a valid ``agent_id`` the REAL scope of that agent comes back, so ``kb_search.available`` answers
+    "has THIS agent got a source": without this the agent edit page (where the source was just assigned)
+    would still say "not usable". The ``account_id`` gives the channel of exactly the account being
+    viewed; without it the Tools page of an account would show 15 usable tools and "Send file" would stay
+    green while the model running on a Bot account does not receive it: the very class of bug the
+    ``available`` flag exists to stop, only on the channel axis.
 
-    An ``agent_id`` / ``account_id`` that does not exist is an ERROR, never a silent fallback to "no agent" /
-    "personal channel": silently turning a wrong id into "unknown" sets a trap for the next debugging session, the
-    numbers shown stay "plausible" but belong to the wrong context.
+    An ``agent_id`` / ``account_id`` that does not exist is an ERROR, never a silent fallback to "no
+    agent" / "personal channel": silently turning a wrong id into "unknown" sets a trap for the next
+    debugging session, the numbers shown stay "plausible" but belong to the wrong context.
 
-    A request with NO agent uses the EMPTY agent id as the deliberate convention "which agent is unknown": ``kb_search``
-    then asks "does the store have any source at all" instead of "sources of which agent".
+    A request with NO agent uses the EMPTY agent id as the deliberate convention "which agent is unknown":
+    ``kb_search`` then asks "does the store have any source at all" instead of "sources of which agent".
     """
     clinic_id = services.clinic_id()
     account: AccountConfig | None = None
@@ -149,8 +152,8 @@ async def _build_scope(
 
 
 def _profile_disabled_keys(account: AccountConfig | None, agent: AgentProfile | None) -> frozenset[str]:
-    """Keys switched off by the policy profile of the account and agent being viewed (the restrictive one wins).
-    Nothing is viewed -> nothing is claimed blocked."""
+    """Keys switched off by the policy profile of the account and agent being viewed (the restrictive one
+    wins). Nothing is viewed -> nothing is claimed blocked."""
     if account is None and agent is None:
         return frozenset()
     account_key = account.policy_profile if account is not None else PolicyProfileKey.STAFF_ASSISTANT
@@ -172,8 +175,8 @@ async def list_tools(
     blocked = _profile_disabled_keys(account, agent)
     items: list[ToolOut] = []
     for spec in services.registry.definitions():
-        # ``usable`` = is the infrastructure ready (unlike on/off per account). Without it the UI would show a tool
-        # switched on while the model never receives it.
+        # ``usable`` = is the infrastructure ready (unlike on/off per account). Without it the UI would
+        # show a tool switched on while the model never receives it.
         availability = services.registry.check_availability(spec, scope)
         blocked_by_policy = spec.key in blocked
         usable = availability.usable and not blocked_by_policy
@@ -307,8 +310,8 @@ async def update_image_gen(body: ImageGenSettingsUpdate, services: Services) -> 
 
 @router.delete("/image-gen", status_code=status.HTTP_204_NO_CONTENT, summary="Drop the image-gen override")
 async def clear_image_gen(services: Services) -> None:
-    # Wipe everything INCLUDING the key: PATCH keeps the old key when the field is empty, so removing a key needs its
-    # own action.
+    # Wipe everything INCLUDING the key: PATCH keeps the old key when the field is empty, so removing a
+    # key needs its own action.
     await clear_image_settings()
     log.info("Xóa cấu hình vẽ ảnh từ dashboard")
 

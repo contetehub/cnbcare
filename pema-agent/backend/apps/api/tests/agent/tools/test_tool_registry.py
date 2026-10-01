@@ -29,7 +29,11 @@ from pema.agent.tools.testing import (
 from pema.agent.tools.tool_catalog import TOOL_KEYS
 from pema.agent.tools.tool_policy_tags import TOOL_POLICY_TAGS, tool_keys_blocked_in_patient_channel
 from pema.agent.tools.tool_registry import DefaultToolRegistry
-from pema.config.runtime_image_settings import ImageSettingsUpdate, clear_image_settings, update_image_settings
+from pema.config.runtime_image_settings import (
+    ImageSettingsUpdate,
+    clear_image_settings,
+    update_image_settings,
+)
 from pema.config.runtime_settings_kv import reset_runtime_settings_kv
 from pema.config.runtime_tuning_settings import (
     StaticTuningProvider,
@@ -73,7 +77,9 @@ class _Env:
         channel: RecordingChannel | None = None,
         profile: PolicyProfileKey = PolicyProfileKey.STAFF_ASSISTANT,
     ) -> Mapping[str, AgentTool]:
-        ctx = self.context(disabled_tools, agent_disabled, isolated=isolated, channel=channel, profile=profile)
+        ctx = self.context(
+            disabled_tools, agent_disabled, isolated=isolated, channel=channel, profile=profile
+        )
         return await self.registry.build_agent_tools(ctx)
 
     def context(
@@ -197,7 +203,9 @@ async def test_tool_registry_an_unknown_key_in_disabled_tools_does_not_crash_nor
 # can never widen the rights of an account, even when that agent was created carelessly.
 
 
-async def test_tool_registry_agent_disables_a_tool_it_is_gone_even_if_the_account_enables_it(env: _Env) -> None:
+async def test_tool_registry_agent_disables_a_tool_it_is_gone_even_if_the_account_enables_it(
+    env: _Env,
+) -> None:
     """agent tắt tool thì mất, dù account bật"""
     tools = await env.build([], ["web_search"])
     assert "web_search" not in tools, "agent tắt phải thắng"
@@ -238,7 +246,9 @@ async def test_tool_registry_nobody_disabling_anything_gives_the_full_set_the_co
     assert len(tools) == len(TOOL_KEYS) - len(GATED_TOOLS)
 
 
-async def test_tool_registry_an_unknown_key_in_the_agent_disabled_list_does_not_crash_either(env: _Env) -> None:
+async def test_tool_registry_an_unknown_key_in_the_agent_disabled_list_does_not_crash_either(
+    env: _Env,
+) -> None:
     """key lạ trong danh sách tắt của AGENT cũng không làm crash"""
     tools = await env.build([], ["khong-ton-tai-2"])
     assert len(tools) == len(TOOL_KEYS) - len(GATED_TOOLS)
@@ -326,7 +336,8 @@ async def test_tool_registry_a_bot_channel_turn_never_receives_the_8_tools_it_ca
         assert key not in tools, f"kênh bot không được có {key}"
     assert "get_datetime" in tools
     availability = env.registry.check_availability(
-        next(t for t in env.registry.definitions() if t.key == "send_file"), make_scope(channel=bot_capabilities())
+        next(t for t in env.registry.definitions() if t.key == "send_file"),
+        make_scope(channel=bot_capabilities()),
     )
     assert availability.usable is False
     assert availability.hint == "Zalo Bot API không hỗ trợ"
@@ -356,11 +367,20 @@ async def test_tool_registry_patient_channel_receives_no_media_or_web_tool_even_
     for key in MEDIA_AND_WEB_TOOL_KEYS:
         assert key not in tools, f"patient_channel không được có {key}"
     # Text-only tools stay: nothing is deleted from the feature set, the profile only filters
-    for key in ("get_datetime", "save_memory", "schedule_task", "add_reaction", "tag_member", "get_group_info"):
+    for key in (
+        "get_datetime",
+        "save_memory",
+        "schedule_task",
+        "add_reaction",
+        "tag_member",
+        "get_group_info",
+    ):
         assert key in tools
 
 
-async def test_tool_registry_staff_assistant_receives_the_media_and_web_tools_like_zalo_agent(env: _Env) -> None:
+async def test_tool_registry_staff_assistant_receives_the_media_and_web_tools_like_zalo_agent(
+    env: _Env,
+) -> None:
     """staff_assistant: nhận đủ tool ảnh/video/tài liệu/web như zalo-agent gốc"""
     env.sidecar.configured = True
     await _configure_image_gen()
