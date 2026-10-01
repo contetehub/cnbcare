@@ -42,7 +42,9 @@ class BotAccountManager:
         settings: ZaloBotSettings,
         clinic_slug_of: Callable[[UUID], Awaitable[str | None]] | None = None,
         client_factory: ClientFactory | None = None,
+        listen: bool = True,
     ) -> None:
+        self._listen = listen
         self._accounts = accounts
         self._router = router
         self._registry = registry
@@ -87,6 +89,7 @@ class BotAccountManager:
             registry=self._registry,
             webhook=await self._webhook_for(config.clinic_id, config.id),
             client_factory=self._client_factory,
+            listen=self._listen,
         )
         self._running[key] = running
         return True
