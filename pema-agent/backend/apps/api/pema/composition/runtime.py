@@ -68,7 +68,7 @@ from pema.mcp.mcp_server_store import PgMcpServerStore
 from pema.mcp.mcp_tool_provider import mcp_tool_provider
 from pema.middleware.message_batcher import StorePendingInbox
 from pema.middleware.redis_backends import RedisPendingBatchStore, RedisThreadRunChain, RedisTurnQueue
-from pema.middleware.redis_ops import AsyncRedisOps
+from pema.middleware.redis_ops import AsyncRedisOps, make_redis_client
 from pema.middleware.thread_run_chain import ClinicThreadLock
 from pema.policy.gateway import SqlPolicyGateway
 from pema.policy.hooks import ClinicPolicyHooks
@@ -172,7 +172,7 @@ def build_runtime(
     database = db or ClinicDatabase(
         settings.database_url if role is ProcessRole.API else settings.worker_database_url
     )
-    redis_client = Redis.from_url(redis_url or settings.redis_url, decode_responses=True)  # pyright: ignore[reportUnknownMemberType]
+    redis_client: Redis = make_redis_client(redis_url or settings.redis_url)
     ops = AsyncRedisOps(redis_client)
     chain = RedisThreadRunChain(ops)
     turn_queue = RedisTurnQueue(ops, chain)

@@ -56,17 +56,22 @@ async def _assert_inbox_and_history(loop: Loop) -> None:
     assert inbound == 1
     await loop.wait_for(lambda: _history_rows(loop), "reply written to agent.history after it was sent")
     await loop.wait_for(lambda: _usage_rows(loop), "turn closed with a usage row")
-    steps = await _count(loop, "SELECT count(*) FROM agent.usage_steps")
+    steps = await _count(
+        loop,
+        f"SELECT count(*) FROM agent.usage_steps s JOIN agent.usage u ON u.id = s.turn_id AND u.clinic_id = s.clinic_id WHERE u.account_id = '{loop.account_id}'",
+    )
     assert steps == 2
     await loop.wait_for(lambda: _outbound_rows(loop), "the sent reply recorded in the Inbox of record")
 
 
 async def _history_rows(loop: Loop) -> bool:
-    return await _count(loop, "SELECT count(*) FROM agent.history WHERE account_id = 'bot-loop'") >= 2
+    return (
+        await _count(loop, f"SELECT count(*) FROM agent.history WHERE account_id = '{loop.account_id}'") >= 2
+    )
 
 
 async def _usage_rows(loop: Loop) -> bool:
-    return await _count(loop, "SELECT count(*) FROM agent.usage WHERE account_id = 'bot-loop'") == 1
+    return await _count(loop, f"SELECT count(*) FROM agent.usage WHERE account_id = '{loop.account_id}'") == 1
 
 
 async def _outbound_rows(loop: Loop) -> bool:
