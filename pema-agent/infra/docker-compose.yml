@@ -241,7 +241,18 @@ services:
       OLLAMA_HOST: http://ollama:11434
       PEMA_LLM_MODEL_PULL: ${PEMA_LLM_MODEL_PULL:-hf.co/Qwen/Qwen3-8B-GGUF:Q5_K_M}
       PEMA_EMBED_MODEL_PULL: ${PEMA_EMBED_MODEL_PULL:-bge-m3}
-    entrypoint: ["/bin/sh", "-c", "ollama pull \"$$PEMA_LLM_MODEL_PULL\" && ollama pull \"$$PEMA_EMBED_MODEL_PULL\""]
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-16384}
+    # Also creates the short alias `pema-chat` with an explicit num_ctx: without it Ollama loads the GGUF's own
+    # (very large) context and spills layers to the CPU on a 12 GB card (measured, see the Ubuntu guide).
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        ollama pull "$$PEMA_LLM_MODEL_PULL"
+        ollama pull "$$PEMA_EMBED_MODEL_PULL"
+        { echo "FROM $$PEMA_LLM_MODEL_PULL"; echo "PARAMETER num_ctx $$OLLAMA_CONTEXT_LENGTH"; } > /tmp/Modelfile
+        ollama create pema-chat -f /tmp/Modelfile
 
 volumes:
   pg-data:

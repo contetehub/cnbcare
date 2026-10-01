@@ -2,12 +2,12 @@
 
 Dành cho người quản trị máy. Gói F viết, dựa trên `docker-compose.yml` và các script trong `infra/`.
 
-**Trạng thái kiểm chứng (đọc trước).** Phần Docker/compose/Postgres/Redis/migration/sao lưu đã được chạy thử
-thật (kết quả ở báo cáo của gói F). Phần **driver NVIDIA, Ollama trên GPU, llama-server, Tailscale/WireGuard,
-ufw, NUT/UPS chưa được chạy trên máy Ubuntu thật có RTX 3060** (môi trường dựng gói F là Windows, không có GPU
-Ubuntu). Các lệnh dưới đây theo tài liệu chính thức của từng sản phẩm; mỗi mục có bước "kiểm tra" để bạn tự
-xác nhận. Con số VRAM là **ước tính**, đo lại bằng `nvidia-smi` trên máy thật. Chỗ nào ghi "(roadmap)" là kế
-hoạch, chưa dùng trong vận hành.
+**Trạng thái kiểm chứng (đọc trước).** Đã chạy thật: Docker/compose, Postgres+pgvector, Redis, role, migration,
+sao lưu/khôi phục, và container Ollama dùng GPU RTX 3060 12 GB (Docker Desktop trên Windows) với Qwen3-8B Q5_K_M và
+bge-m3 (số đo ở mục 5). **Chưa chạy trên máy Ubuntu thật:** cài driver NVIDIA, NVIDIA Container Toolkit, Ollama cài
+trực tiếp, llama-server, Tailscale/WireGuard, ufw, NUT/UPS, timer systemd. Các lệnh đó theo tài liệu chính thức của
+từng sản phẩm; mỗi mục có bước "kiểm tra" để bạn tự xác nhận. Chỗ nào ghi "(roadmap)" là kế hoạch, chưa dùng
+trong vận hành. Mã hóa age/gpg của sao lưu chưa chạy thử (chỉ nhánh bản không mã hóa).
 
 Quyết định đã chốt (PLAN-AI01 mục 8): PC chạy Ubuntu cài hẳn; LLM qua Ollama, sau chuyển llama-server; vị trí
 server (phòng khám hay cloud VN) chưa quyết nên tài liệu này viết cho cả hai.
@@ -185,6 +185,14 @@ cảm tính.
 | bge-m3 (567M tham số, fp16) | ~1,2 GB |
 | Bộ đệm tính toán, CUDA context | ~1 GB |
 | **Tổng** | **~11,3 GB** (Q5_K_M: ~10,4 GB) |
+
+**Đã đo thật (gói F, RTX 3060 12 GB, Ollama trong Docker, Windows có màn hình dùng chung GPU nên con số bất lợi hơn
+Ubuntu không màn hình).** Qwen3-8B Q5_K_M với `num_ctx 16384`, `OLLAMA_NUM_PARALLEL=2`, flash attention, KV q8_0:
+`ollama ps` báo `pema-chat` 8,2 GB (100% GPU) và `bge-m3` 664 MB (100% GPU); `nvidia-smi` tổng 9,5 GB đã dùng. Ước tính
+ở bảng trên hơi cao (~10,4 GB). **Bài học quan trọng:** gọi thẳng mô hình `hf.co/Qwen/Qwen3-8B-GGUF:Q5_K_M` mà không đặt
+`num_ctx` thì Ollama nạp ngữ cảnh 40960 của GGUF, mô hình phình ra 13 GB và **18% chuyển sang CPU**, chậm đi nhiều.
+Vì vậy luôn dùng tên `pema-chat` (do `infra/scripts/pull-models.sh` và dịch vụ `ollama-pull` tạo, có `PARAMETER num_ctx`)
+và đặt `LLM_MODEL=pema-chat`. Q6_K chưa đo.
 
 Sát giới hạn khi dùng Q6_K với 2 luồng; nếu `nvidia-smi` báo gần đầy hoặc Ollama chuyển một phần lớp sang CPU
 (`ollama ps` cột PROCESSOR không còn `100% GPU`), hạ một trong: `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_CONTEXT_LENGTH=8192`,
