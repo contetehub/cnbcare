@@ -62,12 +62,21 @@ describes, only at a much smaller scale than the original bug (LIMIT = so_luong,
 real, raise ``HE_SO_LAY_DU``, do not change the architecture."""
 
 
+KHOANG_CACH_VECTOR_TOI_DA: Final = 0.6
+"""Largest cosine DISTANCE (1 - similarity) at which a chunk still counts as a vector match. Without a cut-off
+a nearest-neighbour search ALWAYS returns ``so_luong`` chunks, however unrelated, so the ``kb_search`` tool
+could never say "nothing found" (the keyword side returns only real matches, which is what the original did).
+[ESTIMATE] NOT measured on bge-m3 with real clinic text: it must be calibrated against a real Ollama before
+the pilot (open item); a vector that is NaN (an all-zero vector) never passes."""
+
+
 async def tim_theo_vector(
     session: AsyncSession,
     clinic_id: UUID,
     vector_cau_hoi: list[float],
     source_ids: list[str],
     so_luong: int,
+    khoang_cach_toi_da: float = KHOANG_CACH_VECTOR_TOI_DA,
 ) -> list[KetQuaFts]:
     """The VECTOR ranking: nearest chunks by cosine distance, only inside ``source_ids`` (filtered in the
     WHERE, same lesson as ``tim_theo_tu_khoa``). Chunks without a stored vector are not candidates.
@@ -84,9 +93,10 @@ async def tim_theo_vector(
             text(
                 "SELECT c.id FROM agent.kb_chunk c "
                 "WHERE c.clinic_id = :c AND c.source_id = ANY(:ids) AND c.embedding IS NOT NULL "
+                "AND (c.embedding <=> CAST(:v AS vector)) <= :max_d "
                 "ORDER BY (c.embedding <=> CAST(:v AS vector)) + 0, c.id LIMIT :n"
             ),
-            {"c": clinic_id, "ids": source_ids, "v": vector_literal(vector_cau_hoi), "n": so_luong},
+            {"c": clinic_id, "ids": source_ids, "v": vector_literal(vector_cau_hoi), "n": so_luong, "max_d": khoang_cach_toi_da},
         )
     ).all()
     return [KetQuaFts(chunk_id=int(r[0])) for r in rows]
