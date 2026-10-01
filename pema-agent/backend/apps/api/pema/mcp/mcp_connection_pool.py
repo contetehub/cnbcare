@@ -40,6 +40,8 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from uuid import UUID
 
+from pema.agent.tools.tool_failure_result import ket_qua_loi as tool_failure_result
+from pema.agent.tools.wrap_untrusted_content import wrap_untrusted_content
 from pema.config.runtime_tuning_settings import get_tuning_bool, get_tuning_int
 from pema.mcp.mcp_agent_binding import McpBindingCache, McpBindingStore
 from pema.mcp.mcp_client_connect import ConnectConfig, ConnectFn, McpConnection, connect_server
@@ -59,7 +61,6 @@ from pema.mcp.mcp_types import (
     McpServerStatus,
     McpToolInfo,
 )
-from pema.mcp.mcp_untrusted_content import tool_failure_result, wrap_untrusted_content
 from pema.shared.logger import create_logger
 from pema_contracts.policy import PolicyProfileKey
 from pema_contracts.tools import ToolSpec

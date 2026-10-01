@@ -51,11 +51,6 @@ from typing import Any
 from uuid import UUID
 
 from pema.channels.deliver_chat_reply import DeliveryDeps, KetQuaGiao, deliver_chat_reply
-from pema.channels.policy_review_mirror import (
-    build_media_flag_item,
-    build_outbound_review_item,
-    build_red_flag_item,
-)
 from pema.channels.reply_quote import trich_dan_tu_tin
 from pema.channels.send_reply_in_parts import (
     EnqueueSend,
@@ -68,6 +63,11 @@ from pema.channels.turn_ports import (
     ImagePersister,
     SenderAwarePendingInbox,
     ThreadSummarizer,
+)
+from pema.policy.review import (
+    build_media_flag_item,
+    build_outbound_review_item,
+    build_red_flag_item,
 )
 from pema.shared.logger import create_logger
 from pema.shared.turn_log_context import TurnLogContext, run_in_turn_log_context
