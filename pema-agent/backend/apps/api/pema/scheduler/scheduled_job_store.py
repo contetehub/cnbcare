@@ -334,6 +334,39 @@ class ScheduledJobStore:
             )
             return bool(result.rowcount)  # type: ignore[attr-defined]
 
+    async def get_job_by_dedupe_key(
+        self, clinic_id: UUID, dedupe_key: str, *, session: AsyncSession | None = None
+    ) -> ScheduledJob | None:
+        """The job that holds ``dedupe_key`` in this clinic (the partial unique index makes it at most one)."""
+        async with use_session(self._db, clinic_id, session) as s:
+            row = (
+                (
+                    await s.execute(
+                        text(
+                            f"SELECT {JOB_COLUMNS} FROM agent.jobs "  # noqa: S608 - constant column list
+                            "WHERE clinic_id = :clinic_id AND dedupe_key = :dedupe_key"
+                        ),
+                        {"clinic_id": clinic_id, "dedupe_key": dedupe_key},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+        return None if row is None else row_to_job(row)
+
+    async def set_enabled_by_dedupe_key(self, clinic_id: UUID, dedupe_key: str, enabled: bool) -> bool:
+        """Switch a job on/off by the idempotency key of the CRM rule that created it (the scope is the key
+        itself: it is unique per clinic, so no IDOR path through a guessable id)."""
+        async with self._db.session(clinic_id) as s:
+            result = await s.execute(
+                text(
+                    "UPDATE agent.jobs SET enabled = :enabled "
+                    "WHERE clinic_id = :clinic_id AND dedupe_key = :dedupe_key"
+                ),
+                {"clinic_id": clinic_id, "dedupe_key": dedupe_key, "enabled": enabled},
+            )
+            return bool(result.rowcount)  # type: ignore[attr-defined]
+
     async def delete_job(self, clinic_id: UUID, account_id: str, thread_id: str, job_id: str) -> bool:
         # The run history is removed by the ``ON DELETE CASCADE`` of ``agent.job_runs`` (0002), where the
         # original needed a second DELETE because ``scheduled_job_runs.job_id`` was a plain TEXT. A job that

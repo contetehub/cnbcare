@@ -59,6 +59,12 @@ class PgSchedulerStore:
     async def list_jobs(self, clinic_id: UUID, account_id: str | None = None) -> list[ScheduledJob]:
         return await self._deps.job_list.list_jobs_for_account(clinic_id, account_id)
 
+    async def get_job_by_dedupe_key(self, clinic_id: UUID, dedupe_key: str) -> ScheduledJob | None:
+        return await self._deps.jobs.get_job_by_dedupe_key(clinic_id, dedupe_key)
+
+    async def set_enabled_by_dedupe_key(self, clinic_id: UUID, dedupe_key: str, enabled: bool) -> bool:
+        return await self._deps.jobs.set_enabled_by_dedupe_key(clinic_id, dedupe_key, enabled)
+
     async def set_enabled(
         self, clinic_id: UUID, account_id: str, thread_id: str, job_id: str, enabled: bool
     ) -> bool:
