@@ -70,7 +70,7 @@ export default function TuningPage() {
 
   useEffect(() => {
     void nap();
-    }, []);
+  }, []);
 
   // URL trống hoặc trỏ tới nhóm không tồn tại (gõ tay, link cũ) thì đưa về nhóm
   // đầu tiên. `replace` để nút Back không kẹt lại ở địa chỉ hỏng.

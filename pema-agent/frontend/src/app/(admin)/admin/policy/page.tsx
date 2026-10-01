@@ -43,37 +43,57 @@ function ProfileTable({ profiles }: { profiles: Schemas["PolicyProfile"][] }) {
     (p): p is Schemas["PolicyProfile"] => p !== undefined,
   );
   return (
-    <div className="gc-card overflow-x-auto">
-      <table className="w-full min-w-[640px] text-left text-[13px]">
-        <thead>
-          <tr className="border-b border-line text-[11px] tracking-wider text-ink-soft uppercase">
-            <th className="px-4 py-3 font-semibold">Quy tắc</th>
-            {ordered.map((p) => (
-              <th key={p.key} className="px-4 py-3 font-semibold">
-                {POLICY_PROFILE_LABEL[p.key]}
-                <span className="ml-1.5 font-mono text-[10px] text-ink-soft/70 normal-case">
-                  {p.key}
-                </span>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {POLICY_ROWS.map((row) => (
-            <tr key={row.key} className="border-b border-line/60 last:border-0">
-              <th scope="row" className="px-4 py-3 align-top font-medium text-ink">
-                {row.label}
-              </th>
+    <>
+      {/* Phone: one card per rule, the two profiles stacked (no wide table to scroll sideways) */}
+      <ul className="space-y-2 md:hidden">
+        {POLICY_ROWS.map((row) => (
+          <li key={row.key} className="gc-card p-3.5">
+            <div className="text-[13px] font-semibold text-ink">{row.label}</div>
+            <dl className="mt-2 space-y-2">
               {ordered.map((p) => (
-                <td key={p.key} className="px-4 py-3 align-top text-ink-soft">
-                  {row.text(p)}
-                </td>
+                <div key={p.key}>
+                  <dt className="text-[11px] font-semibold tracking-wide text-ink-soft uppercase">
+                    {POLICY_PROFILE_LABEL[p.key]}
+                  </dt>
+                  <dd className="text-[13px] text-ink">{row.text(p)}</dd>
+                </div>
+              ))}
+            </dl>
+          </li>
+        ))}
+      </ul>
+      <div className="gc-card hidden overflow-x-auto md:block">
+        <table className="w-full text-left text-[13px]">
+          <thead>
+            <tr className="border-b border-line text-[11px] tracking-wider text-ink-soft uppercase">
+              <th className="px-4 py-3 font-semibold">Quy tắc</th>
+              {ordered.map((p) => (
+                <th key={p.key} className="px-4 py-3 font-semibold">
+                  {POLICY_PROFILE_LABEL[p.key]}
+                  <span className="ml-1.5 font-mono text-[10px] text-ink-soft/70 normal-case">
+                    {p.key}
+                  </span>
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {POLICY_ROWS.map((row) => (
+              <tr key={row.key} className="border-b border-line/60 last:border-0">
+                <th scope="row" className="px-4 py-3 align-top font-medium text-ink">
+                  {row.label}
+                </th>
+                {ordered.map((p) => (
+                  <td key={p.key} className="px-4 py-3 align-top text-ink-soft">
+                    {row.text(p)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -216,7 +236,7 @@ export default function PolicyPage() {
             {assignments.length === 0 ? (
               <EmptyState title="Chưa có tài khoản hay agent nào" />
             ) : (
-              <ul className="grid gap-2 md:grid-cols-2">
+              <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
                 {assignments.map((item) => (
                   <li
                     key={`${item.kind}:${item.id}`}
@@ -258,7 +278,7 @@ export default function PolicyPage() {
             {data.pending.length === 0 ? (
               <EmptyState title="Không có liên kết nào chờ xác nhận" />
             ) : (
-              <ul className="grid gap-2 md:grid-cols-2">
+              <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
                 {data.pending.map((link) => (
                   <li
                     key={`${link.channel}:${link.external_user_id}`}
