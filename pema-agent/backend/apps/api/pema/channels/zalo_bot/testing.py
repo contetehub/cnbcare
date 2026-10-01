@@ -124,6 +124,10 @@ class FakeBotClient:
         self.webhook_url = url
         return {}
 
+    def release(self) -> None:
+        """Wake a hanging ``get_updates`` (it then returns ``None``)."""
+        self._release.set()
+
     async def aclose(self) -> None:
         self.closed = True
         self._release.set()
