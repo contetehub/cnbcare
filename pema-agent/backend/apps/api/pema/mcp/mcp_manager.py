@@ -99,6 +99,14 @@ class DefaultMcpManager:
             _log.error("mcp tool lookup failed", err=exc, agent_id=agent_id)
             return []
 
+    def tools_for_agent_in_clinic(self, clinic_id: UUID, agent_id: str) -> Sequence[ToolSpec]:
+        """``McpToolProvider.tools_for_agent_in_clinic``: exact for the clinic of the turn. Never raises."""
+        try:
+            return self._pool.tool_specs_for_agent_in_clinic(clinic_id, agent_id)
+        except Exception as exc:  # contract: never raises
+            _log.error("mcp tool lookup failed", err=exc, agent_id=agent_id)
+            return []
+
     def connected_server_ids(self, clinic_id: UUID) -> set[str]:
         """Servers of the clinic this process holds a live connection to."""
         return {server_id for clinic, server_id in self._pool.connected if clinic == clinic_id}
@@ -215,7 +223,7 @@ class DefaultMcpManager:
         gap."""
         if not get_tuning_bool("MCP_ENABLED") or self._loop_task is not None:
             return
-        self._provider.set_source(self.tools_for_agent)
+        self._provider.set_source(self.tools_for_agent, self.tools_for_agent_in_clinic)
         self._loop_task = asyncio.ensure_future(self._run())
 
     async def _run(self) -> None:

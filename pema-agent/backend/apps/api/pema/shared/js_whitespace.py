@@ -3,7 +3,8 @@
 Why a module of its own: ``channels/sanitize_reply_text`` (C2) and ``scheduler/silent_sentinel`` (S) must
 treat the sentinel line ``[SILENT]`` the same way, and the original had ONE ``trim()``/``\\s`` for both.
 Python's ``str.strip()`` / ``\\s`` is NOT the same set (JS includes U+FEFF; Python also matches
-U+001C..U+001F and U+0085), so a copy per package drifted: ``"\\ufeff[SILENT]"`` was a sentinel for one and not the other.
+U+001C..U+001F and U+0085), so a copy per package drifted: ``"\\ufeff[SILENT]"`` was a sentinel
+for one and not for the other.
 ``JS_WS_CHARS`` is the exact ECMAScript set; ``pema.channels.utf16_text`` re-exports these names.
 
 Pure module: no imports of the application.

@@ -113,6 +113,18 @@ class McpConnectionPool:
         self._allowed_profiles = allowed_profiles
         self.connected: dict[ServerKey, ConnectedServer] = {}
 
+    def tool_specs_for_agent_in_clinic(self, clinic_id: UUID, agent_id: str) -> list[ToolSpec]:
+        """The same as ``tool_specs_for_agent`` but exact for ONE clinic: agent ids repeat across clinics, so
+        the turn passes its own and only the bindings of that clinic count (no ambiguity, no fail-closed)."""
+        if not get_tuning_bool("MCP_ENABLED"):
+            return []
+        wanted = {key for key in self._bindings.servers_of_agent(agent_id) if key[0] == clinic_id}
+        specs: list[ToolSpec] = []
+        for key, server in self.connected.items():
+            if key in wanted:
+                specs.extend(server.specs)
+        return specs
+
     def tool_specs_for_agent(self, agent_id: str) -> list[ToolSpec]:
         """``mcpToolDefinitions``: tools of servers that are CONNECTED (in ``connected``) AND BOUND to this
         agent.
