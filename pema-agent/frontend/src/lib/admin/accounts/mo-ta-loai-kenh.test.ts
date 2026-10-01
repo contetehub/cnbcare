@@ -89,7 +89,10 @@ describe("mô tả loại kênh trên trang Accounts", () => {
       assert.ok(!m.global, `mẫu của "${key}" có cờ g - phép đo span không đọc được vị trí`);
       const kq = MO_TA_KENH_BOT.match(m);
       assert.ok(kq && kq.index !== undefined, `mô tả không nhắc tới giới hạn của "${key}"`);
-      assert.ok(kq[0].length > 0, `mẫu của "${key}" khớp chuỗi RỖNG - khẳng định rỗng, không đo gì`);
+      assert.ok(
+        kq[0].length > 0,
+        `mẫu của "${key}" khớp chuỗi RỖNG - khẳng định rỗng, không đo gì`,
+      );
       doanKhop.push({ key, dau: kq.index, cuoi: kq.index + kq[0].length });
     }
 
@@ -104,7 +107,11 @@ describe("mô tả loại kênh trên trang Accounts", () => {
     }
 
     assert.match(MO_TA_KENH_BOT, /Zalo Bot API/, "không nói rõ đây là giới hạn của nền tảng");
-    assert.match(MO_TA_KENH_BOT, /không có rủi ro bị khóa/i, "không nêu cái ĐƯỢC, người đọc chỉ thấy cái mất");
+    assert.match(
+      MO_TA_KENH_BOT,
+      /không có rủi ro bị khóa/i,
+      "không nêu cái ĐƯỢC, người đọc chỉ thấy cái mất",
+    );
   });
 
   it("mô tả kênh cá nhân vẫn cảnh báo rủi ro khóa nick", () => {

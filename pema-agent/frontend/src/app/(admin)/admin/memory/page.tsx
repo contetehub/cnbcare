@@ -7,7 +7,13 @@ import { api } from "@/lib/api/UNPORTED";
 import { PageHeader } from "@/components/admin/layout/page-header";
 import { IconBrain } from "@/components/admin/shared/dashboard-icons";
 import { AccountFilter, accountLabel } from "@/components/admin/shared/account-filter";
-import { Badge, EmptyRow, formatTime, ListToolbar, TableShell } from "@/components/admin/shared/ui-bits";
+import {
+  Badge,
+  EmptyRow,
+  formatTime,
+  ListToolbar,
+  TableShell,
+} from "@/components/admin/shared/ui-bits";
 
 export function MemoryPage({ accounts }: { accounts: AccountInfo[] }) {
   const [items, setItems] = useState<MemoryFactItem[]>([]);
@@ -48,7 +54,9 @@ export function MemoryPage({ accounts }: { accounts: AccountInfo[] }) {
         query={query}
         onQuery={setQuery}
         placeholder="Tìm trong nội dung hoặc subject ID..."
-        filter={<AccountFilter accounts={accounts} value={accountFilter} onChange={setAccountFilter} />}
+        filter={
+          <AccountFilter accounts={accounts} value={accountFilter} onChange={setAccountFilter} />
+        }
         page={page}
         hasMore={hasMore}
         onPage={setPage}
@@ -70,7 +78,9 @@ export function MemoryPage({ accounts }: { accounts: AccountInfo[] }) {
             <td className="max-w-md px-4 py-3 text-ink">{m.content}</td>
             {showAccountColumn && (
               <td className="px-4 py-3">
-                <Badge tone="gray" dot={false}>{accountLabel(accounts, m.accountId)}</Badge>
+                <Badge tone="gray" dot={false}>
+                  {accountLabel(accounts, m.accountId)}
+                </Badge>
               </td>
             )}
             <td className="px-4 py-3 text-ink-soft">{m.subjectId}</td>
@@ -81,7 +91,10 @@ export function MemoryPage({ accounts }: { accounts: AccountInfo[] }) {
             </td>
             <td className="px-4 py-3 text-ink-soft">{formatTime(m.createdAt)}</td>
             <td className="px-4 py-3">
-              <button onClick={() => remove(m)} className="text-[13px] text-red-600 dark:text-red-400 hover:underline">
+              <button
+                onClick={() => remove(m)}
+                className="text-[13px] text-red-600 hover:underline dark:text-red-400"
+              >
                 Xóa
               </button>
             </td>

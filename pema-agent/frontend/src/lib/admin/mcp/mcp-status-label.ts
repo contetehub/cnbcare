@@ -16,7 +16,11 @@
  * `Badge` ("green"/"amber"/...) - hàm này giữ THUẦN, không phụ thuộc UI, nơi
  * gọi (`mcp-server-row.tsx`) tự quy đổi sang tone của Badge.
  */
-import type { TrangThaiServer } from "../../../src/mcp/mcp-types.js";
+import type { Schemas } from "@/lib/api";
+
+// Deviation: the original imported the type from `src/mcp/mcp-types.ts`; the contract names it
+// `McpServerStatus` (same four values).
+type TrangThaiServer = Schemas["McpServerStatus"];
 
 export function nhanTrangThai(t: TrangThaiServer): { chu: string; tone: "ok" | "warn" | "muted" } {
   switch (t) {

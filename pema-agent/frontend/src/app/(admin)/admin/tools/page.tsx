@@ -1,22 +1,24 @@
 // ported from: web/src/pages/tools-page.tsx
 "use client";
 
+// Deviations: typed client; the catalog (`ToolOut`) already carries the layers the original combined by
+// hand (`disabled_for_account`, `disabled_for_agent`) plus `blocked_by_policy` (new: the account's policy
+// profile switches the tool off whatever the toggles say); the image-reading badge is derived from the
+// sidecar `enabled` flag because the contract has no `imageMode`.
+
+type ToolCatalogItem = Schemas["ToolOut"];
+type ManagedAccount = Schemas["AccountOut"];
+type ManagedAgent = Schemas["AgentOut"];
+type SearchSettings = Schemas["ToolChainSettings"];
+type FetchSettings = Schemas["ToolChainSettings"];
+type VisionSettings = Schemas["VisionSettingsOut"];
+type ImageGenSettings = Schemas["ImageGenSettingsOut"];
+
 import { useEffect, useMemo, useState } from "react";
-import type {
-  FetchSettings,
-  ImageGenSettings,
-  ManagedAccount,
-  ManagedAgent,
-  SearchSettings,
-  ToolCatalogItem,
-  VisionSettings,
-} from "@/lib/api/UNPORTED";
-import { api } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
 import { PageHeader } from "@/components/admin/layout/page-header";
-import {
-  IconBolt,
-  IconSliders,
-} from "@/components/admin/shared/dashboard-icons";
+import { IconBolt, IconSliders } from "@/components/admin/shared/dashboard-icons";
 import { SelectMenu } from "@/components/admin/shared/select-menu";
 import { Badge, ToggleKnob } from "@/components/admin/shared/ui-bits";
 import { ImageSettingsModal } from "@/components/admin/model/image-settings-modal";
@@ -35,17 +37,21 @@ const GROUP_META: Record<ToolCatalogItem["group"], { title: string; hint: string
 };
 
 /** Chế độ ảnh đang hiệu lực - hiện ngay trên dòng read_image cho khỏi phải đoán */
-const IMAGE_MODE_BADGE: Record<
-  VisionSettings["imageMode"],
-  { tone: "green" | "blue" | "amber"; text: string }
-> = {
-  native: { tone: "green", text: "Model tự đọc ảnh" },
+const IMAGE_MODE_BADGE = {
   describe: { tone: "blue", text: "Sidecar mô tả ảnh" },
-  hybrid: { tone: "blue", text: "Ảnh + mô tả từ sidecar" },
   blind: { tone: "amber", text: "Bot không đọc được ảnh" },
-};
+} as const;
 
-export function ToolsPage() {
+/** The catalog for one account: the BE resolves the account layer, the agent layer and the policy profile */
+function fetchTools(accountId: string, agentId?: string): Promise<ToolCatalogItem[]> {
+  return unwrap(
+    http.GET("/api/v1/admin/tools", {
+      params: { query: { account_id: accountId || undefined, agent_id: agentId } },
+    }),
+  );
+}
+
+export default function ToolsPage() {
   const [tools, setTools] = useState<ToolCatalogItem[]>([]);
   const [search, setSearch] = useState<SearchSettings | null>(null);
   const [fetchSettings, setFetchSettings] = useState<FetchSettings | null>(null);
@@ -65,34 +71,36 @@ export function ToolsPage() {
    * theo, VÀ loại kênh của account đang chọn quyết định tool nào bị chặn cứng
    * (tài khoản bot không gửi được file, không thả được cảm xúc...).
    */
-  const reloadTools = () => api.tools(undefined, accountId).then((res) => setTools(res.items));
+  const reloadTools = () => fetchTools(accountId).then(setTools);
 
   useEffect(() => {
     Promise.all([
-      api.tools(undefined, accountId),
-      api.accountsAdmin.list(),
-      api.vision(),
-      api.imageGen(),
+      fetchTools(accountId),
+      unwrap(http.GET("/api/v1/admin/accounts")),
+      unwrap(http.GET("/api/v1/admin/model/vision")),
+      unwrap(http.GET("/api/v1/admin/tools/image-gen")),
+      unwrap(http.GET("/api/v1/admin/tools/web_search")),
+      unwrap(http.GET("/api/v1/admin/tools/web_fetch")),
       // Tách lỗi riêng: nhãn "agent đang tắt" là thông tin PHỤ, còn
       // /api/agents có ghi DB (ensureDefaultAgent) nên dễ lỗi hơn các endpoint
       // kia. Để nó trong Promise.all chung thì nó hỏng là mất trắng cả trang.
       // Đánh dấu HỎNG thay vì trả mảng rỗng im lặng: mảng rỗng làm nhãn "Agent
       // đang tắt" biến mất, tức trang quay về đúng trạng thái SAI mà lớp tắt
       // theo agent vừa sinh ra để sửa - mà không có dấu hiệu nào.
-      api.agentsAdmin.list().catch(() => null),
+      unwrap(http.GET("/api/v1/admin/agents")).catch(() => null),
     ])
-      .then(([toolsRes, accountsRes, visionRes, imageRes, agentsRes]) => {
-        setTools(toolsRes.items);
-        setSearch(toolsRes.search);
-        setFetchSettings(toolsRes.fetch);
+      .then(([toolsRes, accountsRes, visionRes, imageRes, searchRes, fetchRes, agentsRes]) => {
+        setTools(toolsRes);
+        setSearch(searchRes);
+        setFetchSettings(fetchRes);
         setVision(visionRes);
         setImageGen(imageRes);
-        setAccounts(accountsRes.items);
-        setAgents(agentsRes?.items ?? []);
+        setAccounts(accountsRes);
+        setAgents(agentsRes ?? []);
         setAgentLoi(agentsRes === null);
-        if (accountsRes.items[0]) setAccountId(accountsRes.items[0].id);
+        if (accountsRes[0]) setAccountId(accountsRes[0].id);
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: unknown) => setError(errorMessage(e)));
   }, []);
 
   // Đổi account là phải nạp lại catalog: tool bị chặn cứng theo LOẠI KÊNH
@@ -105,10 +113,11 @@ export function ToolsPage() {
   // không gọi trùng với lượt nạp ở trên.
   useEffect(() => {
     if (!accountId) return;
-    api
-      .tools(undefined, accountId)
-      .then((res) => setTools(res.items))
-      .catch((e: Error) => setError(e.message));
+    fetchTools(accountId, accounts.find((a) => a.id === accountId)?.agent_id)
+      .then(setTools)
+      .catch((e: unknown) => setError(errorMessage(e)));
+    // `accounts` is read for the agent id only; the catalog reloads when the account changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accountId]);
 
   const account = useMemo(() => accounts.find((a) => a.id === accountId), [accounts, accountId]);
@@ -119,14 +128,11 @@ export function ToolsPage() {
    * không hiện lớp kia ra thì đây thành nơi báo sai, đúng lúc người dùng vào để
    * tra "sao bot không tra web được".
    */
-  const agent = useMemo(
-    () => agents.find((a) => a.id === account?.agentId),
-    [agents, account],
-  );
+  const agent = useMemo(() => agents.find((a) => a.id === account?.agent_id), [agents, account]);
 
   async function toggleTool(toolKey: string) {
     if (!account || saving) return;
-    const disabled = new Set(account.disabledTools);
+    const disabled = new Set(account.disabled_tools ?? []);
     if (disabled.has(toolKey)) disabled.delete(toolKey);
     else disabled.add(toolKey);
     // Lọc theo catalog vừa tải - cùng lý do với `agent-tools-section.tsx`: key
@@ -137,10 +143,15 @@ export function ToolsPage() {
     setSaving(toolKey);
     setError("");
     try {
-      const res = await api.accountsAdmin.update(account.id, { disabledTools });
-      setAccounts((prev) => prev.map((a) => (a.id === account.id ? res.account : a)));
+      const res = await unwrap(
+        http.PATCH("/api/v1/admin/accounts/{account_id}", {
+          params: { path: { account_id: account.id } },
+          body: { disabled_tools: disabledTools },
+        }),
+      );
+      setAccounts((prev) => prev.map((a) => (a.id === account.id ? res : a)));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setSaving(null);
     }
@@ -155,8 +166,8 @@ export function ToolsPage() {
     <>
       {agentLoi && (
         <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-[13px] leading-relaxed text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-          Chưa đọc được cấu hình agent, nên trang này chỉ đang hiện lớp TÀI KHOẢN.
-          Công cụ bị agent tắt sẽ không có nhãn - tải lại trang để xem đầy đủ.
+          Chưa đọc được cấu hình agent, nên trang này chỉ đang hiện lớp TÀI KHOẢN. Công cụ bị agent
+          tắt sẽ không có nhãn - tải lại trang để xem đầy đủ.
         </div>
       )}
       <PageHeader
@@ -180,7 +191,7 @@ export function ToolsPage() {
       />
 
       {error && (
-        <div className="mb-4 rounded-xl border border-red-100 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 px-4 py-2.5 text-[13px] text-red-700 dark:text-red-300">
+        <div className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-2.5 text-[13px] text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
           {error}
         </div>
       )}
@@ -200,11 +211,13 @@ export function ToolsPage() {
 
             <div className="gc-card divide-y divide-line">
               {items.map((tool) => {
-                const enabled = !account?.disabledTools.includes(tool.key);
+                const enabled = !account?.disabled_tools?.includes(tool.key);
                 // Công tắc ở đây chỉ là lớp ACCOUNT. Agent tắt thì model cũng
                 // không nhận được tool, dù công tắc này đang bật - phải nói ra,
                 // không thì trang này báo ngược với thực tế.
-                const agentTat = Boolean(agent?.disabledTools.includes(tool.key));
+                const agentTat = Boolean(
+                  tool.disabled_for_agent ?? agent?.disabled_tools?.includes(tool.key),
+                );
                 return (
                   // Không lồng button trong button (HTML không hợp lệ) nên hàng
                   // là div, Settings và toggle là 2 nút riêng - đúng bố cục GoClaw
@@ -220,43 +233,54 @@ export function ToolsPage() {
                         </code>
                         {tool.key === "web_search" && search && (
                           <Badge tone="blue" dot={false}>
-                            {search.provider === "brave"
+                            {search.steps?.some((x) => x.id === "brave" && x.enabled)
                               ? "Brave + DuckDuckGo"
                               : "DuckDuckGo (miễn phí)"}
                           </Badge>
                         )}
                         {tool.key === "read_image" && vision && (
-                          <Badge tone={IMAGE_MODE_BADGE[vision.imageMode].tone}>
-                            {IMAGE_MODE_BADGE[vision.imageMode].text}
+                          <Badge
+                            tone={IMAGE_MODE_BADGE[vision.enabled ? "describe" : "blind"].tone}
+                          >
+                            {IMAGE_MODE_BADGE[vision.enabled ? "describe" : "blind"].text}
                           </Badge>
                         )}
-                        {tool.key === "create_image" && imageGen?.configured && (
+                        {tool.key === "create_image" && imageGen?.enabled && imageGen.model && (
                           <Badge tone="blue" dot={false}>
                             {imageGen.model}
                           </Badge>
                         )}
                         {/* Bật mà thiếu hạ tầng thì model KHÔNG nhận được tool -
                             phải nói thẳng, không để người dùng tưởng bot có khả năng đó */}
-                        {!tool.available && <Badge tone="amber">Chưa dùng được</Badge>}
+                        {tool.blocked_by_policy && (
+                          <Badge tone="red">Bị chặn bởi hồ sơ chính sách</Badge>
+                        )}
+                        {!tool.blocked_by_policy && !tool.usable && (
+                          <Badge tone="amber">Chưa dùng được</Badge>
+                        )}
                         {agentTat && <Badge tone="amber">Agent đang tắt</Badge>}
                       </div>
-                      <p className="mt-0.5 text-[12px] leading-[1.6] text-ink-soft">{tool.description}</p>
-                      {!tool.available && tool.unavailableHint && (
-                        <p className="mt-1 text-[12px] leading-[1.6] text-amber-700 dark:text-amber-300">{tool.unavailableHint}</p>
+                      <p className="mt-0.5 text-[12px] leading-[1.6] text-ink-soft">
+                        {tool.description}
+                      </p>
+                      {!tool.usable && tool.hint && (
+                        <p className="mt-1 text-[12px] leading-[1.6] text-amber-700 dark:text-amber-300">
+                          {tool.hint}
+                        </p>
                       )}
                       {/* Bật công tắc này mà agent vẫn tắt thì model KHÔNG nhận
                           được tool - nói rõ và chỉ đường sửa, đừng để người dùng
                           gạt qua gạt lại ở đây mà không hiểu vì sao bot vẫn không làm được */}
                       {agentTat && enabled && (
                         <p className="mt-1 text-[12px] leading-[1.6] text-amber-700 dark:text-amber-300">
-                          Công tắc này đang bật nhưng agent "{agent?.name}" đã tắt công cụ, nên model vẫn
-                          không nhận được. Bật lại ở trang Agents.
+                          Công tắc này đang bật nhưng agent "{agent?.name}" đã tắt công cụ, nên
+                          model vẫn không nhận được. Bật lại ở trang Agents.
                         </p>
                       )}
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2.5">
-                      {tool.hasSettings && (
+                      {tool.has_settings && (
                         <button
                           type="button"
                           onClick={() => setSettingsFor(tool)}
@@ -273,8 +297,8 @@ export function ToolsPage() {
                         disabled={saving !== null}
                         onClick={() => toggleTool(tool.key)}
                         aria-label={`Bật tắt ${tool.label}`}
-                        title={tool.available ? undefined : tool.unavailableHint}
-                        className={`disabled:cursor-wait ${tool.available ? "" : "opacity-50"}`}
+                        title={tool.usable ? undefined : (tool.hint ?? undefined)}
+                        className={`disabled:cursor-wait ${tool.usable && !tool.blocked_by_policy ? "" : "opacity-50"}`}
                       >
                         <ToggleKnob on={enabled} />
                       </button>
@@ -314,17 +338,17 @@ export function ToolsPage() {
       {/* Danh sách tường minh, KHÔNG dùng "mọi key còn lại": thêm tool có
           settings riêng mà quên loại trừ ở đây là nó mở nhầm modal chuỗi web */}
       {settingsFor &&
-        !["read_image", "create_image"].includes(settingsFor.key) &&
+        ["web_search", "web_fetch"].includes(settingsFor.key) &&
         search &&
         fetchSettings && (
           <ToolChainSettingsModal
             tool={settingsFor}
-            search={search}
-            fetchSettings={fetchSettings}
+            settings={settingsFor.key === "web_search" ? search : fetchSettings}
             onClose={() => setSettingsFor(null)}
             onSaved={(next) => {
-              if (next.search) setSearch(next.search);
-              if (next.fetch) setFetchSettings(next.fetch);
+              if (settingsFor.key === "web_search") setSearch(next);
+              else setFetchSettings(next);
+              void reloadTools();
             }}
           />
         )}

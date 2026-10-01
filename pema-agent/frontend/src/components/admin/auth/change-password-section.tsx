@@ -46,7 +46,8 @@ export function ChangePasswordSection() {
 
     setDangGui(true);
     try {
-      if (!CHANGE_PASSWORD_SUPPORTED) throw new Error("Máy chủ chưa hỗ trợ đổi mật khẩu từ giao diện.");
+      if (!CHANGE_PASSWORD_SUPPORTED)
+        throw new Error("Máy chủ chưa hỗ trợ đổi mật khẩu từ giao diện.");
       setHienTai("");
       setMoi("");
       setNhapLai("");
@@ -66,23 +67,25 @@ export function ChangePasswordSection() {
           Mật khẩu dashboard
         </div>
         <p className="mt-1.5 max-w-3xl text-[13px] leading-[1.7] text-ink-soft">
-          Đổi mật khẩu đăng nhập trang này. Đổi xong, mọi thiết bị khác đang đăng nhập sẽ bị đăng xuất.
+          Đổi mật khẩu đăng nhập trang này. Đổi xong, mọi thiết bị khác đang đăng nhập sẽ bị đăng
+          xuất.
         </p>
       </div>
 
       {!CHANGE_PASSWORD_SUPPORTED && (
         <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
-          Chức năng đổi mật khẩu đang chờ máy chủ cung cấp. Trong lúc này, nhờ chủ phòng khám đặt lại mật khẩu.
+          Chức năng đổi mật khẩu đang chờ máy chủ cung cấp. Trong lúc này, nhờ chủ phòng khám đặt
+          lại mật khẩu.
         </div>
       )}
 
       {loi && (
-        <div className="mb-3 rounded-lg border border-red-100 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-[13px] text-red-700 dark:text-red-300">
+        <div className="mb-3 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-[13px] text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
           {loi}
         </div>
       )}
       {xong && (
-        <div className="mb-3 rounded-lg border border-emerald-100 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-[13px] text-emerald-800 dark:text-emerald-200">
+        <div className="mb-3 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
           {xong}
         </div>
       )}
@@ -109,8 +112,14 @@ export function ChangePasswordSection() {
             <span className="mt-2 block text-[12px] text-ink-soft">Tối thiểu 8 ký tự.</span>
           </label>
           <label className="block">
-            <span className="mb-2 block text-[13px] font-medium text-ink">Nhập lại mật khẩu mới</span>
-            <SecretInput value={nhapLai} onChange={setNhapLai} placeholder="Nhập lại mật khẩu mới" />
+            <span className="mb-2 block text-[13px] font-medium text-ink">
+              Nhập lại mật khẩu mới
+            </span>
+            <SecretInput
+              value={nhapLai}
+              onChange={setNhapLai}
+              placeholder="Nhập lại mật khẩu mới"
+            />
           </label>
         </div>
 

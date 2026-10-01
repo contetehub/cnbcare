@@ -19,7 +19,10 @@ function scheduleLabel(job: ScheduledJobItem): string {
  * rớt phiên, bot tắt cho thread) là đường DUY NHẤT người dùng biết job đang
  * hỏng vì job lỗi cố ý không nhắn gì - PHẢI hiện rõ, không phải trang trí.
  */
-function statusBadge(status: string | null): { tone: "blue" | "gray" | "green" | "red" | "amber"; text: string } {
+function statusBadge(status: string | null): {
+  tone: "blue" | "gray" | "green" | "red" | "amber";
+  text: string;
+} {
   switch (status) {
     case "ok":
       return { tone: "green", text: "Thành công" };
@@ -62,12 +65,14 @@ export function ScheduleJobRow({
   const [running, setRunning] = useState(false);
   const [runResult, setRunResult] = useState<string | null>(null);
   const status = statusBadge(job.lastStatus);
-  const canShowError = (job.lastStatus === "error" || job.lastStatus === "blocked") && job.lastError;
+  const canShowError =
+    (job.lastStatus === "error" || job.lastStatus === "blocked") && job.lastError;
 
   // Job chạy đủ suất thì `markRun` TỰ đặt enabled=0 + next_run_at=NULL
   // (scheduled-job-store.ts) - không phải người dùng tắt. Trước đây cả hai ca
   // cùng hiện "Đã tắt", đọc lên như thể ai đó vừa tắt một lịch còn hiệu lực.
-  const finished = !job.enabled && job.nextRunAt === null && job.maxRuns !== null && job.runCount >= job.maxRuns;
+  const finished =
+    !job.enabled && job.nextRunAt === null && job.maxRuns !== null && job.runCount >= job.maxRuns;
 
   // Bật lại job không còn mốc chạy kế là một công tắc RỖNG: `listDueJobs` lọc
   // `next_run_at IS NOT NULL` nên không tick nào thấy job đó nữa. Chặn ngay ở
@@ -79,9 +84,15 @@ export function ScheduleJobRow({
     setRunResult(null);
     try {
       const run = await onRun();
-      setRunResult(run ? `Kết quả chạy thử: ${run.status} - ${run.detail || "(không có mô tả)"}` : "Không ghi nhận được kết quả");
+      setRunResult(
+        run
+          ? `Kết quả chạy thử: ${run.status} - ${run.detail || "(không có mô tả)"}`
+          : "Không ghi nhận được kết quả",
+      );
     } catch (err) {
-      setRunResult(err instanceof ApiError ? err.message : "Chạy thử thất bại - xem log để biết chi tiết");
+      setRunResult(
+        err instanceof ApiError ? err.message : "Chạy thử thất bại - xem log để biết chi tiết",
+      );
     } finally {
       setRunning(false);
     }
@@ -116,12 +127,16 @@ export function ScheduleJobRow({
       <div className="text-[13px] leading-[1.6] text-ink-soft">
         {accountName && <>{accountName} · </>}
         {threadName} · Lần kế tiếp:{" "}
-        {job.enabled ? formatBotTime(job.nextRunAt, timezone) : finished ? "không còn lần nào" : "-"}
+        {job.enabled
+          ? formatBotTime(job.nextRunAt, timezone)
+          : finished
+            ? "không còn lần nào"
+            : "-"}
         {job.lastRunAt && <> · Chạy gần nhất: {formatBotTime(job.lastRunAt, timezone)}</>}
       </div>
 
       {canShowError && (
-        <div className="rounded-lg border border-red-100 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-[12px] leading-[1.6] text-red-700 dark:text-red-300">
+        <div className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-[12px] leading-[1.6] text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
           {job.lastError}
         </div>
       )}
@@ -168,7 +183,10 @@ export function ScheduleJobRow({
         >
           Sửa
         </button>
-        <button onClick={onDelete} className="rounded-lg px-3 py-1.5 text-[13px] text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40">
+        <button
+          onClick={onDelete}
+          className="rounded-lg px-3 py-1.5 text-[13px] text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+        >
           Xóa
         </button>
       </div>

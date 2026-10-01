@@ -1,10 +1,14 @@
 // ported from: web/src/pages/use-provider-form.ts
 
 import { useEffect, useState } from "react";
-import type { ProviderSettings } from "@/lib/api/UNPORTED";
-import { api, ApiError } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
 import { useConfirmDialog } from "@/components/admin/shared/confirm-dialog";
 import { baseUrlKhiLuu, oTheoNhaCungCap } from "@/lib/admin/model/provider-form-fields";
+
+// Deviations: typed client over `LlmSettingsOut` / `LlmSettingsUpdate` (snake_case); the stored settings
+// are mapped to the camelCase `CauHinhDaLuu` the pure field helpers expect.
+type ProviderSettings = Schemas["LlmSettingsOut"];
 
 export type ProviderForm = { provider: string; baseUrl: string; model: string; apiKey: string };
 export type TrangThai = { tone: "green" | "red"; text: string } | null;
@@ -26,9 +30,14 @@ export function useProviderForm() {
   const { confirm, confirmDialog } = useConfirmDialog();
 
   const load = () =>
-    api.provider().then((s) => {
+    unwrap(http.GET("/api/v1/admin/model/provider")).then((s) => {
       setSettings(s);
-      setForm({ provider: s.provider, baseUrl: s.baseUrl, model: s.model, apiKey: "" });
+      setForm({
+        provider: s.provider,
+        baseUrl: s.base_url ?? "",
+        model: s.model ?? "",
+        apiKey: "",
+      });
     });
 
   useEffect(() => {
@@ -47,27 +56,41 @@ export function useProviderForm() {
    * rồi bấm lại là chuyện thường, bắt gõ lại tên model chỉ là ma sát.
    */
   function doiProvider(provider: string) {
-    setForm({ ...form, provider, ...oTheoNhaCungCap(provider, settings) });
+    const daLuu = settings
+      ? {
+          provider: settings.provider,
+          baseUrl: settings.base_url ?? "",
+          model: settings.model ?? "",
+        }
+      : null;
+    setForm({ ...form, provider, ...oTheoNhaCungCap(provider, daLuu) });
   }
 
   async function save() {
     setBusy(true);
     setStatus(null);
     try {
-      await api.updateProvider({
-        provider: form.provider as ProviderSettings["provider"],
-        // `null` = XÓA hẳn. Base URL chỉ có nghĩa với openai-compatible; để lại
-        // URL của nhà cũ thì nó nằm trong DB vĩnh viễn rồi hiện lại lúc quay về,
-        // đọc ra như dashboard hỏng. Bỏ trống ở nhánh openai-compatible vẫn là
-        // `undefined` (giữ nguyên) như cũ.
-        baseUrl: baseUrlKhiLuu(form.provider, form.baseUrl),
-        model: form.model,
-        apiKey: form.apiKey || undefined,
-      });
+      await unwrap(
+        http.PATCH("/api/v1/admin/model/provider", {
+          body: {
+            provider: form.provider as ProviderSettings["provider"],
+            // `null` = XÓA hẳn. Base URL chỉ có nghĩa với openai-compatible; để lại
+            // URL của nhà cũ thì nó nằm trong DB vĩnh viễn rồi hiện lại lúc quay về,
+            // đọc ra như dashboard hỏng. Bỏ trống ở nhánh openai-compatible vẫn là
+            // `undefined` (giữ nguyên) như cũ.
+            base_url: baseUrlKhiLuu(form.provider, form.baseUrl),
+            model: form.model,
+            api_key: form.apiKey || undefined,
+          },
+        }),
+      );
       await load();
-      setStatus({ tone: "green", text: "Đã lưu - áp dụng từ lượt agent kế tiếp, không cần restart" });
+      setStatus({
+        tone: "green",
+        text: "Đã lưu - áp dụng từ lượt agent kế tiếp, không cần restart",
+      });
     } catch (err) {
-      setStatus({ tone: "red", text: err instanceof ApiError ? err.message : "Lưu thất bại" });
+      setStatus({ tone: "red", text: errorMessage(err) });
     } finally {
       setBusy(false);
     }
@@ -76,11 +99,13 @@ export function useProviderForm() {
   async function test() {
     setBusy(true);
     setStatus(null);
-    const result = await api.testProvider().catch((err) => ({
-      ok: false as const,
-      error: err instanceof ApiError ? err.message : "Không gọi được",
-      reply: undefined,
-    }));
+    const result = await unwrap(http.POST("/api/v1/admin/model/provider/test")).catch(
+      (err: unknown) => ({
+        ok: false as const,
+        error: errorMessage(err),
+        reply: undefined,
+      }),
+    );
     setStatus(
       result.ok
         ? { tone: "green", text: `Kết nối ok - model trả lời: "${result.reply}"` }
@@ -103,13 +128,13 @@ export function useProviderForm() {
 
     setBusy(true);
     try {
-      await api.clearProvider();
+      await unwrap(http.DELETE("/api/v1/admin/model/provider"));
       await load();
       setStatus({ tone: "green", text: "Đã xóa cấu hình LLM đã lưu" });
     } catch (err) {
       // Thiếu `finally` là lỗi cũ ở đúng hàm này: request hỏng thì `busy` kẹt
       // `true` và cả ba nút Lưu/Test/Xóa không bấm được nữa cho tới khi F5
-      setStatus({ tone: "red", text: err instanceof ApiError ? err.message : "Xóa thất bại" });
+      setStatus({ tone: "red", text: errorMessage(err) });
     } finally {
       setBusy(false);
     }

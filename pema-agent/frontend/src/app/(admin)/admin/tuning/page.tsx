@@ -1,10 +1,19 @@
 // ported from: web/src/pages/tuning-page.tsx
 "use client";
 
+// Deviations: routes are `/admin/tuning` and `/admin/tuning/[group]` (react-router `:nhom`); the data is the
+// contract's single `TuningOut` rebuilt into the original `groups/defs/values` by `tuningTuApi`; saving one
+// field is `PATCH /admin/model/tuning {values:{key: value|null}}` which answers with the whole `TuningOut`.
+
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import type { TuningDef, TuningGroup, TuningValue } from "@/lib/api/UNPORTED";
-import { api } from "@/lib/api/UNPORTED";
+import { useParams, useRouter } from "next/navigation";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
+import {
+  tuningTuApi,
+  type TuningDef,
+  type TuningGroup,
+  type TuningValue,
+} from "@/lib/admin/tuning/tuning-types";
 import { PageHeader } from "@/components/admin/layout/page-header";
 import { IconGear, IconSearch } from "@/components/admin/shared/dashboard-icons";
 import { ChangePasswordSection } from "@/components/admin/auth/change-password-section";
@@ -35,7 +44,7 @@ const NHOM_PROVIDERS = "providers";
  * buộc CHÉO giữa tham số (`validateTuning` ở server) vẫn được kiểm mỗi lần lưu
  * - lưu từng ô không tắt được luật đó, chỉ đổi cách gọi API.
  */
-export function TuningPage() {
+export default function TuningPage() {
   const [groups, setGroups] = useState<TuningGroup[]>([]);
   const [defs, setDefs] = useState<Record<string, TuningDef>>({});
   const [values, setValues] = useState<Record<string, TuningValue>>({});
@@ -45,8 +54,8 @@ export function TuningPage() {
   // component: banner "Chưa cấu hình LLM" ở Overview phải link được THẲNG vào
   // form nhà cung cấp, đúng lúc người dùng mới cài đang bối rối nhất. Tiện thể
   // mọi nhóm khác cũng bookmark và chia sẻ link được.
-  const { nhom } = useParams<{ nhom?: string }>();
-  const navigate = useNavigate();
+  const { group: nhom } = useParams<{ group?: string }>();
+  const router = useRouter();
 
   useEffect(() => {
     void nap();
@@ -54,12 +63,12 @@ export function TuningPage() {
 
   async function nap() {
     try {
-      const r = await api.tuning.get();
+      const r = tuningTuApi(await unwrap(http.GET("/api/v1/admin/model/tuning")));
       setGroups(r.groups);
       setDefs(r.defs);
-      setValues(Object.fromEntries(r.values.map((v) => [v.key, v])));
+      setValues(r.values);
     } catch (e) {
-      setLoi((e as Error).message);
+      setLoi(errorMessage(e));
     }
   }
 
@@ -67,10 +76,11 @@ export function TuningPage() {
   // đầu tiên. `replace` để nút Back không kẹt lại ở địa chỉ hỏng.
   const nhomHopLe = groups.some((g) => g.id === nhom);
   useEffect(() => {
-    if (groups.length && !nhomHopLe) navigate(`/tuning/${groups[0]!.id}`, { replace: true });
-  }, [groups, nhomHopLe, navigate]);
+    const dau = groups[0];
+    if (dau && !nhomHopLe) router.replace(`/admin/tuning/${dau.id}`);
+  }, [groups, nhomHopLe, router]);
 
-  const dangChon = nhomHopLe ? nhom! : (groups[0]?.id ?? "");
+  const dangChon = nhomHopLe && nhom ? nhom : (groups[0]?.id ?? "");
 
   const oCuaNhom = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -86,11 +96,15 @@ export function TuningPage() {
 
   async function luuMot(key: string, value: number | boolean | string | null): Promise<SaveResult> {
     try {
-      const r = await api.tuning.save({ [key]: value });
-      setValues((truoc) => ({ ...truoc, ...Object.fromEntries(r.values.map((v) => [v.key, v])) }));
+      const r = tuningTuApi(
+        await unwrap(
+          http.PATCH("/api/v1/admin/model/tuning", { body: { values: { [key]: value } } }),
+        ),
+      );
+      setValues((truoc) => ({ ...truoc, ...r.values }));
       return { ok: true };
     } catch (e) {
-      return { ok: false, error: (e as Error).message };
+      return { ok: false, error: errorMessage(e) };
     }
   }
 
@@ -101,7 +115,7 @@ export function TuningPage() {
   }
 
   /** Tham số đang KHÁC .env trên TOÀN trang - số hiện ở nút đặt lại tất cả */
-  const oDaDoiToanTrang = Object.keys(defs).filter((k) => values[k] && !values[k]!.fromEnv);
+  const oDaDoiToanTrang = Object.keys(defs).filter((k) => values[k] && !values[k]?.fromEnv);
 
   /**
    * Đặt lại mọi nhóm về .env trong MỘT request: gửi từng key sẽ bắn ~30 lượt
@@ -111,11 +125,13 @@ export function TuningPage() {
     if (oDaDoiToanTrang.length === 0) return;
     const rong = Object.fromEntries(oDaDoiToanTrang.map((k) => [k, null]));
     try {
-      const r = await api.tuning.save(rong);
-      setValues(Object.fromEntries(r.values.map((v) => [v.key, v])));
+      const r = tuningTuApi(
+        await unwrap(http.PATCH("/api/v1/admin/model/tuning", { body: { values: rong } })),
+      );
+      setValues(r.values);
       setLoi("");
     } catch (e) {
-      setLoi((e as Error).message);
+      setLoi(errorMessage(e));
     }
   }
 
@@ -149,7 +165,7 @@ export function TuningPage() {
           <div className="relative w-full max-w-xs">
             <IconSearch
               size={16}
-              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-soft/60"
+              className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-ink-soft/60"
             />
             <input
               type="search"
@@ -163,18 +179,24 @@ export function TuningPage() {
       />
 
       {loi && (
-        <div className="mb-4 whitespace-pre-line rounded-xl border border-red-100 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 px-4 py-2.5 text-[13px] leading-[1.6] text-red-700 dark:text-red-300">
+        <div className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-2.5 text-[13px] leading-[1.6] whitespace-pre-line text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
           {loi}
         </div>
       )}
 
       <div className="flex flex-col gap-5 lg:flex-row">
-        <TuningNav groups={groups} dangChon={dangChon} onChon={(id) => navigate(`/tuning/${id}`)} />
+        <TuningNav
+          groups={groups}
+          dangChon={dangChon}
+          onChon={(id) => router.push(`/admin/tuning/${id}`)}
+        />
 
         {nhomDangXem && (
           <TuningDetailPanel
             group={nhomDangXem}
-            keys={(oCuaNhom.get(nhomDangXem.id) ?? []).filter((k) => !ketQuaTim || ketQuaTim.includes(k))}
+            keys={(oCuaNhom.get(nhomDangXem.id) ?? []).filter(
+              (k) => !ketQuaTim || ketQuaTim.includes(k),
+            )}
             defs={defs}
             values={values}
             onSaveOne={luuMot}

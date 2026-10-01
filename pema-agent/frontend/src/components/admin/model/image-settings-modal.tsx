@@ -1,24 +1,31 @@
 // ported from: web/src/pages/image-settings-modal.tsx
 "use client";
 
+// Deviations (contract `ImageGenSettingsOut` / `ImageGenSettingsUpdate`, under /admin/tools/image-gen):
+// the settings carry an `enabled` switch; there is no "Vẽ thử 1 ảnh" (the contract has no test
+// operation: open item), so the model name cannot be checked from here and the hint says so.
+// Image tools are off in the Kênh bệnh nhân policy profile whatever is set here.
 import { useState } from "react";
-import type { ImageGenSettings } from "@/lib/api/UNPORTED";
-import { api, ApiError } from "@/lib/api/UNPORTED";
+
 import { useConfirmDialog } from "@/components/admin/shared/confirm-dialog";
 import { SecretInput } from "@/components/admin/shared/secret-input";
-import { ModalField, modalButton, ToolModalShell } from "@/components/admin/tools/tool-settings-modal-shell";
+import { ToggleKnob } from "@/components/admin/shared/ui-bits";
+import {
+  ModalField,
+  modalButton,
+  ToolModalShell,
+} from "@/components/admin/tools/tool-settings-modal-shell";
+import type { Schemas } from "@/lib/api";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
+
+type ImageGenSettings = Schemas["ImageGenSettingsOut"];
 
 /**
  * Modal cấu hình vẽ ảnh, mở từ nút Settings trên dòng tool "Vẽ ảnh AI".
  *
  * Không trình bày dạng chuỗi nhiều bậc như web_search/vision vì đây chỉ có MỘT
  * nguồn: không có bậc dự phòng nào để rơi xuống khi provider vẽ ảnh hỏng.
- *
- * Nút Test ở đây khác nút Test của sidecar: nó vẽ THẬT một ảnh nên mất khoảng 1
- * phút và tốn tiền. Phải làm vậy vì /v1/models của router chỉ liệt kê model
- * chat - không có cách nào đối chiếu tên model vẽ ảnh ngoài việc gọi thử.
  */
-
 export function ImageSettingsModal({
   settings,
   onClose,
@@ -28,48 +35,39 @@ export function ImageSettingsModal({
   onClose: () => void;
   onSaved: (next: ImageGenSettings) => void;
 }) {
-  const [baseUrl, setBaseUrl] = useState(settings.baseUrl);
-  const [model, setModel] = useState(settings.model);
+  const [enabled, setEnabled] = useState(settings.enabled);
+  const [baseUrl, setBaseUrl] = useState(settings.base_url ?? "");
+  const [model, setModel] = useState(settings.model ?? "");
   const [apiKey, setApiKey] = useState("");
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ tone: "green" | "red" | "blue"; text: string } | null>(null);
+  const [error, setError] = useState("");
   const { confirm, confirmDialog } = useConfirmDialog();
 
-  const hasSomethingToClear = settings.hasApiKey || settings.baseUrl || settings.model;
+  const hasKey = Boolean(settings.api_key_masked);
+  const hasSomethingToClear = hasKey || Boolean(settings.base_url) || Boolean(settings.model);
 
   async function save() {
     setBusy(true);
-    setStatus(null);
+    setError("");
     try {
-      const res = await api.updateImageGen({
-        baseUrl,
-        model,
-        // Bỏ trống = giữ key hiện tại (xóa key dùng nút riêng bên dưới)
-        apiKey: apiKey || undefined,
-      });
+      const res = await unwrap(
+        http.PATCH("/api/v1/admin/tools/image-gen", {
+          body: {
+            enabled,
+            base_url: baseUrl,
+            model,
+            // Bỏ trống = giữ key hiện tại (xóa key dùng nút riêng bên dưới)
+            api_key: apiKey || undefined,
+          },
+        }),
+      );
       onSaved(res);
       onClose();
     } catch (err) {
-      setStatus({ tone: "red", text: err instanceof ApiError ? err.message : "Lưu thất bại" });
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
-  }
-
-  async function testGenerate() {
-    setBusy(true);
-    setStatus({ tone: "blue", text: "Đang vẽ ảnh test, mất khoảng 1 phút..." });
-    const result = await api.testImageGen().catch((err) => ({
-      ok: false as const,
-      error: err instanceof ApiError ? err.message : "Không gọi được",
-      kb: undefined,
-    }));
-    setStatus(
-      result.ok
-        ? { tone: "green", text: `Vẽ ảnh ok - nhận về ảnh ${result.kb} KB` }
-        : { tone: "red", text: `Vẽ ảnh lỗi: ${result.error}` },
-    );
-    setBusy(false);
   }
 
   async function clearSettings() {
@@ -81,13 +79,14 @@ export function ImageSettingsModal({
     });
     if (!ok) return;
     setBusy(true);
-    setStatus(null);
+    setError("");
     try {
-      const res = await api.clearImageGen();
-      onSaved(res);
+      await unwrap(http.DELETE("/api/v1/admin/tools/image-gen"));
+      const next = await unwrap(http.GET("/api/v1/admin/tools/image-gen"));
+      onSaved(next);
       onClose();
     } catch (err) {
-      setStatus({ tone: "red", text: err instanceof ApiError ? err.message : "Xóa thất bại" });
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -111,19 +110,6 @@ export function ImageSettingsModal({
                 Xóa cấu hình
               </button>
             )}
-            <button
-              type="button"
-              onClick={testGenerate}
-              disabled={busy || !settings.configured}
-              title={
-                settings.configured
-                  ? "Vẽ thật 1 ảnh - mất khoảng 1 phút và tính phí như một lần vẽ bình thường"
-                  : "Cần đủ base URL + model + API key (lưu trước rồi mới test được)"
-              }
-              className={modalButton.secondary}
-            >
-              Vẽ thử 1 ảnh
-            </button>
             <button type="button" onClick={onClose} className={modalButton.cancel}>
               Hủy
             </button>
@@ -134,6 +120,22 @@ export function ImageSettingsModal({
         }
       >
         <div className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <div className="text-[13px] font-medium text-ink">Bật vẽ ảnh</div>
+              <div className="text-[12px] text-ink-soft">Tắt thì bot không có công cụ vẽ ảnh.</div>
+            </div>
+            <button
+              type="button"
+              aria-pressed={enabled}
+              aria-label="Bật vẽ ảnh"
+              onClick={() => setEnabled((v) => !v)}
+              className="shrink-0"
+            >
+              <ToggleKnob on={enabled} />
+            </button>
+          </div>
+
           <ModalField
             id="image-base-url"
             label="Base URL"
@@ -151,7 +153,7 @@ export function ImageSettingsModal({
           <ModalField
             id="image-model"
             label="Model"
-            hint='Không có danh sách để chọn - bấm "Vẽ thử 1 ảnh" để kiểm tra tên.'
+            hint="Không có danh sách để chọn và chưa có nút vẽ thử: gõ đúng tên model của nhà cung cấp."
           >
             <input
               id="image-model"
@@ -168,29 +170,22 @@ export function ImageSettingsModal({
               value={apiKey}
               onChange={setApiKey}
               placeholder={
-                settings.hasApiKey
-                  ? `Hiện tại ${settings.apiKeyMasked} - bỏ trống để giữ`
+                hasKey
+                  ? `Hiện tại ${settings.api_key_masked} - bỏ trống để giữ`
                   : "Dán API key vào đây"
               }
             />
           </ModalField>
         </div>
 
-        <div className="rounded-xl border border-amber-100 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-[12px] leading-[1.6] text-amber-800 dark:text-amber-200">
-          Mỗi ảnh mất khoảng 1 phút và tốn phí của nhà cung cấp.
+        <div className="rounded-xl border border-amber-100 bg-amber-50 px-4 py-2.5 text-[12px] leading-[1.6] text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+          Mỗi ảnh mất khoảng 1 phút và tốn phí của nhà cung cấp. Hồ sơ chính sách Kênh bệnh nhân tắt
+          công cụ này bất kể cấu hình ở đây.
         </div>
 
-        {status && (
-          <div
-            className={`rounded-xl border px-4 py-2.5 text-[13px] ${
-              status.tone === "green"
-                ? "border-emerald-100 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300"
-                : status.tone === "blue"
-                  ? "border-sky-100 dark:border-sky-900/50 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300"
-                  : "border-red-100 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300"
-            }`}
-          >
-            {status.text}
+        {error && (
+          <div className="rounded-xl border border-red-100 bg-red-50 px-4 py-2.5 text-[13px] text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+            {error}
           </div>
         )}
       </ToolModalShell>

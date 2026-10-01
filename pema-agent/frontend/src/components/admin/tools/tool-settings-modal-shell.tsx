@@ -50,7 +50,7 @@ export function ChainStep({
            * cỡ - bản cũ để 14px/500 cạnh nhãn ô 13px/500, chênh 1px cùng độ
            * đậm nên mắt không biết cái nào chứa cái nào.
            */}
-          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-soft">
+          <div className="text-[11px] font-semibold tracking-[0.08em] text-ink-soft uppercase">
             {index}. {title}
           </div>
           {description && (
@@ -58,13 +58,18 @@ export function ChainStep({
           )}
         </div>
         {locked ? (
-          <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-ink-soft/60">
+          <span className="shrink-0 text-[11px] font-medium whitespace-nowrap text-ink-soft/60">
             Luôn bật
           </span>
         ) : onToggle ? (
           // shrink-0 bắt buộc: thiếu nó flex bóp nút về width 0 và toggle biến
           // mất hẳn dù ToggleKnob bên trong vẫn giữ 36px
-          <button type="button" onClick={onToggle} aria-label={`Bật tắt ${title}`} className="shrink-0">
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={`Bật tắt ${title}`}
+            className="shrink-0"
+          >
             <ToggleKnob on={enabled} />
           </button>
         ) : null}
@@ -147,5 +152,6 @@ export const modalButton = {
     "rounded-lg bg-brand-500 px-4 py-2 text-[14px] font-medium text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50",
   secondary:
     "rounded-lg border border-line bg-surface px-4 py-2 text-[14px] font-medium text-ink hover:bg-tile disabled:cursor-not-allowed disabled:opacity-50",
-  danger: "rounded-lg px-4 py-2 text-[14px] text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50",
+  danger:
+    "rounded-lg px-4 py-2 text-[14px] text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50",
 };

@@ -2,7 +2,12 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
-import { BASE_URL_PRESETS, laUrlGemini, timPreset, TU_NHAP } from "@/lib/admin/model/llm-base-url-presets";
+import {
+  BASE_URL_PRESETS,
+  laUrlGemini,
+  timPreset,
+  TU_NHAP,
+} from "@/lib/admin/model/llm-base-url-presets";
 
 describe("BASE_URL_PRESETS", () => {
   it("mọi URL đều bắt đầu bằng http - server chặn dạng khác", () => {

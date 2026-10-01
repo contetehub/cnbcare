@@ -34,14 +34,16 @@ type ChannelSettings = Schemas["ChannelSettingsOut"];
 type BridgeState = Schemas["BridgeState"];
 type Notice = { tone: "red" | "amber" | "green"; text: string };
 
-const BRIDGE_BADGE: Record<BridgeState, { tone: "gray" | "amber" | "green" | "red"; text: string }> =
-  {
-    not_configured: { tone: "gray", text: "Bridge chưa cấu hình" },
-    awaiting_qr: { tone: "amber", text: "Bridge chờ quét QR" },
-    connected: { tone: "green", text: "Bridge đã kết nối" },
-    blocked: { tone: "red", text: "Zalo đã khóa hoặc giới hạn" },
-    down: { tone: "red", text: "Bridge không phản hồi" },
-  };
+const BRIDGE_BADGE: Record<
+  BridgeState,
+  { tone: "gray" | "amber" | "green" | "red"; text: string }
+> = {
+  not_configured: { tone: "gray", text: "Bridge chưa cấu hình" },
+  awaiting_qr: { tone: "amber", text: "Bridge chờ quét QR" },
+  connected: { tone: "green", text: "Bridge đã kết nối" },
+  blocked: { tone: "red", text: "Zalo đã khóa hoặc giới hạn" },
+  down: { tone: "red", text: "Bridge không phản hồi" },
+};
 
 const NOTICE_TEXT_CLASS: Record<Notice["tone"], string> = {
   red: "text-red-600 dark:text-red-400",
@@ -207,7 +209,9 @@ function UsageLine({ channel }: { channel: ChannelSettings }) {
 
 function KillSwitchBanner({ channel }: { channel: ChannelSettings }) {
   if (!channel.kill_switch_on) return null;
-  const when = channel.kill_switch_changed_at ? ` lúc ${formatTime(channel.kill_switch_changed_at)}` : "";
+  const when = channel.kill_switch_changed_at
+    ? ` lúc ${formatTime(channel.kill_switch_changed_at)}`
+    : "";
   return (
     <div
       className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] leading-[1.6] text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300"
@@ -477,7 +481,9 @@ export function ChannelSettingsPanel() {
             {notice.text}
           </p>
         )}
-        {loadError && <p className="mb-3 text-[13px] text-red-600 dark:text-red-400">{loadError}</p>}
+        {loadError && (
+          <p className="mb-3 text-[13px] text-red-600 dark:text-red-400">{loadError}</p>
+        )}
         {channels === null && !loadError && (
           <p className="text-[13px] text-ink-soft">Đang tải...</p>
         )}

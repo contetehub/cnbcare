@@ -36,13 +36,19 @@ export function OverviewPage() {
   const [soNgay, setSoNgay] = useState(7);
 
   useEffect(() => {
-    api.overview(soNgay).then(setData).catch(() => setData(null));
+    api
+      .overview(soNgay)
+      .then(setData)
+      .catch(() => setData(null));
   }, [soNgay]);
 
   if (!data) return <p className="text-ink-soft">Đang tải...</p>;
 
   // Tổng hợp mọi account: gộp daily theo ngày, cộng dồn stats
-  const dailyByDay = new Map<string, { turns: number; inputTokens: number; outputTokens: number }>();
+  const dailyByDay = new Map<
+    string,
+    { turns: number; inputTokens: number; outputTokens: number }
+  >();
   for (const { daily } of data.usageByAccount) {
     for (const d of daily) {
       const agg = dailyByDay.get(d.day) ?? { turns: 0, inputTokens: 0, outputTokens: 0 };
@@ -103,7 +109,11 @@ export function OverviewPage() {
           icon={IconMessage}
           label="Tin nhắn hôm nay"
           value={formatNumber(stats?.messagesToday ?? 0)}
-          sub={<span className="text-[12px] text-ink-soft">/ {formatNumber(stats?.messagesTotal ?? 0)} tổng</span>}
+          sub={
+            <span className="text-[12px] text-ink-soft">
+              / {formatNumber(stats?.messagesTotal ?? 0)} tổng
+            </span>
+          }
           // KHÔNG truyền `series`: dãy theo ngày chỉ có `turns` (lượt agent), mà
           // card ngay bên cạnh đã vẽ đúng dãy đó. Vẽ lại ở đây thì hai card khác
           // đầu đề lại có đường biểu diễn giống hệt nhau - đọc ra như thể "tin
@@ -121,7 +131,8 @@ export function OverviewPage() {
           value={formatNumber((todayUsage?.inputTokens ?? 0) + (todayUsage?.outputTokens ?? 0))}
           sub={
             <span className="text-[12px] text-ink-soft">
-              {formatNumber(todayUsage?.inputTokens ?? 0)} vào / {formatNumber(todayUsage?.outputTokens ?? 0)} ra
+              {formatNumber(todayUsage?.inputTokens ?? 0)} vào /{" "}
+              {formatNumber(todayUsage?.outputTokens ?? 0)} ra
             </span>
           }
           series={series.map((d) => d.inputTokens + d.outputTokens)}
@@ -130,7 +141,11 @@ export function OverviewPage() {
           icon={IconUsers}
           label="Contacts"
           value={formatNumber(stats?.contacts ?? 0)}
-          sub={<span className="text-[12px] text-ink-soft">{formatNumber(stats?.threads ?? 0)} sessions</span>}
+          sub={
+            <span className="text-[12px] text-ink-soft">
+              {formatNumber(stats?.threads ?? 0)} sessions
+            </span>
+          }
         />
       </div>
 
@@ -138,7 +153,11 @@ export function OverviewPage() {
         icon={IconHeart}
         title="Tình trạng hệ thống"
         subtitle="Bot đang chạy ra sao và giữ bao nhiêu dữ liệu"
-        aside={<Badge tone="gray" dot={false}>node {data.system.nodeVersion}</Badge>}
+        aside={
+          <Badge tone="gray" dot={false}>
+            node {data.system.nodeVersion}
+          </Badge>
+        }
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <InfoTile
@@ -147,7 +166,12 @@ export function OverviewPage() {
             value={formatUptime(data.system.uptimeSeconds)}
             hint="Thời gian hoạt động"
           />
-          <InfoTile icon={IconDatabase} label="Database" value="SQLite · Connected" hint="Trạng thái kết nối" />
+          <InfoTile
+            icon={IconDatabase}
+            label="Database"
+            value="SQLite · Connected"
+            hint="Trạng thái kết nối"
+          />
           <InfoTile
             icon={IconSignal}
             label="Accounts online"
@@ -175,7 +199,7 @@ export function OverviewPage() {
         </div>
 
         <div className="mt-5">
-          <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
+          <div className="mb-2 text-[11px] font-semibold tracking-wider text-ink-soft uppercase">
             Kênh
           </div>
           <div className="flex flex-wrap gap-2">
@@ -210,7 +234,9 @@ export function OverviewPage() {
                       type="button"
                       onClick={() => setChiSo(key)}
                       className={`rounded-md px-3 py-1 text-[13px] font-medium transition-colors ${
-                        chiSo === key ? "bg-brand-50 text-brand-700" : "text-ink-soft hover:text-ink"
+                        chiSo === key
+                          ? "bg-brand-50 text-brand-700"
+                          : "text-ink-soft hover:text-ink"
                       }`}
                     >
                       {nhan}
@@ -224,7 +250,11 @@ export function OverviewPage() {
             <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <TongKet nhan="Tổng lượt" giaTri={formatNumber(tongLuot)} mau="bg-brand-500" />
               <TongKet nhan="Tổng token" giaTri={formatNumber(tongToken)} mau="bg-emerald-500" />
-              <TongKet nhan="Trung bình/ngày" giaTri={formatNumber(trungBinhNgay)} mau="bg-violet-500" />
+              <TongKet
+                nhan="Trung bình/ngày"
+                giaTri={formatNumber(trungBinhNgay)}
+                mau="bg-violet-500"
+              />
             </div>
 
             <UsageBarChart data={series} metric={chiSo} />

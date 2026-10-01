@@ -79,41 +79,44 @@ export function McpHeaderFields({
       {rows.length === 0 && !hasSavedHeaders && (
         <p className="text-[12px] text-ink-soft">
           Không bắt buộc - chỉ điền nếu server yêu cầu xác thực. Ví dụ token:{" "}
-          <code className="rounded bg-tile px-1 py-0.5 text-[11px]">Authorization: Bearer sk-abc123def456...</code>
+          <code className="rounded bg-tile px-1 py-0.5 text-[11px]">
+            Authorization: Bearer sk-abc123def456...
+          </code>
         </p>
       )}
 
       {rows.length > 0 && (
         <div className="space-y-2">
           <p className="text-[12px] text-ink-soft">
-            Ô trái là tên header, ô phải là giá trị (token/khóa) - server cần header gì thì ghi trong tài liệu của nó.
+            Ô trái là tên header, ô phải là giá trị (token/khóa) - server cần header gì thì ghi
+            trong tài liệu của nó.
           </p>
           {rows.map((r, i) => {
             const viDu = VI_DU_HEADER[i % VI_DU_HEADER.length]!;
             return (
-            <div key={i} className="flex items-center gap-2">
-              <input
-                className="gc-input w-32 shrink-0"
-                value={r.key}
-                onChange={(e) => setRow(i, { key: e.target.value })}
-                placeholder={viDu.key}
-                maxLength={200}
-              />
-              <SecretInput
-                className="min-w-0 flex-1"
-                value={r.value}
-                onChange={(value) => setRow(i, { value })}
-                placeholder={viDu.value}
-              />
-              <button
-                type="button"
-                onClick={() => removeRow(i)}
-                title="Bỏ dòng này"
-                className="shrink-0 cursor-pointer p-1.5 text-ink-soft hover:text-red-600 dark:hover:text-red-400"
-              >
-                <IconTrash size={15} />
-              </button>
-            </div>
+              <div key={i} className="flex items-center gap-2">
+                <input
+                  className="gc-input w-32 shrink-0"
+                  value={r.key}
+                  onChange={(e) => setRow(i, { key: e.target.value })}
+                  placeholder={viDu.key}
+                  maxLength={200}
+                />
+                <SecretInput
+                  className="min-w-0 flex-1"
+                  value={r.value}
+                  onChange={(value) => setRow(i, { value })}
+                  placeholder={viDu.value}
+                />
+                <button
+                  type="button"
+                  onClick={() => removeRow(i)}
+                  title="Bỏ dòng này"
+                  className="shrink-0 cursor-pointer p-1.5 text-ink-soft hover:text-red-600 dark:hover:text-red-400"
+                >
+                  <IconTrash size={15} />
+                </button>
+              </div>
             );
           })}
         </div>

@@ -29,7 +29,7 @@ function KhoiChu({ nhan, noiDung, mau }: { nhan: string; noiDung: string; mau?: 
   return (
     <div className="mt-2">
       <div className="mb-1 flex items-center justify-between gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-soft/60">
+        <span className="text-[10px] font-semibold tracking-[0.1em] text-ink-soft/60 uppercase">
           {nhan}
         </span>
         {daiQua && (
@@ -43,7 +43,7 @@ function KhoiChu({ nhan, noiDung, mau }: { nhan: string; noiDung: string; mau?: 
         )}
       </div>
       <pre
-        className={`overflow-hidden whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-[12px] leading-relaxed ${
+        className={`overflow-hidden rounded-lg px-3 py-2 text-[12px] leading-relaxed break-words whitespace-pre-wrap ${
           daiQua && !bung ? "max-h-32" : ""
         } ${mau ?? "bg-tile text-ink-soft"}`}
       >
@@ -64,7 +64,7 @@ export function TraceStepCard({ step }: { step: TraceStep }) {
             step chỉ làm nhiễu. Thấy nhãn này tức là step đánh số lại từ đầu,
             không phải model đang lặp. */}
         {step.attempt > 1 && (
-          <span className="rounded bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">
+          <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
             chạy lại lần {step.attempt}
           </span>
         )}
@@ -80,8 +80,8 @@ export function TraceStepCard({ step }: { step: TraceStep }) {
       </div>
 
       {step.warnings.length > 0 && (
-        <div className="mt-2 rounded-lg border border-amber-100 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 px-3 py-2">
-          <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-amber-800 dark:text-amber-200">
+        <div className="mt-2 rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 dark:border-amber-900/50 dark:bg-amber-950/40">
+          <div className="mb-1 text-[10px] font-semibold tracking-[0.1em] text-amber-800 uppercase dark:text-amber-200">
             Cảnh báo từ nhà cung cấp
           </div>
           {step.warnings.map((w, i) => (
@@ -96,8 +96,8 @@ export function TraceStepCard({ step }: { step: TraceStep }) {
           rồi mới xuống chi tiết. Trước khi có khối này, step tool lỗi hiện
           "Gọi tool" rồi cụt - nhìn y hệt lượt đang chạy dở. */}
       {step.toolErrors.length > 0 && (
-        <div className="mt-2 rounded-lg border border-red-200 bg-red-50 dark:bg-red-950/40 px-3 py-2">
-          <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-red-800 dark:text-red-200">
+        <div className="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 dark:bg-red-950/40">
+          <div className="mb-1 text-[10px] font-semibold tracking-[0.1em] text-red-800 uppercase dark:text-red-200">
             Tool chạy lỗi
           </div>
           {step.toolErrors.map((e, i) => (
@@ -108,7 +108,11 @@ export function TraceStepCard({ step }: { step: TraceStep }) {
         </div>
       )}
 
-      <KhoiChu nhan="Model suy nghĩ" noiDung={step.reasoning} mau="bg-violet-50 dark:bg-violet-950/40 text-violet-900 dark:text-violet-200" />
+      <KhoiChu
+        nhan="Model suy nghĩ"
+        noiDung={step.reasoning}
+        mau="bg-violet-50 dark:bg-violet-950/40 text-violet-900 dark:text-violet-200"
+      />
       <KhoiChu nhan="Model nói" noiDung={step.text} />
 
       {step.toolCalls.map((c, i) => (
@@ -141,8 +145,7 @@ export function TraceRong() {
     <p className="py-10 text-center text-[13px] leading-relaxed text-ink-soft/60">
       Chưa có trace nào.
       <br />
-      Trace chỉ ghi từ lúc bật AGENT_TRACE_ENABLED, và tự dọn sau
-      AGENT_TRACE_RETENTION_DAYS ngày.
+      Trace chỉ ghi từ lúc bật AGENT_TRACE_ENABLED, và tự dọn sau AGENT_TRACE_RETENTION_DAYS ngày.
     </p>
   );
 }

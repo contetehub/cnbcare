@@ -2,7 +2,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
-import { baseUrlKhiLuu, oTheoNhaCungCap, type CauHinhDaLuu } from "@/lib/admin/model/provider-form-fields";
+import {
+  baseUrlKhiLuu,
+  oTheoNhaCungCap,
+  type CauHinhDaLuu,
+} from "@/lib/admin/model/provider-form-fields";
 
 const DA_LUU: CauHinhDaLuu = {
   provider: "google",
@@ -40,7 +44,10 @@ describe("baseUrlKhiLuu", () => {
   });
 
   it("openai-compatible có nhập URL thì gửi đúng URL đó", () => {
-    assert.equal(baseUrlKhiLuu("openai-compatible", "https://router.test/v1"), "https://router.test/v1");
+    assert.equal(
+      baseUrlKhiLuu("openai-compatible", "https://router.test/v1"),
+      "https://router.test/v1",
+    );
   });
 
   it("openai-compatible bỏ trống vẫn là GIỮ NGUYÊN như hành vi cũ", () => {

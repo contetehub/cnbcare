@@ -106,14 +106,16 @@ export function TracePage() {
       />
 
       {loi && (
-        <div className="mb-4 rounded-xl border border-red-100 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 px-4 py-2.5 text-[13px] text-red-700 dark:text-red-300">
+        <div className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-2.5 text-[13px] text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
           {loi}
         </div>
       )}
 
       {Number.isInteger(openTurnId) && openTurnId > 0 && (
         <div className="mb-5 rounded-xl border border-brand-100 bg-brand-50/40 p-4">
-          <div className="mb-2 text-[13px] font-semibold text-brand-700">Lượt #{openTurnId} (mở từ Lịch hẹn)</div>
+          <div className="mb-2 text-[13px] font-semibold text-brand-700">
+            Lượt #{openTurnId} (mở từ Lịch hẹn)
+          </div>
           {openLoading && <p className="text-[12px] text-ink-soft">Đang tải...</p>}
           {!openLoading && openSteps.map((s, i) => <TraceStepCard key={i} step={s} />)}
           {!openLoading && openSteps.length === 0 && (

@@ -3,7 +3,12 @@
 
 import { SecretInput } from "@/components/admin/shared/secret-input";
 import { SelectMenu } from "@/components/admin/shared/select-menu";
-import { BASE_URL_PRESETS, laUrlGemini, timPreset, TU_NHAP } from "@/lib/admin/model/llm-base-url-presets";
+import {
+  BASE_URL_PRESETS,
+  laUrlGemini,
+  timPreset,
+  TU_NHAP,
+} from "@/lib/admin/model/llm-base-url-presets";
 import { useProviderForm } from "@/lib/admin/model/use-provider-form";
 
 /**
@@ -53,9 +58,9 @@ export function ProvidersSection() {
           />
           {form.provider === "openai-compatible" && laUrlGemini(form.baseUrl) && (
             <p className="mt-1.5 text-[13px] text-amber-600 dark:text-amber-500">
-              Base URL này là lớp giả OpenAI của Google. Chat chay chạy được, nhưng mọi lượt bot
-              gọi công cụ sẽ lỗi. Đổi Kiểu kết nối sang <strong>Google (Gemini)</strong> - key và
-              tên model giữ nguyên.
+              Base URL này là lớp giả OpenAI của Google. Chat chay chạy được, nhưng mọi lượt bot gọi
+              công cụ sẽ lỗi. Đổi Kiểu kết nối sang <strong>Google (Gemini)</strong> - key và tên
+              model giữ nguyên.
             </p>
           )}
         </div>
@@ -77,14 +82,23 @@ export function ProvidersSection() {
                 placeholder="Tự nhập"
                 options={[
                   { value: TU_NHAP, label: "Tự nhập" },
-                  ...BASE_URL_PRESETS.map((p) => ({ value: p.baseUrl, label: p.label, hint: p.baseUrl })),
+                  ...BASE_URL_PRESETS.map((p) => ({
+                    value: p.baseUrl,
+                    label: p.label,
+                    hint: p.baseUrl,
+                  })),
                 ]}
                 onChange={(baseUrl) => baseUrl && setForm({ ...form, baseUrl })}
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-ink" htmlFor="pv-base-url">Base URL</label>
+              <label
+                className="mb-1.5 block text-[13px] font-medium text-ink"
+                htmlFor="pv-base-url"
+              >
+                Base URL
+              </label>
               <input
                 id="pv-base-url"
                 className="gc-input w-full"
@@ -97,7 +111,9 @@ export function ProvidersSection() {
         )}
 
         <div>
-          <label className="mb-1.5 block text-[13px] font-medium text-ink" htmlFor="pv-model">Model</label>
+          <label className="mb-1.5 block text-[13px] font-medium text-ink" htmlFor="pv-model">
+            Model
+          </label>
           <input
             id="pv-model"
             className="gc-input w-full"
@@ -108,7 +124,8 @@ export function ProvidersSection() {
 
         <div>
           <label className="mb-1.5 block text-[13px] font-medium text-ink" htmlFor="pv-api-key">
-            API key <span className="font-normal text-ink-soft">(hiện tại: {settings.apiKeyMasked})</span>
+            API key{" "}
+            <span className="font-normal text-ink-soft">(hiện tại: {settings.api_key_masked})</span>
           </label>
           <SecretInput
             id="pv-api-key"
@@ -122,7 +139,9 @@ export function ProvidersSection() {
         </div>
 
         {status && (
-          <p className={`text-[13px] ${status.tone === "green" ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
+          <p
+            className={`text-[13px] ${status.tone === "green" ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}
+          >
             {status.text}
           </p>
         )}
@@ -142,11 +161,11 @@ export function ProvidersSection() {
           >
             Test kết nối
           </button>
-          {settings.hasOverride && (
+          {settings.has_override && (
             <button
               onClick={reset}
               disabled={busy}
-              className="ml-auto rounded-lg px-4 py-2 text-[14px] text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50"
+              className="ml-auto rounded-lg px-4 py-2 text-[14px] text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950/40"
             >
               Xóa cấu hình LLM
             </button>

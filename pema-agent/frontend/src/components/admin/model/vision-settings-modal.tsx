@@ -1,29 +1,34 @@
 // ported from: web/src/pages/vision-settings-modal.tsx
 "use client";
 
+// Deviations (contract `VisionSettingsOut` / `VisionSettingsUpdate`): the original had a `mode` for the main
+// model (auto/on/off) and a sidecar. The contract exposes ONLY the sidecar (`enabled`, `provider`,
+// `base_url`, `model`, `api_key`), so step 1 is informational (always tried first, nothing to set), the
+// sidecar gets the `enabled` switch, and there is no "Test sidecar" (no such operation: open item).
+// Images are a patient_channel hazard: the profile turns image tools off and flags patient photos for
+// staff, which the intro says so nobody expects the sidecar to read patient photos there.
 import { useState } from "react";
-import type { VisionSettings } from "@/lib/api/UNPORTED";
-import { api, ApiError } from "@/lib/api/UNPORTED";
+
 import { useConfirmDialog } from "@/components/admin/shared/confirm-dialog";
 import { SecretInput } from "@/components/admin/shared/secret-input";
 import { SelectMenu } from "@/components/admin/shared/select-menu";
-import { ChainStep, ModalField, modalButton, ToolModalShell } from "@/components/admin/tools/tool-settings-modal-shell";
+import {
+  ChainStep,
+  ModalField,
+  modalButton,
+  ToolModalShell,
+} from "@/components/admin/tools/tool-settings-modal-shell";
+import type { Schemas } from "@/lib/api";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
 
-/**
- * Modal cấu hình đọc ảnh, mở từ nút Settings trên dòng tool "Nhìn kỹ ảnh".
- *
- * Đọc ảnh cũng là một CHUỖI nên trình bày y hệt web_search/web_fetch:
- *   1. model chính tự đọc pixel (nếu nó có vision)
- *   2. model sidecar mô tả ảnh thành chữ (đỡ khi bậc 1 không đọc được)
- * Trước đây phần này là card riêng ở trang Providers - user phản hồi 2 nơi
- * khó hiểu, gom về đúng 1 chỗ cùng các tool khác.
- */
+type VisionSettings = Schemas["VisionSettingsOut"];
+type LlmProviderKind = Schemas["LlmProviderKind"];
 
-const MODE_LABEL: Record<VisionSettings["mode"], string> = {
-  auto: "Tự phát hiện (hỏi router qua /models)",
-  on: "Có - luôn gửi ảnh cho model",
-  off: "Không - đừng gửi ảnh cho model",
-};
+const PROVIDER_OPTIONS: { value: LlmProviderKind; label: string }[] = [
+  { value: "openai-compatible", label: "OpenAI-compatible (Ollama, llama-server, router)" },
+  { value: "anthropic", label: "Anthropic" },
+  { value: "google", label: "Google" },
+];
 
 export function VisionSettingsModal({
   vision,
@@ -34,50 +39,41 @@ export function VisionSettingsModal({
   onClose: () => void;
   onSaved: (next: VisionSettings) => void;
 }) {
-  const [mode, setMode] = useState<VisionSettings["mode"]>(vision.mode);
-  const [baseUrl, setBaseUrl] = useState(vision.sidecar.baseUrl);
-  const [model, setModel] = useState(vision.sidecar.model);
+  const [enabled, setEnabled] = useState(vision.enabled);
+  const [provider, setProvider] = useState<LlmProviderKind>(vision.provider ?? "openai-compatible");
+  const [baseUrl, setBaseUrl] = useState(vision.base_url ?? "");
+  const [model, setModel] = useState(vision.model ?? "");
   const [apiKey, setApiKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ tone: "green" | "red"; text: string } | null>(null);
   const { confirm, confirmDialog } = useConfirmDialog();
 
-  const hasSomethingToClear = vision.sidecar.hasApiKey || vision.sidecar.baseUrl || vision.sidecar.model;
+  const hasKey = Boolean(vision.api_key_masked);
+  const hasSomethingToClear = hasKey || Boolean(vision.base_url) || Boolean(vision.model);
 
   async function save() {
     setBusy(true);
     setStatus(null);
     try {
-      const res = await api.updateVision({
-        mode,
-        sidecarBaseUrl: baseUrl,
-        sidecarModel: model,
-        // Bỏ trống = giữ key hiện tại (xóa key dùng nút riêng bên dưới)
-        sidecarApiKey: apiKey || undefined,
-      });
+      const res = await unwrap(
+        http.PATCH("/api/v1/admin/model/vision", {
+          body: {
+            enabled,
+            provider,
+            base_url: baseUrl,
+            model,
+            // Bỏ trống = giữ key hiện tại (xóa key dùng nút riêng bên dưới)
+            api_key: apiKey || undefined,
+          },
+        }),
+      );
       onSaved(res);
       onClose();
     } catch (err) {
-      setStatus({ tone: "red", text: err instanceof ApiError ? err.message : "Lưu thất bại" });
+      setStatus({ tone: "red", text: errorMessage(err) });
     } finally {
       setBusy(false);
     }
-  }
-
-  async function testSidecar() {
-    setBusy(true);
-    setStatus(null);
-    const result = await api.testVisionSidecar().catch((err) => ({
-      ok: false as const,
-      error: err instanceof ApiError ? err.message : "Không gọi được",
-      reply: undefined,
-    }));
-    setStatus(
-      result.ok
-        ? { tone: "green", text: "Sidecar đọc ảnh ok - đã mô tả được ảnh test" }
-        : { tone: "red", text: `Sidecar lỗi: ${result.error}` },
-    );
-    setBusy(false);
   }
 
   async function clearSidecar() {
@@ -91,11 +87,12 @@ export function VisionSettingsModal({
     setBusy(true);
     setStatus(null);
     try {
-      const res = await api.clearVisionSidecar();
-      onSaved(res);
+      await unwrap(http.DELETE("/api/v1/admin/model/vision/sidecar"));
+      const next = await unwrap(http.GET("/api/v1/admin/model/vision"));
+      onSaved(next);
       onClose();
     } catch (err) {
-      setStatus({ tone: "red", text: err instanceof ApiError ? err.message : "Xóa thất bại" });
+      setStatus({ tone: "red", text: errorMessage(err) });
     } finally {
       setBusy(false);
     }
@@ -103,89 +100,74 @@ export function VisionSettingsModal({
 
   return (
     <>
-    <ToolModalShell
-      title="Đọc ảnh - chuỗi nguồn"
-      subtitle="Model chính đọc pixel trước; không đọc được thì sidecar mô tả ảnh thành chữ."
-      onClose={onClose}
-      footer={
-        <>
-          {hasSomethingToClear && (
-            <button
-              type="button"
-              onClick={clearSidecar}
-              disabled={busy}
-              className={`mr-auto ${modalButton.danger}`}
-            >
-              Xóa cấu hình sidecar
+      <ToolModalShell
+        title="Đọc ảnh - chuỗi nguồn"
+        subtitle="Model chính đọc pixel trước; không đọc được thì sidecar mô tả ảnh thành chữ."
+        onClose={onClose}
+        footer={
+          <>
+            {hasSomethingToClear && (
+              <button
+                type="button"
+                onClick={clearSidecar}
+                disabled={busy}
+                className={`mr-auto ${modalButton.danger}`}
+              >
+                Xóa cấu hình sidecar
+              </button>
+            )}
+            <button type="button" onClick={onClose} className={modalButton.cancel}>
+              Hủy
             </button>
-          )}
-          <button
-            type="button"
-            onClick={testSidecar}
-            disabled={busy || !vision.sidecar.configured}
-            title={vision.sidecar.configured ? undefined : "Cần đủ base URL + model + API key"}
-            className={modalButton.secondary}
-          >
-            Test sidecar
-          </button>
-          <button type="button" onClick={onClose} className={modalButton.cancel}>
-            Hủy
-          </button>
-          <button type="button" onClick={save} disabled={busy} className={modalButton.primary}>
-            {busy ? "Đang lưu..." : "Lưu"}
-          </button>
-        </>
-      }
-    >
-      <ChainStep
-        index={1}
-        title="Model chính tự đọc ảnh"
-        enabled
+            <button type="button" onClick={save} disabled={busy} className={modalButton.primary}>
+              {busy ? "Đang lưu..." : "Lưu"}
+            </button>
+          </>
+        }
       >
-        {/* Nhãn ngắn: tiêu đề mục ngay trên đã nói "Model chính tự đọc ảnh",
-            để lại nguyên câu hỏi ở đây là nói cùng một điều hai lần */}
-        <ModalField
-          id="vision-mode"
-          label="Chế độ"
-          hint='Tự phát hiện cần endpoint khai báo capabilities.vision ở /models. Endpoint OpenAI chuẩn không có field này, nên hãy tự chọn "Có"/"Không".'
-        >
-          <SelectMenu
-            id="vision-mode"
-            size="md"
-            value={mode}
-            options={(["auto", "on", "off"] as const).map((m) => ({ value: m, label: MODE_LABEL[m] }))}
-            onChange={(v) => setMode(v as VisionSettings["mode"])}
-          />
-        </ModalField>
-      </ChainStep>
+        <ChainStep
+          index={1}
+          title="Model chính tự đọc ảnh"
+          description="Luôn thử trước nếu model có khả năng đọc ảnh. Không có gì để cài ở bậc này."
+          enabled
+          locked
+        />
 
-      <ChainStep
-        index={2}
-        title="Model sidecar mô tả ảnh"
-        enabled={vision.sidecar.configured}
-        locked={vision.sidecar.configured}
-      >
-        <>
+        <ChainStep
+          index={2}
+          title="Model sidecar mô tả ảnh"
+          enabled={enabled}
+          onToggle={() => setEnabled((v) => !v)}
+        >
+          <ModalField id="sidecar-provider" label="Nhà cung cấp">
+            <SelectMenu
+              id="sidecar-provider"
+              size="md"
+              value={provider}
+              options={PROVIDER_OPTIONS}
+              onChange={(v) => setProvider(v as LlmProviderKind)}
+            />
+          </ModalField>
           <ModalField id="sidecar-url" label="Base URL">
             <input
               id="sidecar-url"
               className="gc-input w-full"
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder="https://generativelanguage.googleapis.com/v1beta/openai"
+              placeholder="http://127.0.0.1:11434/v1"
             />
           </ModalField>
           <ModalField
             id="sidecar-model"
             label="Model"
-            hint="Gemini free cho khoảng 500 lượt/ngày."
+            hint="Ví dụ một model có vision chạy trên máy phòng khám."
           >
             <input
               id="sidecar-model"
               className="gc-input w-full"
               value={model}
               onChange={(e) => setModel(e.target.value)}
-              placeholder="gemini-3.5-flash-lite"
+              placeholder="qwen2.5-vl"
             />
           </ModalField>
           <ModalField id="sidecar-key" label="API key">
@@ -194,28 +176,32 @@ export function VisionSettingsModal({
               value={apiKey}
               onChange={setApiKey}
               placeholder={
-                vision.sidecar.hasApiKey
-                  ? `Hiện tại ${vision.sidecar.apiKeyMasked} - bỏ trống để giữ`
+                hasKey
+                  ? `Hiện tại ${vision.api_key_masked} - bỏ trống để giữ`
                   : "Dán API key vào đây"
               }
             />
           </ModalField>
-        </>
-      </ChainStep>
+        </ChainStep>
 
-      {status && (
-        <div
-          className={`rounded-xl border px-4 py-2.5 text-[13px] ${
-            status.tone === "green"
-              ? "border-emerald-100 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300"
-              : "border-red-100 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300"
-          }`}
-        >
-          {status.text}
+        <div className="rounded-xl border border-amber-100 bg-amber-50 px-4 py-2.5 text-[12px] leading-[1.6] text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+          Với hồ sơ chính sách Kênh bệnh nhân, công cụ đọc ảnh bị tắt và ảnh khách gửi được chuyển
+          cho nhân viên xem: sidecar không đọc ảnh của bệnh nhân ở đó.
         </div>
-      )}
-    </ToolModalShell>
-    {confirmDialog}
+
+        {status && (
+          <div
+            className={`rounded-xl border px-4 py-2.5 text-[13px] ${
+              status.tone === "green"
+                ? "border-emerald-100 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300"
+                : "border-red-100 bg-red-50 text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300"
+            }`}
+          >
+            {status.text}
+          </div>
+        )}
+      </ToolModalShell>
+      {confirmDialog}
     </>
   );
 }

@@ -2,11 +2,15 @@
 "use client";
 
 import { useState } from "react";
-import type { McpServerListItem } from "@/lib/api/UNPORTED";
-import { api, ApiError } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
 import { useChotNen } from "@/lib/admin/shared/backdrop-close-guard";
 import { ToggleKnob } from "@/components/admin/shared/ui-bits";
 import { McpHeaderFields, type HeaderRow } from "@/components/admin/mcp/mcp-header-fields";
+
+// Deviations: typed client; the contract names the display name `name`; header values go up only (the
+// view says `has_headers`, never the values).
+type McpServerListItem = Schemas["McpServerView"];
 
 /**
  * Modal thêm/sửa 1 server MCP. `server=null` = tạo mới (mirror
@@ -25,7 +29,7 @@ export function McpServerFormModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [ten, setTen] = useState(server?.ten ?? "");
+  const [ten, setTen] = useState(server?.name ?? "");
   const [url, setUrl] = useState(server?.url ?? "");
   const [enabled, setEnabled] = useState(server?.enabled ?? true);
   const [rows, setRows] = useState<HeaderRow[]>([]);
@@ -37,7 +41,9 @@ export function McpServerFormModal({
 
   /** Rỗng (chưa gõ dòng nào hợp lệ) -> `undefined` = giữ header cũ khi sửa */
   function headersDeGui(): Record<string, string> | undefined {
-    const entries = rows.map(({ key, value }) => [key.trim(), value] as const).filter(([k, v]) => k && v);
+    const entries = rows
+      .map(({ key, value }) => [key.trim(), value] as const)
+      .filter(([k, v]) => k && v);
     return entries.length ? Object.fromEntries(entries) : undefined;
   }
 
@@ -48,13 +54,22 @@ export function McpServerFormModal({
     try {
       const headers = headersDeGui();
       if (server) {
-        await api.mcp.update(server.id, { ten: ten.trim(), url: url.trim(), enabled, headers });
+        await unwrap(
+          http.PATCH("/api/v1/admin/mcp/servers/{server_id}", {
+            params: { path: { server_id: server.id } },
+            body: { name: ten.trim(), url: url.trim(), enabled, headers },
+          }),
+        );
       } else {
-        await api.mcp.create({ ten: ten.trim(), url: url.trim(), enabled, headers });
+        await unwrap(
+          http.POST("/api/v1/admin/mcp/servers", {
+            body: { name: ten.trim(), url: url.trim(), enabled, headers },
+          }),
+        );
       }
       onSaved();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Lưu thất bại");
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -65,20 +80,29 @@ export function McpServerFormModal({
     setBusy(true);
     setError("");
     try {
-      await api.mcp.removeHeaders(server.id);
+      await unwrap(
+        http.DELETE("/api/v1/admin/mcp/servers/{server_id}/headers", {
+          params: { path: { server_id: server.id } },
+        }),
+      );
       onSaved();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Xóa header thất bại");
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4 backdrop-blur-[2px]" {...nen}>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4 backdrop-blur-[2px]"
+      {...nen}
+    >
       <div className="flex max-h-[85dvh] w-full max-w-lg flex-col rounded-2xl bg-surface shadow-xl">
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
-          <div className="font-semibold text-ink">{server ? `Sửa: ${server.ten}` : "Thêm server MCP"}</div>
+          <div className="font-semibold text-ink">
+            {server ? `Sửa: ${server.name}` : "Thêm server MCP"}
+          </div>
           <button
             onClick={onClose}
             className="cursor-pointer rounded-lg border border-line px-3 py-1 text-[13px] text-ink-soft hover:bg-tile"
@@ -119,9 +143,16 @@ export function McpServerFormModal({
           <div className="flex items-center justify-between">
             <div>
               <div className="text-[13px] font-medium text-ink">Bật server này</div>
-              <div className="text-[12px] text-ink-soft">Tắt thì bot không nối và không dùng được tool của nó</div>
+              <div className="text-[12px] text-ink-soft">
+                Tắt thì bot không nối và không dùng được tool của nó
+              </div>
             </div>
-            <button type="button" aria-pressed={enabled} onClick={() => setEnabled((v) => !v)} className="shrink-0 cursor-pointer">
+            <button
+              type="button"
+              aria-pressed={enabled}
+              onClick={() => setEnabled((v) => !v)}
+              className="shrink-0 cursor-pointer"
+            >
               <ToggleKnob on={enabled} />
             </button>
           </div>
@@ -129,7 +160,7 @@ export function McpServerFormModal({
           <McpHeaderFields
             rows={rows}
             onChange={setRows}
-            hasSavedHeaders={server?.hasHeaders ?? false}
+            hasSavedHeaders={server?.has_headers ?? false}
             onRemoveSaved={() => void xoaHeaderDaLuu()}
             busy={busy}
           />

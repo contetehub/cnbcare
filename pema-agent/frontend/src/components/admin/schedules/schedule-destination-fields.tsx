@@ -28,7 +28,12 @@ export function ScheduleDestinationFields({
   accountId: string;
   threadId: string;
   kind: string;
-  onChange: (patch: { accountId?: string; threadId?: string; threadType?: number; kind?: "message" | "agent" }) => void;
+  onChange: (patch: {
+    accountId?: string;
+    threadId?: string;
+    threadType?: number;
+    kind?: "message" | "agent";
+  }) => void;
 }) {
   const [threads, setThreads] = useState<ThreadItem[]>([]);
 
@@ -40,7 +45,10 @@ export function ScheduleDestinationFields({
       .catch(() => setThreads([]));
   }, [accountId]);
 
-  const threadOptions = threads.map((t) => ({ value: t.threadId, label: t.displayName || t.threadId }));
+  const threadOptions = threads.map((t) => ({
+    value: t.threadId,
+    label: t.displayName || t.threadId,
+  }));
 
   return (
     <>
@@ -57,7 +65,8 @@ export function ScheduleDestinationFields({
       </div>
       <div>
         <label htmlFor="sch-thread" className="mb-1.5 block text-[13px] font-medium text-ink">
-          Cuộc trò chuyện <span className="font-normal text-ink-soft">(đích gửi, không đổi được sau khi tạo)</span>
+          Cuộc trò chuyện{" "}
+          <span className="font-normal text-ink-soft">(đích gửi, không đổi được sau khi tạo)</span>
         </label>
         {threadOptions.length === 0 ? (
           <p className="text-[12px] leading-[1.6] text-ink-soft">
@@ -69,7 +78,10 @@ export function ScheduleDestinationFields({
             value={threadId}
             options={threadOptions}
             onChange={(v) =>
-              onChange({ threadId: v, threadType: threads.find((t) => t.threadId === v)?.threadType ?? 0 })
+              onChange({
+                threadId: v,
+                threadType: threads.find((t) => t.threadId === v)?.threadType ?? 0,
+              })
             }
           />
         )}

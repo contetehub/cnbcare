@@ -9,7 +9,9 @@ import { useChotNen } from "@/lib/admin/shared/backdrop-close-guard";
 import { formatBotTime } from "@/lib/admin/shared/format-bot-time";
 import { Badge } from "@/components/admin/shared/ui-bits";
 
-function runTone(status: ScheduledJobRunItem["status"]): "blue" | "gray" | "green" | "red" | "amber" {
+function runTone(
+  status: ScheduledJobRunItem["status"],
+): "blue" | "gray" | "green" | "red" | "amber" {
   if (status === "ok") return "green";
   if (status === "silent") return "blue";
   if (status === "skipped" || status === "interrupted" || status === "running") return "amber";
@@ -51,7 +53,10 @@ export function ScheduleRunHistoryDrawer({
             <div className="font-semibold text-ink">Lịch sử chạy - {job.name}</div>
             <div className="text-[12px] text-ink-soft">{runs.length} lần gần nhất</div>
           </div>
-          <button onClick={onClose} className="rounded-lg border border-line px-3 py-1 text-[13px] text-ink-soft hover:bg-tile">
+          <button
+            onClick={onClose}
+            className="rounded-lg border border-line px-3 py-1 text-[13px] text-ink-soft hover:bg-tile"
+          >
             Đóng
           </button>
         </div>
@@ -59,13 +64,17 @@ export function ScheduleRunHistoryDrawer({
         <div className="flex-1 space-y-2 overflow-y-auto bg-canvas px-5 py-4">
           {loading && <p className="text-[13px] text-ink-soft">Đang tải...</p>}
           {!loading && runs.length === 0 && (
-            <p className="py-10 text-center text-[13px] leading-relaxed text-ink-soft/60">Chưa có lần chạy nào</p>
+            <p className="py-10 text-center text-[13px] leading-relaxed text-ink-soft/60">
+              Chưa có lần chạy nào
+            </p>
           )}
           {runs.map((run) => (
             <div key={run.id} className="gc-tile space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={runTone(run.status)}>{run.status}</Badge>
-                <span className="text-[12px] text-ink-soft">{formatBotTime(run.startedAt, timezone)}</span>
+                <span className="text-[12px] text-ink-soft">
+                  {formatBotTime(run.startedAt, timezone)}
+                </span>
                 {job.kind === "agent" && run.turnId && (
                   <Link
                     to={`/trace?turnId=${run.turnId}`}
@@ -75,7 +84,9 @@ export function ScheduleRunHistoryDrawer({
                   </Link>
                 )}
               </div>
-              {run.detail && <p className="text-[12px] leading-[1.6] text-ink-soft">{run.detail}</p>}
+              {run.detail && (
+                <p className="text-[12px] leading-[1.6] text-ink-soft">{run.detail}</p>
+              )}
             </div>
           ))}
         </div>

@@ -29,11 +29,16 @@ export function SchedulePage({ accounts }: { accounts: AccountInfo[] }) {
   const { confirm, confirmDialog } = useConfirmDialog();
 
   const reload = useCallback(async () => {
-    const [jobsRes, threadsRes] = await Promise.all([api.schedule.list(accountFilter), api.threads(accountFilter, "", 0)]);
+    const [jobsRes, threadsRes] = await Promise.all([
+      api.schedule.list(accountFilter),
+      api.threads(accountFilter, "", 0),
+    ]);
     setJobs(jobsRes.items);
     setTimezone(jobsRes.timezone);
     setThreadNames(
-      new Map(threadsRes.items.map((t) => [`${t.accountId}:${t.threadId}`, t.displayName || t.threadId])),
+      new Map(
+        threadsRes.items.map((t) => [`${t.accountId}:${t.threadId}`, t.displayName || t.threadId]),
+      ),
     );
   }, [accountFilter]);
 
@@ -47,7 +52,10 @@ export function SchedulePage({ accounts }: { accounts: AccountInfo[] }) {
       await api.schedule.update(job.id, job.accountId, job.threadId, { enabled: !job.enabled });
       await reload();
     } catch (err) {
-      setNotice({ tone: "red", text: err instanceof ApiError ? err.message : "Không đổi được trạng thái" });
+      setNotice({
+        tone: "red",
+        text: err instanceof ApiError ? err.message : "Không đổi được trạng thái",
+      });
     }
   }
 
@@ -95,7 +103,11 @@ export function SchedulePage({ accounts }: { accounts: AccountInfo[] }) {
       )}
 
       {notice && (
-        <p className={`mb-4 text-[13px] ${notice.tone === "red" ? "text-red-600 dark:text-red-400" : "text-amber-600 dark:text-amber-400"}`}>{notice.text}</p>
+        <p
+          className={`mb-4 text-[13px] ${notice.tone === "red" ? "text-red-600 dark:text-red-400" : "text-amber-600 dark:text-amber-400"}`}
+        >
+          {notice.text}
+        </p>
       )}
 
       <div className="space-y-3">
@@ -138,7 +150,11 @@ export function SchedulePage({ accounts }: { accounts: AccountInfo[] }) {
       )}
 
       {historyJob && (
-        <ScheduleRunHistoryDrawer job={historyJob} timezone={timezone} onClose={() => setHistoryJob(null)} />
+        <ScheduleRunHistoryDrawer
+          job={historyJob}
+          timezone={timezone}
+          onClose={() => setHistoryJob(null)}
+        />
       )}
 
       {confirmDialog}

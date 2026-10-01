@@ -147,8 +147,8 @@ export default function AccountsPage() {
       <div className="grid gap-3 2xl:grid-cols-2">
         {accounts.length === 0 && (
           <div className="gc-card px-5 py-10 text-center text-ink-soft 2xl:col-span-2">
-            Chưa có account nào - bấm &quot;Thêm account&quot;, chọn tài khoản cá nhân (quét QR) hoặc
-            tài khoản bot (nhập token)
+            Chưa có account nào - bấm &quot;Thêm account&quot;, chọn tài khoản cá nhân (quét QR)
+            hoặc tài khoản bot (nhập token)
           </div>
         )}
         {accounts.map((acc) => {

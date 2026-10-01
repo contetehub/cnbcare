@@ -2,7 +2,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, type McpServerListItem } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
 import { PageHeader } from "@/components/admin/layout/page-header";
 import { useConfirmDialog } from "@/components/admin/shared/confirm-dialog";
 import { IconGlobe } from "@/components/admin/shared/dashboard-icons";
@@ -10,6 +11,9 @@ import { EmptyRow, TableShell } from "@/components/admin/shared/ui-bits";
 import { McpAssignAgentsModal } from "@/components/admin/mcp/mcp-assign-agents-modal";
 import { McpServerFormModal } from "@/components/admin/mcp/mcp-server-form-modal";
 import { McpServerRow } from "@/components/admin/mcp/mcp-server-row";
+
+// Deviations: typed client over the contract's `McpServerView`; the page is a default export.
+type McpServerListItem = Schemas["McpServerView"];
 
 // Cùng lý do với `knowledge-page.tsx`: POST/PATCH nối lại server ở NỀN (không
 // chặn response), nên trang phải tự làm mới định kỳ để thấy badge đổi
@@ -23,7 +27,7 @@ const KHOANG_POLL_MS = 4000;
  * Cùng dạng "danh sách + gán agent" với trang Kho tri thức - nạp xong PHẢI GÁN
  * cho agent thì bot mới gọi được tool (default-deny).
  */
-export function McpPage() {
+export default function McpPage() {
   const [servers, setServers] = useState<McpServerListItem[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -33,15 +37,14 @@ export function McpPage() {
   const { confirm, confirmDialog } = useConfirmDialog();
 
   const reload = useCallback(() => {
-    api.mcp
-      .list()
-      .then((d) => {
-        setServers(d.servers);
+    unwrap(http.GET("/api/v1/admin/mcp/servers"))
+      .then((items) => {
+        setServers(items);
         setLoadError("");
       })
       .catch((err: unknown) => {
         setServers((cu) => cu ?? []);
-        setLoadError(err instanceof ApiError ? err.message : "Không tải được danh sách server");
+        setLoadError(errorMessage(err));
       });
   }, []);
 
@@ -53,29 +56,37 @@ export function McpPage() {
 
   async function remove(server: McpServerListItem) {
     const ok = await confirm({
-      title: `Xóa server "${server.ten}"?`,
+      title: `Xóa server "${server.name}"?`,
       message:
-        server.soAgentGan > 0
-          ? `${server.soAgentGan} agent đang dùng server này sẽ mất quyền gọi tool ngoài của nó.`
+        (server.bound_agent_count ?? 0) > 0
+          ? `${server.bound_agent_count} agent đang dùng server này sẽ mất quyền gọi tool ngoài của nó.`
           : "Chưa agent nào dùng server này.",
     });
     if (!ok) return;
     setActionError("");
     try {
-      await api.mcp.remove(server.id);
+      await unwrap(
+        http.DELETE("/api/v1/admin/mcp/servers/{server_id}", {
+          params: { path: { server_id: server.id } },
+        }),
+      );
       reload();
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "Xóa thất bại");
+      setActionError(errorMessage(err));
     }
   }
 
   async function reapprove(server: McpServerListItem) {
     setActionError("");
     try {
-      await api.mcp.reapprove(server.id);
+      await unwrap(
+        http.POST("/api/v1/admin/mcp/servers/{server_id}/reapprove", {
+          params: { path: { server_id: server.id } },
+        }),
+      );
       reload();
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "Duyệt lại thất bại");
+      setActionError(errorMessage(err));
     }
   }
 
@@ -95,14 +106,23 @@ export function McpPage() {
         }
       />
 
-      {actionError && <p className="mb-4 text-[13px] text-red-600 dark:text-red-400">{actionError}</p>}
+      {actionError && (
+        <p className="mb-4 text-[13px] text-red-600 dark:text-red-400">{actionError}</p>
+      )}
       {loadError && <p className="mb-4 text-[13px] text-red-600 dark:text-red-400">{loadError}</p>}
 
-      <TableShell headers={["Tên", "URL", "Trạng thái", "Số tool", "Agent đang dùng", "Cập nhật", ""]} minWidth={960} ghimCotCuoi>
+      <TableShell
+        headers={["Tên", "URL", "Trạng thái", "Số tool", "Agent đang dùng", "Cập nhật", ""]}
+        minWidth={960}
+        ghimCotCuoi
+      >
         {servers === null ? (
           <EmptyRow colSpan={7} text="Đang tải..." />
         ) : servers.length === 0 ? (
-          <EmptyRow colSpan={7} text='Chưa có server nào - bấm "Thêm server" để cắm MCP server ngoài' />
+          <EmptyRow
+            colSpan={7}
+            text='Chưa có server nào - bấm "Thêm server" để cắm MCP server ngoài'
+          />
         ) : (
           servers.map((s) => (
             <McpServerRow
@@ -129,7 +149,11 @@ export function McpPage() {
       )}
 
       {ganAgentCho && (
-        <McpAssignAgentsModal server={ganAgentCho} onClose={() => setGanAgentCho(null)} onSaved={reload} />
+        <McpAssignAgentsModal
+          server={ganAgentCho}
+          onClose={() => setGanAgentCho(null)}
+          onSaved={reload}
+        />
       )}
 
       {confirmDialog}

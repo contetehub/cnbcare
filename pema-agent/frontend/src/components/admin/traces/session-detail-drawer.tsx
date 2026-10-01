@@ -186,7 +186,7 @@ export function SessionDetailDrawer({
         {tab === "chat" && tomTat && (
           <div className="border-b border-line bg-brand-50/70 px-5 py-3">
             <div className="mb-1 flex items-start justify-between gap-3">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-700">
+              <div className="text-[11px] font-semibold tracking-[0.12em] text-brand-700 uppercase">
                 Tóm tắt phần hội thoại cũ
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -239,9 +239,11 @@ export function SessionDetailDrawer({
                 }`}
               >
                 {m.role === "user" && m.senderName && (
-                  <div className="mb-0.5 text-[12px] font-medium text-brand-600">{m.senderName}</div>
+                  <div className="mb-0.5 text-[12px] font-medium text-brand-600">
+                    {m.senderName}
+                  </div>
                 )}
-                <div className="whitespace-pre-wrap break-words">{m.content}</div>
+                <div className="break-words whitespace-pre-wrap">{m.content}</div>
                 <div
                   className={`mt-1 text-right text-[10px] ${
                     m.role === "assistant" ? "text-white/70" : "text-ink-soft/60"
@@ -275,7 +277,7 @@ export function SessionDetailDrawer({
               type="button"
               onClick={xoaNguCanh}
               disabled={dangXoaNguCanh}
-              className="rounded-lg border border-rose-200 dark:border-rose-900 px-3 py-1.5 text-[13px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-50"
+              className="rounded-lg border border-rose-200 px-3 py-1.5 text-[13px] font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50 dark:border-rose-900 dark:text-rose-400 dark:hover:bg-rose-950/40"
             >
               {dangXoaNguCanh ? "Đang xóa..." : "Xóa sạch ngữ cảnh"}
             </button>

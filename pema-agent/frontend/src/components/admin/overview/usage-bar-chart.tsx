@@ -50,7 +50,7 @@ export function UsageBarChart({
       <div className="flex gap-3">
         {/* Trục Y: nhãn số căn phải, cao bằng vùng cột để từng nhãn nằm đúng
             đường lưới tương ứng */}
-        <div className="flex h-52 w-10 shrink-0 flex-col justify-between text-right text-[11px] tabular-nums text-ink-soft">
+        <div className="flex h-52 w-10 shrink-0 flex-col justify-between text-right text-[11px] text-ink-soft tabular-nums">
           {vach.map((v) => (
             <span key={v} className="leading-none">
               {formatNumber(v)}
@@ -73,7 +73,10 @@ export function UsageBarChart({
               const cao = dinhTruc > 0 ? (v / dinhTruc) * 100 : 0;
               const noiBat = i === chiSoMoiNhat;
               return (
-                <div key={d.day} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
+                <div
+                  key={d.day}
+                  className="flex h-full min-w-0 flex-1 flex-col items-center justify-end"
+                >
                   {/* Ẩn số trên cột khi có quá nhiều cột: ở mốc 30 ngày mỗi cột
                       chỉ còn ~17px trên laptop 1366px, còn nhãn "1.234" cần
                       ~36px nên chúng chồng lên nhau thành một vệt không đọc
@@ -115,7 +118,10 @@ export function UsageBarChart({
         <div className="w-10 shrink-0" />
         <div className="flex min-w-0 flex-1 gap-2 border-t border-line pt-2 sm:gap-4">
           {data.map((d, i) => (
-            <div key={d.day} className="min-w-0 flex-1 text-center text-[12px] tabular-nums text-ink-soft">
+            <div
+              key={d.day}
+              className="min-w-0 flex-1 text-center text-[12px] text-ink-soft tabular-nums"
+            >
               {/* Thưa nhãn ngày thay vì vẽ hết: "08-01" cần ~33px mà 30 cột
                   trên laptop chỉ được ~17px mỗi cột. Luôn giữ nhãn CUỐI (ngày
                   mới nhất - thứ người ta nhìn đầu tiên) rồi lùi dần theo bước. */}

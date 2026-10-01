@@ -2,8 +2,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { ManagedAgent, McpServerListItem } from "@/lib/api/UNPORTED";
-import { api, ApiError } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
+
+type McpServerListItem = Schemas["McpServerView"];
+type ManagedAgent = Schemas["AgentOut"];
 import { useChotNen } from "@/lib/admin/shared/backdrop-close-guard";
 import { ToggleKnob } from "@/components/admin/shared/ui-bits";
 
@@ -34,17 +37,24 @@ export function McpAssignAgentsModal({
     // Hai lời gọi song song: danh sách agent để hiện, và danh sách đang gán để
     // tick sẵn. Chờ cả hai rồi mới dựng `ticked` - dựng sớm từ một nửa dữ liệu
     // là ô tick nhấp nháy từ trạng thái sai sang trạng thái đúng.
-    Promise.all([api.agentsAdmin.list(), api.mcp.serverAgents(server.id)])
+    Promise.all([
+      unwrap(http.GET("/api/v1/admin/agents")),
+      unwrap(
+        http.GET("/api/v1/admin/mcp/servers/{server_id}/agents", {
+          params: { path: { server_id: server.id } },
+        }),
+      ),
+    ])
       .then(([ds, dangGan]) => {
         if (huy) return;
-        setAgents(ds.items);
-        setTicked(new Set(dangGan.agentIds));
+        setAgents(ds);
+        setTicked(new Set(dangGan.ids));
       })
       .catch((err: unknown) => {
         if (huy) return;
         setAgents([]);
         setTicked(new Set());
-        setLoi(err instanceof ApiError ? err.message : "Không tải được danh sách agent");
+        setLoi(errorMessage(err));
       });
     return () => {
       huy = true;
@@ -66,23 +76,31 @@ export function McpAssignAgentsModal({
     setDangLuu(true);
     setLoi("");
     try {
-      await api.mcp.setServerAgents(server.id, [...ticked]);
+      await unwrap(
+        http.PUT("/api/v1/admin/mcp/servers/{server_id}/agents", {
+          params: { path: { server_id: server.id } },
+          body: { ids: [...ticked] },
+        }),
+      );
       onSaved();
       onClose();
     } catch (err: unknown) {
-      setLoi(err instanceof ApiError ? err.message : "Không lưu được");
+      setLoi(errorMessage(err));
     } finally {
       setDangLuu(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4 backdrop-blur-[2px]" {...nen}>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4 backdrop-blur-[2px]"
+      {...nen}
+    >
       <div className="flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl bg-surface shadow-xl">
         <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
           <div className="min-w-0">
             <div className="truncate font-semibold text-ink">Agent nào được dùng server này</div>
-            <div className="truncate text-[12px] text-ink-soft">{server.ten}</div>
+            <div className="truncate text-[12px] text-ink-soft">{server.name}</div>
           </div>
           <button
             onClick={onClose}
@@ -102,7 +120,10 @@ export function McpAssignAgentsModal({
           {agents !== null && agents.length > 0 && (
             <div className="divide-y divide-line">
               {agents.map((a) => (
-                <div key={a.id} className="flex w-full items-center justify-between gap-4 py-3 first:pt-0">
+                <div
+                  key={a.id}
+                  className="flex w-full items-center justify-between gap-4 py-3 first:pt-0"
+                >
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="shrink-0 text-[16px]">{a.icon}</span>
                     <span className="truncate text-[14px] font-medium text-ink">{a.name}</span>
@@ -125,7 +146,9 @@ export function McpAssignAgentsModal({
 
         <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3">
           <span className="text-[12px] text-ink-soft">
-            {ticked && ticked.size === 0 ? "Không agent nào dùng được server này" : `${ticked?.size ?? 0} agent dùng được`}
+            {ticked && ticked.size === 0
+              ? "Không agent nào dùng được server này"
+              : `${ticked?.size ?? 0} agent dùng được`}
           </span>
           <button
             onClick={() => void luu()}

@@ -7,7 +7,11 @@ import { api, ApiError } from "@/lib/api/UNPORTED";
 import { useChotNen } from "@/lib/admin/shared/backdrop-close-guard";
 import { ScheduleDestinationFields } from "@/components/admin/schedules/schedule-destination-fields";
 import { ScheduleFieldsSection } from "@/components/admin/schedules/schedule-fields-section";
-import { buildSchedule, initialOnce, scheduleChanged } from "@/lib/admin/schedules/schedule-form-helpers";
+import {
+  buildSchedule,
+  initialOnce,
+  scheduleChanged,
+} from "@/lib/admin/schedules/schedule-form-helpers";
 
 /**
  * Drawer tạo/sửa 1 lịch hẹn. `job=null` nghĩa là tạo mới - lúc đó mới cho
@@ -89,7 +93,10 @@ export function ScheduleEditDrawer({
       <div className="flex h-full w-full max-w-md flex-col border-l border-line bg-surface">
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <div className="font-semibold text-ink">{job ? `Sửa: ${job.name}` : "Thêm lịch hẹn"}</div>
-          <button onClick={onClose} className="rounded-lg border border-line px-3 py-1 text-[13px] text-ink-soft hover:bg-tile">
+          <button
+            onClick={onClose}
+            className="rounded-lg border border-line px-3 py-1 text-[13px] text-ink-soft hover:bg-tile"
+          >
             Đóng
           </button>
         </div>

@@ -68,7 +68,9 @@ export function ContactsPage({ accounts }: { accounts: AccountInfo[] }) {
         query={query}
         onQuery={setQuery}
         placeholder="Tìm theo tên hoặc user ID..."
-        filter={<AccountFilter accounts={accounts} value={accountFilter} onChange={setAccountFilter} />}
+        filter={
+          <AccountFilter accounts={accounts} value={accountFilter} onChange={setAccountFilter} />
+        }
         page={page}
         hasMore={hasMore}
         onPage={setPage}
@@ -98,7 +100,9 @@ export function ContactsPage({ accounts }: { accounts: AccountInfo[] }) {
             </td>
             {showAccountColumn && (
               <td className="px-4 py-3">
-                <Badge tone="gray" dot={false}>{accountLabel(accounts, contact.accountId)}</Badge>
+                <Badge tone="gray" dot={false}>
+                  {accountLabel(accounts, contact.accountId)}
+                </Badge>
               </td>
             )}
             <td className="px-4 py-3 text-ink-soft">{contact.userId}</td>

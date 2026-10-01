@@ -37,8 +37,14 @@ export const BASE_URL_PRESETS: BaseUrlPreset[] = [
   // https://platform.kimi.ai/docs/api/chat (platform.moonshot.ai đã 301 sang đây)
   { label: "Kimi (Moonshot)", baseUrl: "https://api.moonshot.ai/v1" },
   // https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope
-  { label: "Qwen (Alibaba, quốc tế)", baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1" },
-  { label: "Qwen (Alibaba, Trung Quốc)", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1" },
+  {
+    label: "Qwen (Alibaba, quốc tế)",
+    baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+  },
+  {
+    label: "Qwen (Alibaba, Trung Quốc)",
+    baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+  },
   // https://docs.z.ai/guides/develop/openai/python - gói Coding Plan dùng URL
   // khác (/api/coding/paas/v4), không đưa vào đây để khỏi chọn nhầm
   { label: "GLM (Z.ai)", baseUrl: "https://api.z.ai/api/paas/v4" },

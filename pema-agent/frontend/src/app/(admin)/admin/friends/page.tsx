@@ -101,9 +101,13 @@ export default function FriendsPage() {
     const body = { uid: r.from_uid };
     try {
       if (action === "accept") {
-        await unwrap(http.POST("/api/v1/admin/friends/{account_id}/accept", { params: { path }, body }));
+        await unwrap(
+          http.POST("/api/v1/admin/friends/{account_id}/accept", { params: { path }, body }),
+        );
       } else {
-        await unwrap(http.POST("/api/v1/admin/friends/{account_id}/reject", { params: { path }, body }));
+        await unwrap(
+          http.POST("/api/v1/admin/friends/{account_id}/reject", { params: { path }, body }),
+        );
       }
     } catch {
       const who = r.sender_name || r.from_uid;
@@ -136,7 +140,7 @@ export default function FriendsPage() {
       />
 
       {accounts.length === 0 && (
-        <p className="text-ink-soft mb-4 text-sm">
+        <p className="mb-4 text-sm text-ink-soft">
           Chưa có tài khoản Zalo cá nhân nào. Tính năng bạn bè không áp dụng cho kênh bot.
         </p>
       )}
@@ -155,11 +159,12 @@ export default function FriendsPage() {
         />
       </div>
 
-      <p className="text-ink-soft/80 mb-3 text-sm">
-        Chỉ hiện yêu cầu tới TỪ KHI bật tính năng và bot đang chạy - Zalo không cho lấy lại yêu cầu cũ.
+      <p className="mb-3 text-sm text-ink-soft/80">
+        Chỉ hiện yêu cầu tới TỪ KHI bật tính năng và bot đang chạy - Zalo không cho lấy lại yêu cầu
+        cũ.
       </p>
 
-      <h2 className="text-ink mb-2 text-sm font-semibold">Chờ duyệt ({requests.length})</h2>
+      <h2 className="mb-2 text-sm font-semibold text-ink">Chờ duyệt ({requests.length})</h2>
       {actionError && (
         <p role="alert" className="mb-2 text-sm text-red-500">
           {actionError}
@@ -168,13 +173,13 @@ export default function FriendsPage() {
       <TableShell headers={["", "Tên", "Lời nhắn", "Nhận lúc", ""]} minWidth={700}>
         {requests.length === 0 && <EmptyRow colSpan={5} text="Không có yêu cầu nào đang chờ" />}
         {requests.map((r) => (
-          <tr key={r.from_uid} className="border-line/60 hover:bg-tile/40 border-b last:border-0">
+          <tr key={r.from_uid} className="border-b border-line/60 last:border-0 hover:bg-tile/40">
             <td className="px-4 py-3">
               <InitialAvatar name={r.sender_name || r.from_uid} />
             </td>
-            <td className="text-ink px-4 py-3 font-medium">{r.sender_name || r.from_uid}</td>
-            <td className="text-ink-soft px-4 py-3">{r.message || "-"}</td>
-            <td className="text-ink-soft px-4 py-3">{thoiGian(r.received_at)}</td>
+            <td className="px-4 py-3 font-medium text-ink">{r.sender_name || r.from_uid}</td>
+            <td className="px-4 py-3 text-ink-soft">{r.message || "-"}</td>
+            <td className="px-4 py-3 text-ink-soft">{thoiGian(r.received_at)}</td>
             <td className="px-4 py-3 text-right">
               <div className="flex justify-end gap-1.5">
                 <button
@@ -187,7 +192,7 @@ export default function FriendsPage() {
                 </button>
                 <button
                   onClick={() => void reject(r)}
-                  className="text-ink-soft/60 rounded-lg p-2 transition-colors hover:bg-red-500/10 hover:text-red-500"
+                  className="rounded-lg p-2 text-ink-soft/60 transition-colors hover:bg-red-500/10 hover:text-red-500"
                   title="Từ chối"
                   aria-label="Từ chối"
                 >
@@ -200,11 +205,11 @@ export default function FriendsPage() {
       </TableShell>
 
       <div className="mt-6 mb-2 flex items-center justify-between">
-        <h2 className="text-ink text-sm font-semibold">Danh sách bạn ({friends.length})</h2>
+        <h2 className="text-sm font-semibold text-ink">Danh sách bạn ({friends.length})</h2>
         <button
           onClick={reloadFriends}
           disabled={loadingFriends}
-          className="border-line text-ink-soft hover:bg-tile/60 rounded-lg border px-3 py-1 text-sm transition-colors disabled:opacity-50"
+          className="rounded-lg border border-line px-3 py-1 text-sm text-ink-soft transition-colors hover:bg-tile/60 disabled:opacity-50"
         >
           {loadingFriends ? "Đang tải..." : "Làm mới"}
         </button>
@@ -215,12 +220,12 @@ export default function FriendsPage() {
           <EmptyRow colSpan={3} text={loadingFriends ? "Đang tải..." : "Chưa có bạn nào"} />
         )}
         {friends.map((f) => (
-          <tr key={f.user_id} className="border-line/60 hover:bg-tile/40 border-b last:border-0">
+          <tr key={f.user_id} className="border-b border-line/60 last:border-0 hover:bg-tile/40">
             <td className="px-4 py-3">
               <InitialAvatar name={friendName(f)} />
             </td>
-            <td className="text-ink px-4 py-3 font-medium">{friendName(f)}</td>
-            <td className="text-ink-soft px-4 py-3">{f.user_id}</td>
+            <td className="px-4 py-3 font-medium text-ink">{friendName(f)}</td>
+            <td className="px-4 py-3 text-ink-soft">{f.user_id}</td>
           </tr>
         ))}
       </TableShell>

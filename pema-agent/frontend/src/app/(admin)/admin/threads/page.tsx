@@ -58,7 +58,11 @@ export function SessionsPage({ accounts }: { accounts: AccountInfo[] }) {
     try {
       await api.xoaSession(t.accountId, t.threadId);
     } finally {
-      if (openThread && openThread.threadId === t.threadId && openThread.accountId === t.accountId) {
+      if (
+        openThread &&
+        openThread.threadId === t.threadId &&
+        openThread.accountId === t.accountId
+      ) {
         setOpenThread(null);
       }
       reload();
@@ -77,7 +81,9 @@ export function SessionsPage({ accounts }: { accounts: AccountInfo[] }) {
         query={query}
         onQuery={setQuery}
         placeholder="Tìm theo tên hoặc thread ID..."
-        filter={<AccountFilter accounts={accounts} value={accountFilter} onChange={setAccountFilter} />}
+        filter={
+          <AccountFilter accounts={accounts} value={accountFilter} onChange={setAccountFilter} />
+        }
         page={page}
         hasMore={hasMore}
         onPage={setPage}
@@ -110,7 +116,9 @@ export function SessionsPage({ accounts }: { accounts: AccountInfo[] }) {
             </td>
             {showAccountColumn && (
               <td className="px-4 py-3">
-                <Badge tone="gray" dot={false}>{accountLabel(accounts, t.accountId)}</Badge>
+                <Badge tone="gray" dot={false}>
+                  {accountLabel(accounts, t.accountId)}
+                </Badge>
               </td>
             )}
             <td className="px-4 py-3">

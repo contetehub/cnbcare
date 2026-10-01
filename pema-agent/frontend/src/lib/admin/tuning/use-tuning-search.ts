@@ -1,8 +1,8 @@
 // ported from: web/src/pages/use-tuning-search.ts
 
 import { useEffect, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
-import type { TuningDef } from "@/lib/api/UNPORTED";
+import { useRouter } from "next/navigation";
+import type { TuningDef } from "@/lib/admin/tuning/tuning-types";
 import { foldForSearch } from "@/lib/admin/shared/fold-for-search";
 
 /**
@@ -16,7 +16,7 @@ import { foldForSearch } from "@/lib/admin/shared/fold-for-search";
  * @returns danh sách key khớp, hoặc `null` khi ô tìm đang trống
  */
 export function useTimKiemTuning(defs: Record<string, TuningDef>, tuKhoa: string): string[] | null {
-  const navigate = useNavigate();
+  const router = useRouter();
 
   // Khớp NHÃN tiếng Việt lẫn TÊN biến lẫn phần mô tả, bỏ dấu để gõ không dấu
   // vẫn ra. Ba trường xét riêng chứ không nối lại: nối chuỗi thì một từ khóa
@@ -26,19 +26,19 @@ export function useTimKiemTuning(defs: Record<string, TuningDef>, tuKhoa: string
     if (!q) return null;
     return Object.keys(defs).filter(
       (k) =>
-        foldForSearch(defs[k]!.label).includes(q) ||
+        foldForSearch(defs[k]?.label ?? "").includes(q) ||
         foldForSearch(k).includes(q) ||
-        foldForSearch(defs[k]!.hint).includes(q),
+        foldForSearch(defs[k]?.hint ?? "").includes(q),
     );
   }, [tuKhoa, defs]);
 
   useEffect(() => {
     if (!ketQua?.length) return;
-    const nhomDauTien = defs[ketQua[0]!]?.group;
+    const nhomDauTien = defs[ketQua[0] ?? ""]?.group;
     // `replace` để gõ tìm kiếm không đẻ ra một mục lịch sử mỗi ký tự - bấm Back
     // sau khi tìm phải quay về trang trước, không phải lùi từng chữ vừa gõ.
-    if (nhomDauTien) navigate(`/tuning/${nhomDauTien}`, { replace: true });
-  }, [ketQua, defs, navigate]);
+    if (nhomDauTien) router.replace(`/admin/tuning/${nhomDauTien}`);
+  }, [ketQua, defs, router]);
 
   return ketQua;
 }

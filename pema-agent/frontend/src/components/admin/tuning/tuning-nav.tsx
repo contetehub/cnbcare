@@ -2,7 +2,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import type { TuningGroup } from "@/lib/api/UNPORTED";
+import type { TuningGroup } from "@/lib/admin/tuning/tuning-types";
 import { IconChevronRight } from "@/components/admin/shared/dashboard-icons";
 import { GroupIconBox } from "@/components/admin/tuning/tuning-group-icon";
 
@@ -85,7 +85,7 @@ export function TuningNav({
                 active={active}
                 icon={<GroupIconBox groupId={g.id} size={20} />}
                 title={g.title}
-                hint={g.navHint}
+                hint={g.nav_hint}
                 onClick={() => onChon(g.id)}
               />
             </div>
@@ -122,7 +122,9 @@ function NavItem({
           icon, thêm khung nền là quay lại kiểu "khối lồng khối" */}
       <span className={`shrink-0 ${active ? "text-brand-500" : "text-ink-soft"}`}>{icon}</span>
       <span className="min-w-0 flex-1">
-        <span className={`block text-[14px] font-semibold ${active ? "text-brand-700" : "text-ink"}`}>
+        <span
+          className={`block text-[14px] font-semibold ${active ? "text-brand-700" : "text-ink"}`}
+        >
           {title}
         </span>
         <span className="mt-0.5 block truncate text-[12px] text-ink-soft">{hint}</span>

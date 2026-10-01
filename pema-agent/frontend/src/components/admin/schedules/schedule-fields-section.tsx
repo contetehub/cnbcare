@@ -49,7 +49,10 @@ export function ScheduleFieldsSection({
   return (
     <div className="space-y-3 rounded-xl border border-line p-4">
       <div>
-        <label htmlFor="sch-schedule-kind" className="mb-1.5 block text-[13px] font-medium text-ink">
+        <label
+          htmlFor="sch-schedule-kind"
+          className="mb-1.5 block text-[13px] font-medium text-ink"
+        >
           Kiểu lịch
         </label>
         <SelectMenu
@@ -63,7 +66,10 @@ export function ScheduleFieldsSection({
       {scheduleKind === "once" && (
         <div className="flex gap-3">
           <div className="flex-1">
-            <label htmlFor="sch-once-date" className="mb-1.5 block text-[13px] font-medium text-ink">
+            <label
+              htmlFor="sch-once-date"
+              className="mb-1.5 block text-[13px] font-medium text-ink"
+            >
               Ngày <span className="font-normal text-ink-soft">(giờ {timezone})</span>
             </label>
             <input
@@ -75,7 +81,10 @@ export function ScheduleFieldsSection({
             />
           </div>
           <div className="flex-1">
-            <label htmlFor="sch-once-time" className="mb-1.5 block text-[13px] font-medium text-ink">
+            <label
+              htmlFor="sch-once-time"
+              className="mb-1.5 block text-[13px] font-medium text-ink"
+            >
               Giờ <span className="font-normal text-ink-soft">(giờ {timezone})</span>
             </label>
             <input
@@ -91,7 +100,10 @@ export function ScheduleFieldsSection({
 
       {scheduleKind === "every" && (
         <div>
-          <label htmlFor="sch-every-minutes" className="mb-1.5 block text-[13px] font-medium text-ink">
+          <label
+            htmlFor="sch-every-minutes"
+            className="mb-1.5 block text-[13px] font-medium text-ink"
+          >
             Lặp lại mỗi (phút)
           </label>
           <input
@@ -115,7 +127,7 @@ export function ScheduleFieldsSection({
             className="gc-input w-full font-mono"
             value={cronExpr}
             onChange={(e) => onChange({ cronExpr: e.target.value })}
-            placeholder='0 7 * * * (7h sáng mỗi ngày)'
+            placeholder="0 7 * * * (7h sáng mỗi ngày)"
           />
           {job && job.scheduleKind === "cron" && (
             <p className="mt-1.5 text-[12px] leading-[1.6] text-ink-soft">

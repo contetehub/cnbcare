@@ -1,10 +1,19 @@
 // ported from: web/src/pages/mcp-server-row.tsx
 "use client";
 
-import type { McpServerListItem } from "@/lib/api/UNPORTED";
-import { IconPencil, IconUndo, IconUsers, IconWarning } from "@/components/admin/shared/dashboard-icons";
+import type { Schemas } from "@/lib/api";
+import {
+  IconPencil,
+  IconUndo,
+  IconUsers,
+  IconWarning,
+} from "@/components/admin/shared/dashboard-icons";
 import { Badge, formatTime, O_GHIM_PHAI } from "@/components/admin/shared/ui-bits";
 import { nhanTrangThai } from "@/lib/admin/mcp/mcp-status-label";
+
+// Deviations: DTO is the contract's `McpServerView` (English fields). It carries `tools_snapshot` but no
+// live `runtime`, so the tool count is the size of the approved snapshot.
+type McpServerListItem = Schemas["McpServerView"];
 
 /**
  * Quy đổi tone THUẦN ("ok"/"warn"/"muted") của `nhanTrangThai` sang tone của
@@ -28,25 +37,30 @@ export function McpServerRow({
   /** Chỉ gọi được khi `trangThai === 'can_duyet_lai'` */
   onReapprove: () => void;
 }) {
-  const nhan = nhanTrangThai(server.trangThai);
-  const soTool = server.runtime?.soTool ?? 0;
-  const tenTool = server.toolsSnapshot.map((t) => t.ten).join(", ");
+  const nhan = nhanTrangThai(server.status);
+  const soTool = server.tools_snapshot?.length ?? 0;
+  const tenTool = (server.tools_snapshot ?? []).map((t) => t.name).join(", ");
 
   return (
     <tr className="border-b border-line/60 last:border-0 hover:bg-tile/40">
       <td className="max-w-xs px-4 py-3 text-ink">
-        <div className="truncate font-medium">{server.ten}</div>
-        {server.trangThai === "loi" && server.loi && (
-          <div className="mt-0.5 truncate text-[12px] text-red-600 dark:text-red-400" title={server.loi}>
-            {server.loi}
+        <div className="truncate font-medium">{server.name}</div>
+        {server.status === "loi" && server.error && (
+          <div
+            className="mt-0.5 truncate text-[12px] text-red-600 dark:text-red-400"
+            title={server.error}
+          >
+            {server.error}
           </div>
         )}
-        {server.trangThai === "can_duyet_lai" && (
+        {server.status === "can_duyet_lai" && (
           <div className="mt-0.5 text-[12px] text-amber-600 dark:text-amber-400">
             Bộ tool của server đã đổi so với lần duyệt trước
           </div>
         )}
-        {!server.enabled && <div className="mt-0.5 text-[11px] text-ink-soft">Đang tắt</div>}
+        {server.enabled === false && (
+          <div className="mt-0.5 text-[11px] text-ink-soft">Đang tắt</div>
+        )}
       </td>
       <td className="max-w-xs truncate px-4 py-3 text-ink-soft" title={server.url}>
         {server.url}
@@ -63,12 +77,18 @@ export function McpServerRow({
       <td className="px-4 py-3">
         <button
           onClick={onAssignAgents}
-          title={server.soAgentGan === 0 ? "Chưa agent nào dùng được - bấm để gán" : "Đổi agent dùng được server này"}
+          title={
+            (server.bound_agent_count ?? 0) === 0
+              ? "Chưa agent nào dùng được - bấm để gán"
+              : "Đổi agent dùng được server này"
+          }
           className={`flex cursor-pointer items-center gap-1.5 text-[13px] hover:underline ${
-            server.soAgentGan === 0 ? "text-amber-700 dark:text-amber-400" : "text-ink-soft hover:text-ink"
+            (server.bound_agent_count ?? 0) === 0
+              ? "text-amber-700 dark:text-amber-400"
+              : "text-ink-soft hover:text-ink"
           }`}
         >
-          {server.soAgentGan === 0 ? (
+          {(server.bound_agent_count ?? 0) === 0 ? (
             <>
               <IconWarning size={14} />
               Chưa gán
@@ -76,15 +96,15 @@ export function McpServerRow({
           ) : (
             <>
               <IconUsers size={14} />
-              {server.soAgentGan} agent
+              {server.bound_agent_count ?? 0} agent
             </>
           )}
         </button>
       </td>
-      <td className="px-4 py-3 text-ink-soft">{formatTime(server.updatedAt)}</td>
+      <td className="px-4 py-3 text-ink-soft">{formatTime(server.updated_at)}</td>
       <td className={`px-4 py-3 ${O_GHIM_PHAI}`}>
         <div className="flex items-center justify-end gap-3">
-          {server.trangThai === "can_duyet_lai" && (
+          {server.status === "can_duyet_lai" && (
             <button
               onClick={onReapprove}
               title="Xem bộ tool hiện tại là đúng ý, lấy làm mốc mới"
@@ -96,12 +116,15 @@ export function McpServerRow({
           )}
           <button
             onClick={onEdit}
-            className="flex cursor-pointer items-center gap-1 text-[13px] text-ink-soft hover:underline hover:text-ink"
+            className="flex cursor-pointer items-center gap-1 text-[13px] text-ink-soft hover:text-ink hover:underline"
           >
             <IconPencil size={14} />
             Sửa
           </button>
-          <button onClick={onDelete} className="cursor-pointer text-[13px] text-red-600 hover:underline dark:text-red-400">
+          <button
+            onClick={onDelete}
+            className="cursor-pointer text-[13px] text-red-600 hover:underline dark:text-red-400"
+          >
             Xóa
           </button>
         </div>

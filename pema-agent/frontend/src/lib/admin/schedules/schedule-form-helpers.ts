@@ -9,7 +9,10 @@ import { splitBotDateTime } from "@/lib/admin/shared/format-bot-time";
  * phần "vẽ UI", dễ test riêng nếu cần.
  */
 
-export function initialOnce(job: ScheduledJobItem | null, timezone: string): { date: string; time: string } {
+export function initialOnce(
+  job: ScheduledJobItem | null,
+  timezone: string,
+): { date: string; time: string } {
   if (job?.scheduleKind === "once" && job.runAt) return splitBotDateTime(job.runAt, timezone);
   return { date: "", time: "" };
 }
@@ -49,7 +52,8 @@ export function scheduleChanged(
   form: ScheduleFormValues,
 ): boolean {
   if (form.scheduleKind !== job.scheduleKind) return true;
-  if (form.scheduleKind === "once") return form.onceDate !== once.date || form.onceTime !== once.time;
+  if (form.scheduleKind === "once")
+    return form.onceDate !== once.date || form.onceTime !== once.time;
   if (form.scheduleKind === "every") return form.everyMinutes !== String(job.everyMinutes ?? "");
   return form.cronExpr.trim() !== (job.cronExpr ?? "");
 }

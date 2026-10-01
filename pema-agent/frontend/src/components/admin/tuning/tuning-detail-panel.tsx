@@ -1,7 +1,7 @@
 // ported from: web/src/pages/tuning-detail-panel.tsx
 "use client";
 
-import type { TuningDef, TuningGroup, TuningValue } from "@/lib/api/UNPORTED";
+import type { TuningDef, TuningGroup, TuningValue } from "@/lib/admin/tuning/tuning-types";
 import { TuningField } from "@/components/admin/tuning/tuning-field";
 
 type SaveResult = { ok: true } | { ok: false; error: string };
@@ -91,4 +91,3 @@ export function TuningDetailPanel({
     </div>
   );
 }
-

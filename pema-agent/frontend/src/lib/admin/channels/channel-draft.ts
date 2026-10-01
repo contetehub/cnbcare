@@ -40,7 +40,8 @@ type Parsed = { ok: true; value: number } | { ok: false; error: string };
 
 function parseWhole(raw: string, max: number, label: string): Parsed {
   const text = raw.trim();
-  if (!DIGITS_PATTERN.test(text)) return { ok: false, error: `${label}: nhập số nguyên từ 0 đến ${max}.` };
+  if (!DIGITS_PATTERN.test(text))
+    return { ok: false, error: `${label}: nhập số nguyên từ 0 đến ${max}.` };
   const value = Number.parseInt(text, 10);
   if (value > max) return { ok: false, error: `${label}: tối đa ${max}.` };
   return { ok: true, value };
@@ -54,7 +55,8 @@ export function buildFields(draft: ChannelDraft, current: ChannelSettings): Draf
   if (capText === "" && current.daily_cap !== null && current.daily_cap !== undefined) {
     return {
       ok: false,
-      error: "Trần mỗi ngày: nhập 0 để không gửi chủ động nào, hoặc một số khác (không bỏ trống được).",
+      error:
+        "Trần mỗi ngày: nhập 0 để không gửi chủ động nào, hoặc một số khác (không bỏ trống được).",
     };
   }
   if (capText !== "") {
