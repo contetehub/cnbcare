@@ -57,7 +57,7 @@ from pema.config.runtime_settings_store import (
 )
 from pema.config.runtime_tuning_settings import install_tuning_provider
 from pema.config.runtime_vision_settings import get_vision_settings, is_sidecar_configured
-from pema.conversation.media_store import MediaStore
+from pema.conversation.media_store import ImageDownloader, MediaStore
 from pema.conversation.store import PostgresConversationStore
 from pema.core.db import ClinicDatabase
 from pema.knowledge.embedding_client import EmbeddingSettings, OllamaEmbeddingClient
@@ -165,6 +165,7 @@ def build_runtime(
     redis_url: str | None = None,
     resolve_model: ModelResolver | None = None,
     embedder: EmbeddingClient | Literal["env"] | None = "env",
+    image_downloader: ImageDownloader | None = None,
     install_globals: bool = True,
 ) -> Runtime:
     """Build the graph. ``db`` / ``redis_url`` / ``resolve_model`` / ``embedder`` are for the integration
@@ -188,7 +189,9 @@ def build_runtime(
     model_resolver: ModelResolver = resolve_model or resolve_language_model
     agents = AgentStoreImpl(database)
     accounts = AccountStoreImpl(database, agents)
-    media = MediaStore(downloader=download_for_media_store, describe_image=describe_image_bytes)
+    media = MediaStore(
+        downloader=image_downloader or download_for_media_store, describe_image=describe_image_bytes
+    )
     media_images = MediaImages(media)
     conversation = PostgresConversationStore(
         database, media, ProviderTextGenerator(resolve_model=model_resolver)

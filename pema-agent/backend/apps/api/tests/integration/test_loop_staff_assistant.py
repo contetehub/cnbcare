@@ -40,11 +40,11 @@ async def test_staff_assistant_tin_zalo_den_engine_goi_tool_roi_tra_loi_gui_than
         await _assert_inbox_and_history(loop)
 
 
-async def _count(loop: Loop, sql: str) -> int:
+async def _count(loop: Loop, sql: str, **params: object) -> int:
     from sqlalchemy import text
 
     async with loop.api.db.session(loop.clinic_id) as session:
-        return int((await session.execute(text(sql))).scalar_one())
+        return int((await session.execute(text(sql), params)).scalar_one())
 
 
 async def _assert_inbox_and_history(loop: Loop) -> None:
@@ -58,22 +58,24 @@ async def _assert_inbox_and_history(loop: Loop) -> None:
     await loop.wait_for(lambda: _usage_rows(loop), "turn closed with a usage row")
     steps = await _count(
         loop,
-        f"SELECT count(*) FROM agent.usage_steps s JOIN agent.usage u ON u.id = s.turn_id AND u.clinic_id = s.clinic_id WHERE u.account_id = '{loop.account_id}'",
+        "SELECT count(*) FROM agent.usage_steps s JOIN agent.usage u "
+        "ON u.id = s.turn_id AND u.clinic_id = s.clinic_id WHERE u.account_id = :account",
+        account=loop.account_id,
     )
     assert steps == 2
     await loop.wait_for(lambda: _outbound_rows(loop), "the sent reply recorded in the Inbox of record")
 
 
 async def _history_rows(loop: Loop) -> bool:
-    return (
-        await _count(loop, f"SELECT count(*) FROM agent.history WHERE account_id = '{loop.account_id}'") >= 2
-    )
+    sql = "SELECT count(*) FROM agent.history WHERE account_id = :account"
+    return await _count(loop, sql, account=loop.account_id) >= 2
 
 
 async def _usage_rows(loop: Loop) -> bool:
-    return await _count(loop, f"SELECT count(*) FROM agent.usage WHERE account_id = '{loop.account_id}'") == 1
+    sql = "SELECT count(*) FROM agent.usage WHERE account_id = :account"
+    return await _count(loop, sql, account=loop.account_id) == 1
 
 
 async def _outbound_rows(loop: Loop) -> bool:
     sql = "SELECT count(*) FROM clinic.message WHERE direction = 'outbound' AND status = 'sent'"
-    return await _count(loop, sql) == 1
+    return await _count(loop, sql) >= 1

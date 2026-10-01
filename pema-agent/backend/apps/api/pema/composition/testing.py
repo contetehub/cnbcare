@@ -33,6 +33,7 @@ from pema.composition.runtime import ProcessRole, Runtime, build_runtime
 from pema.config.account_store import AccountStoreImpl
 from pema.config.agent_store import AgentStoreImpl
 from pema.config.env import Settings
+from pema.conversation.media_store import DownloadedImage
 from pema.core.db import ClinicDatabase
 from pema.shared.doi_cho_den_khi import WaitOptions, doi_cho_den_khi
 from pema.workers.main import WorkerHandle, start_worker
@@ -57,6 +58,8 @@ class Loop:
     model: ScriptedModel
     http: httpx.AsyncClient
     redis_url: str
+    downloads: list[str]
+    """URLs the media store was asked to fetch (never fetched: the downloader of the harness returns None)."""
     account_id: str
     """A bot account of its own for every loop, so one test never reads the rows of another."""
     _updates: int = field(default=0)
@@ -230,9 +233,27 @@ async def open_loop(
     def resolve_model(*_args: object) -> ChatModel:
         return model
 
-    api_rt = build_runtime(settings, ProcessRole.API, db=db, resolve_model=resolve_model, embedder=None)
+    downloads: list[str] = []
+
+    async def download(url: str) -> DownloadedImage | None:
+        downloads.append(url)  # nothing is fetched: the test only wants to know it was asked
+        return None
+
+    api_rt = build_runtime(
+        settings,
+        ProcessRole.API,
+        db=db,
+        resolve_model=resolve_model,
+        embedder=None,
+        image_downloader=download,
+    )
     worker_rt = build_runtime(
-        settings, ProcessRole.WORKER, db=worker_db, resolve_model=resolve_model, embedder=None
+        settings,
+        ProcessRole.WORKER,
+        db=worker_db,
+        resolve_model=resolve_model,
+        embedder=None,
+        image_downloader=download,
     )
     app = create_app(runtime=api_rt, bot_client_factory=client_factory)
     async with contextlib.AsyncExitStack() as stack:
@@ -257,6 +278,7 @@ async def open_loop(
             http=http,
             redis_url=redis_url,
             account_id=account_id,
+            downloads=downloads,
         )
         loop._baseline_review_ids = {UUID(str(r["id"])) for r in await _all_review_ids(db, world.clinic_id)}
         stack.push_async_callback(loop.close_clients)

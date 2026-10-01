@@ -59,6 +59,7 @@ from pema.scheduler.scheduled_job_prompt import build_synthetic_message, with_la
 from pema.scheduler.scheduled_job_reply_target import JobSendTarget, make_job_target
 from pema.scheduler.scheduled_job_send import route_outbound
 from pema.scheduler.silent_sentinel import is_silent_response
+from pema.scheduler.template_placeholders import fill_template_placeholders
 from pema.shared.logger import create_logger
 from pema.shared.turn_log_context import TurnLogContext, run_in_turn_log_context
 from pema_contracts.agent_turn import (
@@ -249,7 +250,13 @@ async def _run_message_job(deps: SchedulerDeps, rc: RunContext, target: ReplyTar
                     ),
                 )
                 return
-        source_text = template.body
+        # The blanks of the template ({ten}, {ngay}, {gio}) hold personal data: filled only for a VERIFIED
+        # identity, otherwise the text is not sent (a half-filled text never leaves).
+        filled = await fill_template_placeholders(deps, rc, template.body)
+        if filled.text is None:
+            await conclude_blocked_not_run(deps, job, rc.run_id, filled.reason, rc.scheduled_for)
+            return
+        source_text = filled.text
         template_key = template.template_key
 
     # ``payload`` is text the MODEL wrote when setting the schedule (through the ``schedule_task`` tool), and
