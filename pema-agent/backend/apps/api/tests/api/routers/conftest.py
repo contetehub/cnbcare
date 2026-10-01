@@ -3,6 +3,7 @@
 * Package D2 (``admin_agents`` and ``admin_threads``): same database fixtures as ``tests/conversation/conftest.py``;
   ``h`` is the harness of ``pema.api.routers.admin_stores_testing`` (real router, real stores, fake auth middleware).
 * Package D1: ``settings_env`` lives in ``pema.config.testing_settings``.
+* Package C2: ``make_client`` builds a FastAPI app with the real router tree and the C2 services of ``build_test_rig``.
 * Package D3 (knowledge base): the ``be_app`` database role - the role the API process really uses - behind a
   FastAPI app with the knowledge router only (see ``pema.api.kb_test_support``).
 """
@@ -11,14 +12,18 @@ from __future__ import annotations
 
 import os
 import uuid
-from collections.abc import AsyncGenerator, AsyncIterator, Generator, Iterator
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Generator, Iterator
 from pathlib import Path
 
 import httpx
 import pytest
+from fastapi import FastAPI
 
+from pema.api.errors import install_error_handlers
 from pema.api.kb_test_support import KbApi, build_kb_api_app
+from pema.api.router import build_api_router
 from pema.api.routers.admin_stores_testing import Harness, open_harness
+from pema.channels.zalo_personal.service_testing import TestRig
 from pema.config.testing_settings import settings_env
 from pema.conversation.pg_testing import ClinicEnv, PgTestServer
 from pema.core.db import ClinicDatabase
@@ -68,6 +73,29 @@ async def kb_api(kb_database: KbTestDatabase, tmp_path: Path) -> AsyncGenerator[
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         yield KbApi(client, kb_database, store, tmp_path, uuid.uuid4())
     await db.dispose()
+
+
+ClientFactory = Callable[[TestRig], httpx.AsyncClient]
+
+
+@pytest.fixture
+async def make_client() -> AsyncIterator[ClientFactory]:
+    opened: list[httpx.AsyncClient] = []
+
+    def make(rig: TestRig) -> httpx.AsyncClient:
+        app = FastAPI()
+        install_error_handlers(app)
+        app.include_router(build_api_router())
+        app.state.c2_services = rig.services
+        client = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://test"
+        )
+        opened.append(client)
+        return client
+
+    yield make
+    for client in opened:
+        await client.aclose()
 
 
 __all__ = ["settings_env"]
