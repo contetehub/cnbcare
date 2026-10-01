@@ -28,7 +28,7 @@ from pema.agent.streaming_model_test_helper import ScriptedModel, tra_loi
 from pema.bootstrap import create_app
 from pema.channels.zalo_bot.settings import derive_webhook_secret
 from pema.channels.zalo_bot.testing import SYNTHETIC_TOKEN, FakeBotClient
-from pema.clinic.actions.seed_demo import SeedResult
+from pema.clinic.actions.seed_demo import SeedResult, seed_demo
 from pema.composition.runtime import ProcessRole, Runtime, build_runtime
 from pema.config.account_store import AccountStoreImpl
 from pema.config.agent_store import AgentStoreImpl
@@ -193,6 +193,7 @@ async def open_loop(
     model: ScriptedModel,
     profile: PolicyProfileKey,
     data_dir: Path,
+    scheduler: bool = False,
 ) -> AsyncGenerator[Loop]:
     """Start the API and the worker over ``db`` / ``worker_db`` and one Redis. ``profile`` is the policy
     profile of the account AND of the default agent (``staff_assistant`` = send directly, ``patient_channel`` =
@@ -258,7 +259,7 @@ async def open_loop(
     app = create_app(runtime=api_rt, bot_client_factory=client_factory)
     async with contextlib.AsyncExitStack() as stack:
         await stack.enter_async_context(app.router.lifespan_context(app))
-        worker = await start_worker(worker_rt, bot_client_factory=client_factory)
+        worker = await start_worker(worker_rt, bot_client_factory=client_factory, with_scheduler=scheduler)
         stack.push_async_callback(worker.wait)
         stack.callback(worker.stop)
         http = httpx.AsyncClient(
@@ -313,17 +314,32 @@ class LoopFactory:
         self._tmp = tmp
 
     def open(
-        self, model: ScriptedModel, profile: PolicyProfileKey
+        self, model: ScriptedModel, profile: PolicyProfileKey, *, scheduler: bool = False
+    ) -> contextlib.AbstractAsyncContextManager[Loop]:
+        """The shared demo clinic ``clinic-a``."""
+        return self._open(self._world, "clinic-a", model, profile, scheduler)
+
+    async def open_fresh(
+        self, model: ScriptedModel, profile: PolicyProfileKey, *, scheduler: bool = False
+    ) -> contextlib.AbstractAsyncContextManager[Loop]:
+        """A demo clinic of its own: the tasks, jobs and review items of other tests stay out of the way."""
+        slug = f"loop-{uuid4().hex[:8]}"
+        world = await seed_demo(self._db, password=ACCOUNT_PASSWORD, slug=slug)
+        return self._open(world, slug, model, profile, scheduler)
+
+    def _open(
+        self, world: SeedResult, slug: str, model: ScriptedModel, profile: PolicyProfileKey, scheduler: bool
     ) -> contextlib.AbstractAsyncContextManager[Loop]:
         return open_loop(
             db=self._db,
             worker_db=self._worker_db,
-            world=self._world,
-            slug="clinic-a",
+            world=world,
+            slug=slug,
             redis_url=self._redis_url,
             model=model,
             profile=profile,
             data_dir=self._tmp,
+            scheduler=scheduler,
         )
 
 

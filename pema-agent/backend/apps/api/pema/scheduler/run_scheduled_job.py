@@ -71,7 +71,7 @@ from pema_contracts.agent_turn import (
 )
 from pema_contracts.agents import AccountConfig
 from pema_contracts.policy import JobAction, OutboundOrigin, ScheduledJobPolicy
-from pema_contracts.scheduler import JobKind, JobRunStatus, ScheduledJob
+from pema_contracts.scheduler import JobKind, JobOrigin, JobRunStatus, ScheduledJob
 from pema_contracts.turn_errors import AgentTurnError, ProviderErrorKind
 
 log = create_logger("run-scheduled-job")
@@ -226,7 +226,11 @@ async def _run_message_job(deps: SchedulerDeps, rc: RunContext, target: ReplyTar
     source_text = job.payload
     template_key: str | None = None
 
-    if rc.policy.profile.scheduled_jobs is not ScheduledJobPolicy.ANY:  # clinic
+    # A job of the CRM rules carries a TEMPLATE KEY as payload under every profile (B2 ``auto_reminder``); only
+    # the profile that allows free text sends the payload as it is.
+    if (
+        rc.policy.profile.scheduled_jobs is not ScheduledJobPolicy.ANY or job.origin is JobOrigin.CRM_RULE
+    ):  # clinic
         template = await deps.templates.get_template(job.clinic_id, job.payload.strip())
         if template is None:
             await conclude_blocked_not_run(

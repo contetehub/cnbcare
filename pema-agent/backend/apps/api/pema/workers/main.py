@@ -133,6 +133,7 @@ async def _run(
     stop: asyncio.Event,
     started: asyncio.Event | None,
     bot_client_factory: ClientFactory | None = None,
+    with_scheduler: bool = True,
 ) -> None:
     bot: BotStack = build_bot_stack(rt, client_factory=bot_client_factory)
     personal = build_personal_stack(rt, bot_manager=bot.manager)
@@ -162,12 +163,15 @@ async def _run(
         # These three end by themselves when ``stop`` is set (a turn in flight is finished, not cut).
         graceful = [
             loop.create_task(turn_worker.run(), name="turn-worker"),
-            loop.create_task(
-                run_scheduler_worker(rt.scheduler_deps, lock_backend=rt.lock_backend, stop=stop),
-                name="scheduler",
-            ),
             loop.create_task(chay_mai_mai(kb_worker, rt.db, stop), name="kb-ingest"),
         ]
+        if with_scheduler:
+            graceful.append(
+                loop.create_task(
+                    run_scheduler_worker(rt.scheduler_deps, lock_backend=rt.lock_backend, stop=stop),
+                    name="scheduler",
+                )
+            )
         periodic = [
             loop.create_task(_every(RECLAIM_INTERVAL_S, "reclaim", rt.turn_queue.reclaim_expired)),
             loop.create_task(_every(PURGE_INTERVAL_S, "dedupe-purge", lambda: _purge_dedupe(rt, bot))),
@@ -213,12 +217,16 @@ async def _purge_dedupe(rt: Runtime, bot: BotStack) -> None:
             log.info("purged update marks", clinic_id=str(clinic_id), removed=removed)
 
 
-async def start_worker(rt: Runtime, *, bot_client_factory: ClientFactory | None = None) -> WorkerHandle:
+async def start_worker(
+    rt: Runtime, *, bot_client_factory: ClientFactory | None = None, with_scheduler: bool = True
+) -> WorkerHandle:
     """Start the worker on a prepared runtime (the integration tests give theirs and a fake Bot API client).
     Returns when it is up."""
     stop = asyncio.Event()
     started = asyncio.Event()
-    done = asyncio.get_running_loop().create_task(_run(rt, stop, started, bot_client_factory), name="worker")
+    done = asyncio.get_running_loop().create_task(
+        _run(rt, stop, started, bot_client_factory, with_scheduler), name="worker"
+    )
     waiter = asyncio.get_running_loop().create_task(started.wait())
     await asyncio.wait({waiter, done}, return_when=asyncio.FIRST_COMPLETED)
     if done.done():
