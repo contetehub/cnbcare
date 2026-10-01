@@ -6,6 +6,7 @@ document with ``session_replication_role = replica`` (constraint triggers off, s
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import text
 
 from pema.knowledge.chunk_text import DoanMoi
 from pema.knowledge.don_doan_mo_coi import don_doan_mo_coi
@@ -19,8 +20,6 @@ pytestmark = pytest.mark.db
 
 def _xoa_khong_cascade(kb: KbHarness, source_id: str) -> None:
     with kb.kb_database.admin_engine.begin() as conn:
-        from sqlalchemy import text  # noqa: PLC0415
-
         conn.execute(text("SET LOCAL session_replication_role = replica"))
         conn.execute(text("DELETE FROM agent.kb_document WHERE id = :id"), {"id": source_id})
 
