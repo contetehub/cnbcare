@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request, Response, Security, status
 
 from pema.api import dashboard_auth as auth
 from pema.api.deps import ERROR_RESPONSES, cookie_scheme
+from pema.api.request_id import clean_request_id
 from pema.clinic.rbac import permissions_for
 from pema_contracts.auth import LoginRequest, MeResponse, PermissionsResponse, SessionInfo
 from pema_contracts.roles import ActorType, Permission
@@ -23,7 +24,7 @@ async def login(body: LoginRequest, request: Request, response: Response, db: au
         db,
         body,
         client_ip=auth.client_ip(request),
-        request_id=request.headers.get("x-request-id"),
+        request_id=clean_request_id(request.headers.get("x-request-id")),
     )
     auth.set_session_cookie(response, result)
     return result.user.session_info()
@@ -38,7 +39,7 @@ async def login(body: LoginRequest, request: Request, response: Response, db: au
 async def refresh(
     request: Request, response: Response, db: auth.Database, user: auth.CurrentUser
 ) -> SessionInfo:
-    result = await auth.refresh(db, user, request.headers.get("x-request-id"))
+    result = await auth.refresh(db, user, clean_request_id(request.headers.get("x-request-id")))
     auth.set_session_cookie(response, result)
     return result.user.session_info()
 
@@ -50,7 +51,7 @@ async def refresh(
     summary="Clear the session cookie",
 )
 async def logout(request: Request, response: Response, db: auth.Database, user: auth.CurrentUser) -> None:
-    await auth.revoke_session(db, user, request.headers.get("x-request-id"))
+    await auth.revoke_session(db, user, clean_request_id(request.headers.get("x-request-id")))
     auth.clear_session_cookie(response)
 
 

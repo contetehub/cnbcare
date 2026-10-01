@@ -23,6 +23,7 @@ import contextlib
 import signal
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
 from pema.channels.message_turn_processor import TurnServices
@@ -46,6 +47,7 @@ from pema.shared.logger import configure_logging, create_logger
 from pema.workers.kb_ingest_worker import chay_mai_mai, tao_embedder
 from pema.workers.scheduler_worker import run_scheduler_worker
 from pema.workers.turn_worker import TurnWorker, TurnWorkerOptions
+from pema_contracts.policy import DEFAULT_PROFILES, PiiMaskMode, PolicyContext, effective_profile_key
 
 log = create_logger("workers.main")
 
@@ -53,11 +55,49 @@ RECLAIM_INTERVAL_S = 60.0
 PURGE_INTERVAL_S = 6 * 60 * 60.0
 
 
+def summary_mask_of(hooks: object, ctx: PolicyContext) -> Callable[[str], str] | None:
+    """``PolicyHooks.mask_text`` bound to ``ctx`` (the optional method the real hooks expose next to the
+    eight), or ``None`` when the hooks cannot mask."""
+    mask: Any = getattr(hooks, "mask_text", None)
+    if not callable(mask):
+        return None
+
+    def apply(prompt: str) -> str:
+        return str(mask(ctx, prompt))
+
+    return apply
+
+
 def build_turn_services(rt: Runtime) -> TurnServices:
     """What a turn needs, from the runtime of the worker."""
 
     async def summarize_thread(clinic_id: UUID, account_id: str, thread_id: str) -> None:
-        await rt.conversation.summarizer.maybe_summarize_thread(clinic_id, account_id, thread_id)
+        # The summary prompt is built from the RAW history: under a profile that masks PII the prompt goes
+        # through the mask of the policy first, and without that mask no summary is made at all (fail closed).
+        account = await rt.accounts.get_account(clinic_id, account_id)
+        if account is None:
+            return
+        agent = await rt.agents.get_agent_for_account(clinic_id, account)
+        profile = DEFAULT_PROFILES[effective_profile_key(account.policy_profile, agent.policy_profile)]
+        prompt_filter: Callable[[str], str] | None = None
+        if profile.pii_mask is PiiMaskMode.REQUIRED:
+            ctx = PolicyContext(
+                clinic_id=clinic_id,
+                account_id=account.id,
+                agent_id=agent.id,
+                channel=account.channel,
+                thread_id=thread_id,
+                profile=profile,
+            )
+            prompt_filter = summary_mask_of(rt.hooks, ctx)
+            if prompt_filter is None:
+                log.warning(
+                    "summary skipped: the profile masks PII but the policy cannot", account_id=account_id
+                )
+                return
+        await rt.conversation.summarizer.maybe_summarize_thread(
+            clinic_id, account_id, thread_id, prompt_filter=prompt_filter
+        )
 
     return TurnServices(
         engine=rt.engine,

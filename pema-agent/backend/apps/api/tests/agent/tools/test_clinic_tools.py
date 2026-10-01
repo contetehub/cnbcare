@@ -248,3 +248,28 @@ def test_tool_phong_kham_chi_co_khi_noi_actions_va_dung_khoa_hop_dong() -> None:
     keys = [spec.key for spec in clinic_tool_definitions(make_tool_deps(clinic_actions=FakeActions()))]
     assert keys == ["patient.get_care_context", "appointment.book", "escalation.create"]
     assert set(keys) <= set(CLINIC_TOOL_KEYS)
+
+
+async def test_the_inbox_lookup_never_receives_the_masked_name_or_text() -> None:
+    """tra hội thoại Inbox không được truyền tên/nội dung đã che (sẽ ghi đè tên thật bằng [NGUOI_1])"""
+
+    class Recording(FakeActions):
+        def __init__(self) -> None:
+            super().__init__()
+            self.seen: list[InboundMessage] = []
+
+        async def record_inbound_message(self, ctx: ActionContext, message: InboundMessage) -> InboxRef:
+            self.seen.append(message)
+            return InboxRef(conversation_id=uuid4(), duplicate=True)
+
+    actions = Recording()
+    base = context(verified=True)
+    masked = base.message.model_copy(update={"sender_name": "[NGUOI_1]", "text": "sdt [SDT_1]"})
+    ctx = dataclasses.replace(base, message=masked)
+    await create_escalation_tool(ctx, actions).execute(
+        {"summary": "sưng đau tăng", "red_flags": ["swelling"]}
+    )
+    assert actions.seen, "the tool must look the conversation up"
+    assert actions.seen[0].sender_name == ""
+    assert actions.seen[0].text == ""
+    assert actions.escalations[0].conversation_ref is not None
