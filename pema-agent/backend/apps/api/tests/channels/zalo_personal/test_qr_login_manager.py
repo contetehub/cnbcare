@@ -60,7 +60,7 @@ class FakeLogin:
 
 
 async def started(manager: QrLoginManager, fake: FakeLogin, account: str):  # type: ignore[no-untyped-def]
-    session = await manager.start_qr_login(CLINIC, account)
+    session = await manager.start_qr_login(CLINIC, account, fake.deps)
     await asyncio.sleep(0)  # let the login task run to its first await
     return session
 
@@ -149,7 +149,6 @@ async def test_qr_login_manager_phien_moi_de_phien_chet_ket_qua_muon_cua_phien_c
     fake1.emit(QrLoginEvent("declined"))  # phiên 1 chết
 
     fake2 = FakeLogin()
-    manager._deps = fake2.deps
     await started(manager, fake2, "acc-qr-6")
     fake2.emit(QrLoginEvent("qr", "QR_PHIEN_2"))
 

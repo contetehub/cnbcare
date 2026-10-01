@@ -21,7 +21,7 @@ from pema.channels.zalo_personal.incoming_message_router import (
     route_incoming_message,
 )
 from pema.channels.zalo_personal.message_receipts import drain_pending_receipts
-from pema.channels.zalo_personal.testing import make_personal_channel
+from pema.channels.zalo_personal.testing import FakeZaloApi, make_personal_channel
 from pema.channels.zalo_personal.zalo_message_parser import describe_for_history
 from pema_contracts.agents import AccountConfig
 from pema_contracts.channel import InboundMessage
@@ -135,7 +135,7 @@ class Rig:
         self.deps = RouterDeps(
             accounts=InMemoryAccountStore(self.config),
             contacts=self.contacts,
-            threads=self.threads,  # type: ignore[arg-type]
+            threads=self.threads,
             thread_names=self.names,
             should_respond=should_respond,
             record_incoming=record_incoming,
@@ -237,7 +237,8 @@ async def test_route_incoming_message_moi_tin_ve_toi_listener_deu_duoc_bao_da_nh
     rig = Rig(RespondDecision(respond=False, record=False))
     await rig.route(tin_raw("nhom", "người lạ nhắn", "m1", group=True))
 
-    delivered = rig.api.delivered  # type: ignore[attr-defined]
+    assert isinstance(rig.api, FakeZaloApi)
+    delivered = rig.api.delivered
     assert len(delivered) == 1
     assert delivered[0][0] is False, "isSeen=false: đây là 'đã nhận'"
 
@@ -259,7 +260,8 @@ async def test_route_incoming_message_tin_tu_chinh_minh_khong_ghi_contact() -> N
     await rig.route(raw)
 
     assert rig.contacts.seen == []
-    assert rig.api.delivered == []  # type: ignore[attr-defined]
+    assert isinstance(rig.api, FakeZaloApi)
+    assert rig.api.delivered == []
 
 
 async def test_route_incoming_message_payload_khong_co_thread_id_duoc_bao_dong_roi_bo_qua() -> None:
