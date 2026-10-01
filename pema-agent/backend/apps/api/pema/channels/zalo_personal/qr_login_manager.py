@@ -1,19 +1,23 @@
 # ported from: src/zalo/qr-login-manager.ts (+ QrLoginEvent of src/zalo/zalo-client.ts)
-"""Quản lý phiên login QR từ dashboard: mỗi account tối đa 1 phiên, UI polling trạng thái. QR là chìa khóa đăng
+"""Quản lý phiên login QR từ dashboard: mỗi account tối đa 1 phiên, UI polling trạng thái. QR là chìa
+khóa đăng
 nhập tài khoản - KHÔNG log base64, chỉ đi qua API đã auth.
 
 Forced deviations:
 
-* ``loginWithQRForWeb`` (zca-js, in-process) is the Node bridge: ``bridge_qr_deps`` starts the QR session in the
+* ``loginWithQRForWeb`` (zca-js, in-process) is the Node bridge: ``bridge_qr_deps`` starts the QR session
+in the
   bridge and POLLS it, translating the bridge states into the same ``QrLoginEvent`` stream the original
-  callback produced (``qr``, ``scanned``, ``expired``, ``declined``). ``QrLoginDeps`` keeps the original seam so
+  callback produced (``qr``, ``scanned``, ``expired``, ``declined``). ``QrLoginDeps`` keeps the original
+  seam so
   the tests inject a fake login.
 * the result of a successful login is not an ``API`` object but the own uid; ``attach`` registers the running
   account with the ``AccountManager``. The credential itself never passes through here: the bridge posts a
   ``credential_updated`` event and ``bridge_events`` stores it encrypted.
 * sessions are keyed by ``(clinic_id, account_id)``; ``asyncio`` tasks replace promises, ``time.monotonic``
   replaces ``Date.now``.
-* statuses ``starting``, ``declined`` and ``timeout`` exist here as in the original; the REST layer maps them onto
+* statuses ``starting``, ``declined`` and ``timeout`` exist here as in the original; the REST layer maps
+them onto
   the ``QrLoginState`` enum of the contract (``admin_accounts``).
 """
 
@@ -86,7 +90,9 @@ def _now_ms() -> float:
 
 
 class QrLoginManager:
-    def __init__(self, deps: QrLoginDeps, *, stop_account: Callable[[UUID, str], Awaitable[None]] | None = None) -> None:
+    def __init__(
+        self, deps: QrLoginDeps, *, stop_account: Callable[[UUID, str], Awaitable[None]] | None = None
+    ) -> None:
         self._deps = deps
         self._stop_account = stop_account
         self._sessions: dict[tuple[UUID, str], QrSession] = {}
@@ -180,7 +186,8 @@ def bridge_qr_deps(
     poll_seconds: float = 1.0,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> QrLoginDeps:
-    """Default deps: the QR session lives in the Node bridge; this polls it and replays its states as events."""
+    """Default deps: the QR session lives in the Node bridge; this polls it and replays its states as
+    events."""
 
     async def login(
         clinic_id: UUID, account_id: str, on_event: Callable[[QrLoginEvent], None]

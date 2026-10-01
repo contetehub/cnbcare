@@ -1,5 +1,6 @@
 # ported from: src/zalo/incoming-message-router.ts
-"""Mọi tin đến (kể cả tin sẽ bị lọc): ghi contact + thread ("auto-collected"). Đọc config mới nhất từ DB mỗi tin để
+"""Mọi tin đến (kể cả tin sẽ bị lọc): ghi contact + thread ("auto-collected"). Đọc config mới nhất từ DB
+mỗi tin để
 sửa policies từ dashboard ăn ngay.
 
 Same shape as the bot router of package C1: ... allowlist -> record incoming -> batcher -> ``TurnQueue``
@@ -77,7 +78,8 @@ class MessageBatcher(Protocol):
 
 
 class BusyWaitNotifier(Protocol):
-    """``maybeNotifyBusyWait`` (C1 ``busy_wait_notice``): reassurance text when a thread is busy for a long time."""
+    """``maybeNotifyBusyWait`` (C1 ``busy_wait_notice``): reassurance text when a thread is busy for a
+    long time."""
 
     async def __call__(self, target: ReplyTarget) -> None: ...
 
@@ -95,7 +97,8 @@ class ImageAttacher(Protocol):
 
 
 class ThreadNames(Protocol):
-    """``hasDisplayName`` / ``setThreadDisplayName`` of ``thread-store.ts`` (D2). ``ThreadStore`` of the contract
+    """``hasDisplayName`` / ``setThreadDisplayName`` of ``thread-store.ts`` (D2). ``ThreadStore`` of the
+    contract
     has no such pair; an additive method on D2's implementation satisfies this Protocol."""
 
     async def has_display_name(self, clinic_id: UUID, account_id: str, thread_id: str) -> bool: ...
@@ -205,7 +208,12 @@ async def route_incoming_message(
     try:
         await deps.record_incoming(clinic_id, msg, luu_anh_ngay=False)
     except Exception as err:
-        log.error("Không ghi được tin vào history - vẫn trả lời", account_id=config.id, thread_id=msg.thread_id, err=err)
+        log.error(
+            "Không ghi được tin vào history - vẫn trả lời",
+            account_id=config.id,
+            thread_id=msg.thread_id,
+            err=err,
+        )
 
     thread_key = f"{config.id}:{msg.thread_id}"
     accepted = await deps.batcher.enqueue_message(clinic_id, thread_key, msg)
@@ -241,10 +249,12 @@ async def _notify_busy(notifier: BusyWaitNotifier, target: ReplyTarget, thread_i
         log.debug("Gửi câu trấn an thất bại", thread_id=thread_id, err=err)
 
 
-async def _persist_dropped_images(deps: RouterDeps, clinic_id: UUID, account_id: str, msg: InboundMessage) -> None:
+async def _persist_dropped_images(
+    deps: RouterDeps, clinic_id: UUID, account_id: str, msg: InboundMessage
+) -> None:
     try:
-        assert deps.persist_images is not None
-        assert deps.attach_images is not None
+        if deps.persist_images is None or deps.attach_images is None:
+            return
         await deps.persist_images(clinic_id, account_id, [msg])
         await deps.attach_images(clinic_id, msg)
     except Exception as err:

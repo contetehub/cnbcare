@@ -60,7 +60,8 @@ def _number(value: object) -> int:
 
 
 def to_receipt_params(msg: InboundMessage) -> ReceiptParams | None:
-    """Dựng tham số từ payload gốc. zca-js đã quy "0" về uid thật trong constructor của Message nên lấy thẳng từ
+    """Dựng tham số từ payload gốc. zca-js đã quy "0" về uid thật trong constructor của Message nên lấy
+    thẳng từ
     ``raw`` là đúng - đừng tự bịa lại từ ``InboundMessage``."""
     raw = msg.raw
     msg_id = _text(raw.get("msgId"))

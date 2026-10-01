@@ -1,9 +1,11 @@
 # ported from: src/zalo/zalo-image-variant.ts
 """Chọn CỠ ảnh trong payload Zalo trước khi đưa vào context model.
 
-Zalo gửi kèm nhiều biến thể của cùng một ảnh (hd / href / oriUrl / normalUrl / thumb). Trước đây code lấy ``hd``
+Zalo gửi kèm nhiều biến thể của cùng một ảnh (hd / href / oriUrl / normalUrl / thumb). Trước đây code lấy
+``hd``
 đầu tiên, tức bản to nhất: ảnh vé số thật đo được 977x2128 px, tốn ~2500 token MỖI LẦN vào context. Một lượt
-agent 5 step x 4 ảnh (1 ảnh mới + 3 ảnh nạp lại từ history) = 20 lượt ảnh, chiếm ~80% hoá đơn token của lượt đó.
+agent 5 step x 4 ảnh (1 ảnh mới + 3 ảnh nạp lại từ history) = 20 lượt ảnh, chiếm ~80% hoá đơn token của
+lượt đó.
 
 Zalo đã resize sẵn ở phía họ nên chỉ cần đổi thứ tự ưu tiên - không cần thư viện resize.
 
@@ -23,7 +25,8 @@ type ImageQuality = Literal["thumb", "normal", "hd"]
 # Các key ảnh trong content của tin nhắn Zalo, xếp từ nhỏ tới lớn
 type VariantKey = Literal["thumb", "normalUrl", "href", "oriUrl", "hd"]
 
-# Thứ tự thử theo từng mức chất lượng. Luôn có đủ đường lui tới hết danh sách vì payload Zalo không phải lúc nào
+# Thứ tự thử theo từng mức chất lượng. Luôn có đủ đường lui tới hết danh sách vì payload Zalo không phải
+# lúc nào
 # cũng có đủ mọi biến thể.
 #
 # - normal (mặc định): đủ nét để đọc chữ số trên vé/hoá đơn, rẻ hơn hd nhiều
@@ -43,7 +46,8 @@ class PickedImage:
 
 
 def pick_image_variant(content: Mapping[str, object], quality: str) -> PickedImage | None:
-    """Chọn URL ảnh theo mức chất lượng mong muốn. Trả ``None`` nếu content không có biến thể nào dùng được."""
+    """Chọn URL ảnh theo mức chất lượng mong muốn. Trả ``None`` nếu content không có biến thể nào dùng
+    được."""
     for key in PREFERENCE.get(quality, PREFERENCE["normal"]):
         value = content.get(key)
         if isinstance(value, str) and value.strip().startswith("http"):

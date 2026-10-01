@@ -1,14 +1,18 @@
 # ported from: src/server/routes/friend-routes.ts
 """Friend requests and friends of a personal account (package C2).
 
-Tab Bạn bè (personal channel only). Pending requests come from ``agent.friend_requests`` (no running account needed);
+Tab Bạn bè (personal channel only). Pending requests come from ``agent.friend_requests`` (no running
+account needed);
 the friend list is read live from the bridge. The friend list returns ONLY ``user_id`` and ``display_name``:
-``getAllFriends()`` returns the full user (phone number, birth date ...), and pushing that to the dashboard would
+``getAllFriends()`` returns the full user (phone number, birth date ...), and pushing that to the
+dashboard would
 expose friends' personal data for no reason (the bridge already strips it, this route keeps the rule).
 
 Deviations: Hono + zod became FastAPI + the DTOs of ``pema_contracts.admin_agent``; the zca-js ``API`` of the
-running account is the bridge-backed ``ZaloApi`` of the channel; ``getApi() == null`` (bot channel, not running) is
-``409 invalid_state`` and a Zalo/bridge failure is ``503 channel_unavailable`` (the original answered 502). The row
+running account is the bridge-backed ``ZaloApi`` of the channel; ``getApi() == null`` (bot channel, not
+running) is
+``409 invalid_state`` and a Zalo/bridge failure is ``503 channel_unavailable`` (the original answered
+502). The row
 is deleted ONLY after Zalo accepted the action, so a failed action keeps it for a retry.
 """
 
@@ -82,9 +86,7 @@ async def list_friends(account_id: str, request: Request) -> list[FriendOut]:
     return out
 
 
-async def _decide(
-    request: Request, account_id: str, body: FriendDecision, *, accept: bool
-) -> None:
+async def _decide(request: Request, account_id: str, body: FriendDecision, *, accept: bool) -> None:
     """Chung cho accept + reject: validate body, lấy api, gọi hành động, xóa dòng pending."""
     services = get_c2(request)
     ctx = await services.authorize(request, Permission.ADMIN_ACCOUNTS)

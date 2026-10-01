@@ -1,13 +1,17 @@
 """Agent turn worker: claims ``TurnJob`` s from the ``TurnQueue`` and runs them (PLAN-AI01 section 4).
 
-New module (no zalo-agent source; PORT-MAP "Modules with no zalo-agent source"). In the original one Node process
-received the Zalo event, batched it and ran the turn in the same event loop. Here the webhook/poller and the batcher
-live in the API process, which only enqueues; this worker (role ``agent_worker``, no privilege on ``clinic.*``)
+New module (no zalo-agent source; PORT-MAP "Modules with no zalo-agent source"). In the original one Node
+process
+received the Zalo event, batched it and ran the turn in the same event loop. Here the webhook/poller and
+the batcher
+live in the API process, which only enqueues; this worker (role ``agent_worker``, no privilege on
+``clinic.*``)
 consumes the queue and runs ``message_turn_processor.process_turn_job``.
 
 * ``concurrency`` jobs run at the same time; two jobs of one thread never overlap because ``process_turn_job``
   holds the Redis ``ThreadLock`` of ``(account, thread)``;
-* ``claim`` blocks for ``block_seconds`` so an idle worker does not spin; ``stop()`` finishes the jobs in flight
+* ``claim`` blocks for ``block_seconds`` so an idle worker does not spin; ``stop()`` finishes the jobs in
+flight
   and returns;
 * a job that raises outside the turn is nacked by ``process_turn_job`` itself; anything that still escapes is
   logged here and never kills the loop;

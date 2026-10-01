@@ -1,13 +1,19 @@
 """The objects the C2 routers need, gathered in one container the composition root (package G) installs.
 
-New module. The routers of the original (``account-routes.ts``, ``friend-routes.ts``) imported their stores and the
-account manager directly. Here they reach everything through ``C2Services`` stored in ``app.state.c2_services``, so
-the routers import no other package and a test builds the container from fakes. Until the container is installed
+New module. The routers of the original (``account-routes.ts``, ``friend-routes.ts``) imported their
+stores and the
+account manager directly. Here they reach everything through ``C2Services`` stored in
+``app.state.c2_services``, so
+the routers import no other package and a test builds the container from fakes. Until the container is
+installed
 every C2 route answers ``501 not_implemented`` like the rest of the skeleton (the skeleton test relies on it).
 
-``authorize`` is the seam to the session/RBAC layer of package B1: ``await authorize(request, permission)`` returns
-the ``ActionContext`` of the caller (clinic, user, role) or raises ``DomainError(UNAUTHENTICATED | FORBIDDEN)``.
-Routes call it BEFORE anything else (deny by default). Permissions used: ``admin.accounts`` (accounts, QR, friends),
+``authorize`` is the seam to the session/RBAC layer of package B1: ``await authorize(request,
+permission)`` returns
+the ``ActionContext`` of the caller (clinic, user, role) or raises ``DomainError(UNAUTHENTICATED |
+FORBIDDEN)``.
+Routes call it BEFORE anything else (deny by default). Permissions used: ``admin.accounts`` (accounts,
+QR, friends),
 ``admin.channels`` (channel settings) and ``admin.kill_switch``.
 """
 
@@ -38,7 +44,8 @@ type ClinicResolver = Callable[[str], Awaitable[UUID | None]]
 
 
 class AccountLifecycle(Protocol):
-    """Start/stop of a Bot account (package C1 ``bot_account_runner``): the account routes of this package also
+    """Start/stop of a Bot account (package C1 ``bot_account_runner``): the account routes of this
+    package also
     serve Bot accounts (one ``PATCH`` for both kinds) but do not own their lifecycle."""
 
     async def start(self, clinic_id: UUID, account_id: str) -> None: ...
@@ -53,7 +60,8 @@ class C2Services:
     bridge_secret: Callable[[], str | None]
     authorize: Authorize
     resolve_clinic: ClinicResolver
-    """Webhook path segment (clinic slug, or the clinic id as text) -> clinic id, ``None`` when unknown/inactive."""
+    """Webhook path segment (clinic slug, or the clinic id as text) -> clinic id, ``None`` when
+    unknown/inactive."""
     accounts: AccountStore
     agents: AgentStore
     vault: CredentialVault

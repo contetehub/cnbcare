@@ -1,12 +1,17 @@
 """Inbound events from the Node zca-js bridge of a personal account (package C2 implements).
 
-The bridge POSTs each Zalo event (message, friend event, credential update, account state) with an HMAC signature
-(``PEMA_ZALO_BRIDGE_SECRET``, ``X-Pema-Timestamp`` + ``X-Pema-Signature``); the signature is verified in constant
-time over the RAW body before anything else happens. Off unless ``PEMA_ZALO_PERSONAL_ENABLED`` is true. The outbound
+The bridge POSTs each Zalo event (message, friend event, credential update, account state) with an HMAC
+signature
+(``PEMA_ZALO_BRIDGE_SECRET``, ``X-Pema-Timestamp`` + ``X-Pema-Signature``); the signature is verified in
+constant
+time over the RAW body before anything else happens. Off unless ``PEMA_ZALO_PERSONAL_ENABLED`` is true.
+The outbound
 direction (send, QR login, friends) is API -> bridge.
 
-``clinic_slug`` is the clinic slug, or the clinic id as text (the worker, which cannot read ``clinic.*``, starts
-accounts and only knows the id). The path never carries a secret; the body of a ``message`` event carries personal
+``clinic_slug`` is the clinic slug, or the clinic id as text (the worker, which cannot read ``clinic.*``,
+starts
+accounts and only knows the id). The path never carries a secret; the body of a ``message`` event carries
+personal
 content and the body of ``credential_updated`` a secret: neither is logged.
 """
 

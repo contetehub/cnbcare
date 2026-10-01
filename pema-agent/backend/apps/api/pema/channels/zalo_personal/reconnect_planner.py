@@ -2,19 +2,26 @@
 """Kế hoạch kết nối lại cho listener zca-js. Tách THUẦN (không đụng đồng hồ/mạng thật) để test tất định.
 
 VÌ SAO CÓ - ca thật (2026-08-25): người dùng ĐỔI MẬT KHẨU Zalo -> Zalo thu hồi MỌI phiên -> cookie web của bot
-chết -> listener nối websocket được ("đã kết nối") nhưng bị Zalo từ chối phiên ngay (~2ms) -> đóng -> reconnect
-bằng đúng cookie chết -> LẶP VÔ TẬN mỗi ~1.8s. Bản cũ ``onConnected`` reset backoff ngay cả khi vừa nối 2ms, nên
-bão không bao giờ lùi -> spam log + RỦI RO Zalo gắn cờ nick (ràng buộc #1 của dự án), mà người vận hành không có
+chết -> listener nối websocket được ("đã kết nối") nhưng bị Zalo từ chối phiên ngay (~2ms) -> đóng ->
+reconnect
+bằng đúng cookie chết -> LẶP VÔ TẬN mỗi ~1.8s. Bản cũ ``onConnected`` reset backoff ngay cả khi vừa nối
+2ms, nên
+bão không bao giờ lùi -> spam log + RỦI RO Zalo gắn cờ nick (ràng buộc #1 của dự án), mà người vận hành
+không có
 tín hiệu nào để biết là "phiên hết hạn, cần re-login".
 
 Hai sửa chốt:
-1. CHỈ reset backoff khi kết nối ĐỨNG đủ lâu (``on_dinh_ms``). Nối chớp-tắt tính là thất bại -> backoff LÙI DẦN
-   tới trần. Mạng chớp trên một kết nối lành thì vẫn reconnect nhanh; còn bão chớp-tắt (phiên chết) thì giãn ra.
+1. CHỈ reset backoff khi kết nối ĐỨNG đủ lâu (``on_dinh_ms``). Nối chớp-tắt tính là thất bại -> backoff
+LÙI DẦN
+   tới trần. Mạng chớp trên một kết nối lành thì vẫn reconnect nhanh; còn bão chớp-tắt (phiên chết) thì
+   giãn ra.
 2. Đếm số lần chớp-tắt LIÊN TIẾP; quá ngưỡng thì bật cờ nghi phiên chết để caller log cảnh báo "cần đăng nhập
    lại".
 
-Where it runs: the listener itself lives in the Node bridge (``backend/bridges/zalo-personal/src/zalo-listener.ts``)
-which carries a TypeScript copy of this planner (same constants, same tests). This Python module is the PORT-MAP
+Where it runs: the listener itself lives in the Node bridge
+(``backend/bridges/zalo-personal/src/zalo-listener.ts``)
+which carries a TypeScript copy of this planner (same constants, same tests). This Python module is the
+PORT-MAP
 target and the reference implementation the API side uses to interpret ``account_state`` events.
 """
 

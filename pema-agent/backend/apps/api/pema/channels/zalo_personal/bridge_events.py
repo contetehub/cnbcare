@@ -1,4 +1,5 @@
-"""Events POSTed by the Node bridge to ``/webhooks/zalo-bridge/{clinic_slug}/{account_id}`` (already authenticated).
+"""Events POSTed by the Node bridge to ``/webhooks/zalo-bridge/{clinic_slug}/{account_id}`` (already
+authenticated).
 
 New module: in zalo-agent ``zalo-listener.ts`` called the handlers in-process (``routeIncomingMessage``,
 ``handleFriendEvent``); with the bridge those calls arrive as signed HTTP events and this class
@@ -67,7 +68,8 @@ class UpdateDedupe(Protocol):
 
 
 class SqlUpdateDedupe:
-    """``agent.channel_update_seen`` (PK clinic, account, update_id): ``INSERT ... ON CONFLICT DO NOTHING``."""
+    """``agent.channel_update_seen`` (PK clinic, account, update_id): ``INSERT ... ON CONFLICT DO
+    NOTHING``."""
 
     def __init__(self, db: ClinicDatabase) -> None:
         self._db = db
@@ -85,7 +87,8 @@ class SqlUpdateDedupe:
 
 
 class ChannelBlockedListener(Protocol):
-    """Told when the account is blocked or logged out. Package G wires the scheduler (S) here so its jobs move to
+    """Told when the account is blocked or logged out. Package G wires the scheduler (S) here so its jobs
+    move to
     the manual-send state; the kill switch already makes every proactive send fail with a recognisable
     code."""
 
@@ -197,11 +200,12 @@ class BridgeEventHandler:
         if plan is None:
             log.debug("unknown account state ignored", account_id=account_id, state=state)
             return
-        ctx = ActionContext(
-            clinic_id=clinic_id, actor_type=ActorType.SYSTEM, source=ActionSource.WEBHOOK
-        )
+        ctx = ActionContext(clinic_id=clinic_id, actor_type=ActorType.SYSTEM, source=ActionSource.WEBHOOK)
         await self._settings.apply_bridge_report(
-            ctx, ChannelKind.ZALO_PERSONAL, bridge_state=plan.bridge_state, kill_switch_reason=plan.kill_reason
+            ctx,
+            ChannelKind.ZALO_PERSONAL,
+            bridge_state=plan.bridge_state,
+            kill_switch_reason=plan.kill_reason,
         )
         if plan.kill_reason:
             log.warning("bridge reported an account state", account_id=account_id, state=state)

@@ -62,7 +62,8 @@ async def write_audit(
 
 
 class SqlAuditSink:
-    """Own transaction; for the account routes whose change lives in ``agent.*`` (another store's transaction)."""
+    """Own transaction; for the account routes whose change lives in ``agent.*`` (another store's
+    transaction)."""
 
     def __init__(self, db: ClinicDatabase) -> None:
         self._db = db

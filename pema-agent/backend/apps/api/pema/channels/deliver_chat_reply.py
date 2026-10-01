@@ -4,12 +4,16 @@
 Tách khỏi ``message_turn_processor`` vì đó là phần ĐIỀU PHỐI cả lượt (mở lượt, lưu ảnh, chốt usage, lưu trace,
 nhánh lỗi) - còn đây là một việc gọn: biến chữ của model thành tin trên kênh.
 
-KHÔNG dùng chung với scheduler: lượt theo lịch có luật ``[SILENT]`` riêng phải chạy TRƯỚC bước làm sạch, và job
+KHÔNG dùng chung với scheduler: lượt theo lịch có luật ``[SILENT]`` riêng phải chạy TRƯỚC bước làm sạch,
+và job
 hỏng thì im chứ không nhắn câu lỗi.
 
-Channel-agnostic: both channels use it. The ONE addition over the original is the policy gate (PLAN-AI01 section 5):
-between the sanitising shield and the send, ``PolicyHooks.on_outbound`` decides ``SEND`` (``staff_assistant``),
-``HOLD_FOR_REVIEW`` (``patient_channel``: a ``review_item`` is created and NOTHING is sent) or ``DROP``. A text
+Channel-agnostic: both channels use it. The ONE addition over the original is the policy gate (PLAN-AI01
+section 5):
+between the sanitising shield and the send, ``PolicyHooks.on_outbound`` decides ``SEND``
+(``staff_assistant``),
+``HOLD_FOR_REVIEW`` (``patient_channel``: a ``review_item`` is created and NOTHING is sent) or ``DROP``.
+A text
 held for review is held in its SANITISED form (before the markdown translation, which is deterministic and is
 applied again when a person approves and the text goes out through this same function with
 ``human_approved=True``). If the policy says hold and no hold function is configured, the text is NOT sent
@@ -79,12 +83,14 @@ async def deliver_chat_reply(
 ) -> KetQuaGiao:
     """``human_approved=True`` is the path of a review item a person approved (the same send path: sanitise,
     translate, split, send, record). It skips the policy gate because the human decision IS the gate."""
-    # Lớp làm sạch CUỐI trước khi chữ ra kênh. Hai đường khác nhau ở chỗ dấu markdown bị XÓA hay được DỊCH thành
+    # Lớp làm sạch CUỐI trước khi chữ ra kênh. Hai đường khác nhau ở chỗ dấu markdown bị XÓA hay được
+    # DỊCH thành
     # định dạng thật của Zalo; lá chắn rò system prompt và luật `[SILENT]` thì cả hai đều có.
     sach = lam_sach_theo_cau_hinh(text)
 
     if sach.chan:
-        # Câu trả lời rò system prompt. Cắt bớt rồi gửi phần còn lại là gửi nửa vời - không ai biết phần nào còn
+        # Câu trả lời rò system prompt. Cắt bớt rồi gửi phần còn lại là gửi nửa vời - không ai biết phần
+        # nào còn
         # rò. Chặn hẳn, báo lỗi kỹ thuật. Only the length is logged: NEVER the leaked prompt nor the answer.
         log.error("Chặn câu trả lời rò system prompt - không gửi", do_dai=len(text))
         if deps.notify_failure is not None:
@@ -95,12 +101,14 @@ async def deliver_chat_reply(
         # Sửa chữ của model rồi im lặng là tự bịt mắt mình lúc chẩn đoán
         log.warning("Đã làm sạch câu trả lời trước khi gửi", da_sua=sach.da_sua)
 
-    # Dịch markdown thành `TextStyle` của Zalo. Chữ TRẦN sau bước này mới là chữ người dùng thấy, nên nó cũng là
+    # Dịch markdown thành `TextStyle` của Zalo. Chữ TRẦN sau bước này mới là chữ người dùng thấy, nên nó
+    # cũng là
     # chữ ghi vào history bên dưới.
     dinh_dang = dinh_dang_neu_bat(sach.text)
     chu_gui, styles = dinh_dang.text, dinh_dang.styles
 
-    # Kiểm rỗng SAU khi dịch: câu chỉ toàn dấu markdown (vd đúng một hàng rào code trống) còn chữ trước bước này
+    # Kiểm rỗng SAU khi dịch: câu chỉ toàn dấu markdown (vd đúng một hàng rào code trống) còn chữ trước
+    # bước này
     # nhưng rỗng sau, gửi đi là gửi tin trắng.
     if not chu_gui.strip():
         log.debug("Câu trả lời rỗng sau khi làm sạch - không gửi")
@@ -119,14 +127,18 @@ async def deliver_chat_reply(
                 item_id = await deps.hold_for_review(sach.text, origin=OutboundOrigin.TURN_REPLY)
             if item_id is None:
                 # Fail closed: the policy said a person must decide, so with no review item there is no send.
-                log.error("reply held by policy but no review item could be created - not sent", account_id=account_id)
+                log.error(
+                    "reply held by policy but no review item could be created - not sent",
+                    account_id=account_id,
+                )
             return KetQuaGiao(da_gui="", hong=item_id is None, held_for_review=True, review_item_id=item_id)
 
     # Tin dài bị Zalo chặn (error_code 118) nên phải cắt thành nhiều đoạn
     reply = await send_reply_in_parts(target, chu_gui, styles, enqueue_send=deps.enqueue_send)
 
     # Chỉ ghi phần ĐÃ gửi được: history phải khớp cái người dùng nhìn thấy. Ghi chữ ĐÃ LÀM SẠCH chứ không phải
-    # chữ gốc - lệch thì lượt sau model đọc lại history, thấy chính nó từng viết markdown và tưởng thế là được.
+    # chữ gốc - lệch thì lượt sau model đọc lại history, thấy chính nó từng viết markdown và tưởng thế là
+    # được.
     if reply.delivered_text:
         await deps.history.append_message(
             clinic_id, account_id, thread_id, StoredMessage(role="assistant", content=reply.delivered_text)

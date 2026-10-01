@@ -1,4 +1,5 @@
-"""Channel switchboard of the personal account: the flag, the kill switch, the caps (table ``clinic.channel_setting``).
+"""Channel switchboard of the personal account: the flag, the kill switch, the caps (table
+``clinic.channel_setting``).
 
 New module (no zalo-agent source: the original had no kill switch table; the daily cap lived in the tuning key
 ``SCHEDULER_MAX_PROACTIVE_PER_DAY``). Two readers of the SAME row, one per database role:
@@ -122,7 +123,7 @@ class WorkerChannelPolicyReader:
     async def get_policy(self, clinic_id: UUID, channel: ChannelKind) -> ChannelSettings:
         async with self._db.session(clinic_id) as session:
             result = await session.execute(
-                text(f"SELECT {_WORKER_COLUMNS} FROM clinic_agent.channel_policy WHERE channel = :channel"),
+                text(f"SELECT {_WORKER_COLUMNS} FROM clinic_agent.channel_policy WHERE channel = :channel"),  # noqa: S608
                 {"channel": channel.value},
             )
             row = result.mappings().first()

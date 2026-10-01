@@ -2,20 +2,27 @@
 """Zalo accounts: list, create, update, delete, QR login (package C2 implements).
 
 The bot-token endpoint lives in ``admin_bot_accounts.py`` (package C1). The channel kind is fixed at creation:
-changing it would change the meaning of the stored credential (zca-js cookie versus bot token). Delete the account
-and create it again instead. QR login is for ``zalo_personal`` only and goes through the Node bridge; the README of
+changing it would change the meaning of the stored credential (zca-js cookie versus bot token). Delete
+the account
+and create it again instead. QR login is for ``zalo_personal`` only and goes through the Node bridge; the
+README of
 the bridge states the account-lock risk.
 
 Deviations from the original:
 
-* Hono + zod became FastAPI + the DTOs of ``pema_contracts.admin_agent`` (clinic scoped, session cookie, RBAC through
+* Hono + zod became FastAPI + the DTOs of ``pema_contracts.admin_agent`` (clinic scoped, session cookie,
+RBAC through
   ``C2Services.authorize``; permission ``admin.accounts``);
-* ``datLoaiKenh``/``loai`` is ``channel``; every new account gets a ``policy_profile`` (default ``patient_channel``,
-  fail safe); a new Bot account starts with a CLOSED allowlist (anyone with the link could otherwise burn tokens and
+* ``datLoaiKenh``/``loai`` is ``channel``; every new account gets a ``policy_profile`` (default
+``patient_channel``,
+  fail safe); a new Bot account starts with a CLOSED allowlist (anyone with the link could otherwise burn
+  tokens and
   try prompt injection) while a personal account does not need it (it must be a friend to message);
-* ``hasCredentials`` reads the encrypted credential through the vault (the credential never leaves the server);
+* ``hasCredentials`` reads the encrypted credential through the vault (the credential never leaves the
+server);
 * the credential is deleted together with the account (the original removed ``data/accounts/<id>``);
-* PATCH starts/stops the listener like the original, but the answer is the plain ``AccountOut``: a failed start is
+* PATCH starts/stops the listener like the original, but the answer is the plain ``AccountOut``: a failed
+start is
   logged and visible as ``running=false`` (the contract has no ``warning`` field; open item for package G);
 * every mutation writes an audit row.
 """
@@ -109,8 +116,10 @@ async def create_account(body: AccountCreate, request: Request) -> AccountOut:
     )
     patch: dict[str, object] = {"policy_profile": body.policy_profile}
     if body.channel is ChannelKind.ZALO_BOT:
-        # Tài khoản bot mặc định ĐÓNG danh sách cho phép, khác tài khoản cá nhân. Bán kính khác hẳn: nick cá nhân
-        # phải là bạn bè mới nhắn được, còn bot thì ai có link cũng nhắn được - mở sẵn là mời người lạ đốt token
+        # Tài khoản bot mặc định ĐÓNG danh sách cho phép, khác tài khoản cá nhân. Bán kính khác hẳn: nick
+        # cá nhân
+        # phải là bạn bè mới nhắn được, còn bot thì ai có link cũng nhắn được - mở sẵn là mời người lạ
+        # đốt token
         # và thử prompt injection. Chủ bot tự thêm mình vào danh sách.
         patch["allowlist"] = {"mode": "list", "user_ids": []}
     created = await services.accounts.update_account(ctx.clinic_id, body.id, patch)
@@ -149,7 +158,8 @@ async def update_account(account_id: str, body: AccountUpdate, request: Request)
         raise DomainError(ErrorCode.NOT_FOUND, "Account không tồn tại")
     await services.audit.record(ctx, "account.update", "account", account_id, {"fields": sorted(patch)})
 
-    # Toggle enabled tác động listener ngay; start fail (chưa login QR) không phải lỗi của PATCH - account vẫn ở
+    # Toggle enabled tác động listener ngay; start fail (chưa login QR) không phải lỗi của PATCH -
+    # account vẫn ở
     # trạng thái bật, `running=false` cho UI thấy
     if body.enabled is False:
         await _stop(services, account)
@@ -173,7 +183,8 @@ async def delete_account(account_id: str, request: Request) -> Response:
     ctx = await services.authorize(request, Permission.ADMIN_ACCOUNTS)
     config = await _require_account(services, ctx, account_id)
     await _stop(services, config)
-    # Xóa luôn credentials (cookie mã hóa) - account đã xóa thì không giữ chìa khóa. History/contacts giữ lại để
+    # Xóa luôn credentials (cookie mã hóa) - account đã xóa thì không giữ chìa khóa. History/contacts giữ
+    # lại để
     # còn tra cứu.
     if config.channel is ChannelKind.ZALO_PERSONAL:
         await services.vault.delete_credentials(ctx.clinic_id, account_id)
@@ -187,7 +198,8 @@ async def delete_account(account_id: str, request: Request) -> Response:
 
 
 def _qr_out(state: str, qr_data_uri: str | None, error: str | None) -> QrLoginStatus:
-    """Map the manager statuses (``starting``, ``declined``, ``timeout`` exist there as in the original) onto the
+    """Map the manager statuses (``starting``, ``declined``, ``timeout`` exist there as in the original)
+    onto the
     ``QrLoginState`` enum of the contract."""
     qr = qr_data_uri.split(",", 1)[1] if qr_data_uri and "," in qr_data_uri else None
     mapping: dict[str, QrLoginState] = {
@@ -215,7 +227,8 @@ async def start_qr_login(account_id: str, request: Request) -> QrLoginStatus:
     services = get_c2(request)
     ctx = await services.authorize(request, Permission.ADMIN_ACCOUNTS)
     config = await _require_account(services, ctx, account_id)
-    # Đăng nhập QR cho một tài khoản BOT tạo ra một tài khoản nửa nọ nửa kia (gắn api zca-js vào account mà DB nói
+    # Đăng nhập QR cho một tài khoản BOT tạo ra một tài khoản nửa nọ nửa kia (gắn api zca-js vào account
+    # mà DB nói
     # là bot). Giao diện đã ẩn nút, nhưng đó là lớp client.
     if config.channel is not ChannelKind.ZALO_PERSONAL:
         raise DomainError(

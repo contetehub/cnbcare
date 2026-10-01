@@ -3,14 +3,17 @@
 
 Forced deviations:
 
-* ``ParsedMessage`` (a TS type) becomes the contract model ``pema_contracts.channel.InboundMessage``. Field names
-  are the snake_case of the original (``threadId`` -> ``thread_id``, ``rawData`` -> ``raw`` ...). ``thread_type``
+* ``ParsedMessage`` (a TS type) becomes the contract model ``pema_contracts.channel.InboundMessage``.
+Field names
+  are the snake_case of the original (``threadId`` -> ``thread_id``, ``rawData`` -> ``raw`` ...).
+  ``thread_type``
   (zca-js ``ThreadType`` 0/1) becomes ``thread_kind`` (``ThreadKind``); ``sent_at`` is an aware datetime (the
   model normalises it to +07:00) instead of an ISO UTC string.
 * New fields of the contract: ``channel`` (always ``zalo_personal``), ``kind`` (``image`` when an image was
   picked) and ``update_id`` (the de-duplication key, equal to the Zalo ``msgId``; a stable fallback when the
   payload has none).
-* The model strips surrounding whitespace of ``text`` (``ApiModel.str_strip_whitespace``). The original kept it;
+* The model strips surrounding whitespace of ``text`` (``ApiModel.str_strip_whitespace``). The original
+kept it;
   nothing downstream depends on leading or trailing blanks.
 * ``text`` is cut at 20000 characters, the limit of the contract. A Zalo message is far below it.
 
@@ -60,7 +63,8 @@ def _mapping(value: object) -> Mapping[str, object]:
 
 
 def describe_for_history(msg: InboundMessage) -> str:
-    """Nội dung ghi vào history cho 1 tin đến. Ảnh không vào được cột text nên để lại dấu vết đếm được; tin chỉ
+    """Nội dung ghi vào history cho 1 tin đến. Ảnh không vào được cột text nên để lại dấu vết đếm được;
+    tin chỉ
     có ảnh vẫn phải có chữ, nếu không lượt sau model đọc history thấy một dòng trống không hiểu chuyện gì đã
     xảy ra."""
     image_note = f" [gửi kèm {len(msg.images)} ảnh]" if msg.images else ""

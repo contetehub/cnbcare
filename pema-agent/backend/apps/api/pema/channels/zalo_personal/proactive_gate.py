@@ -1,31 +1,33 @@
-"""Safety gate in front of EVERY proactive message of a personal account (kill switch, flag, window, friend, cap, gap).
+"""Safety gate in front of EVERY proactive message of a personal account.
 
-New module (clinic safety of PLAN-AI01 section 5 and the C2 package brief; the original relied on the tuning key
-``SCHEDULER_MAX_PROACTIVE_PER_DAY`` and the scheduler guard only). It sits INSIDE ``ZaloPersonalChannel.send_text``
-so that nothing can reach the bridge around it, whoever the caller is (scheduler delivery, a tool, a staff
-action). The scheduler (package S) keeps its own per-job guard (``proactive_send_guard``); the two use DIFFERENT
-counter keys (``zalo_personal:<account>:<thread>`` here), so a message is counted once by each and neither
-interferes with the other. The bridge adds a third, independent backstop (hard per-account ceilings).
+New module (clinic safety of PLAN-AI01 section 5 and the C2 package brief; the original relied on the tuning
+key ``SCHEDULER_MAX_PROACTIVE_PER_DAY`` and the scheduler guard only). It sits INSIDE
+``ZaloPersonalChannel.send_text`` so that nothing can reach the bridge around it, whoever the caller is
+(scheduler delivery, a tool, a staff action). The scheduler (package S) keeps its own per-job guard
+(``proactive_send_guard``); the two use DIFFERENT counter keys (``zalo_personal:<account>:<thread>`` here), so
+a message is counted once by each and neither interferes with the other. The bridge adds a third, independent
+backstop (hard per-account ceilings).
 
-Checks, in this order, first failure wins (a rejected ``SendResult`` with an ``ErrorCode``, never an exception):
+Checks, in this order, first failure wins (a rejected ``SendResult`` with an ``ErrorCode``, never an
+exception):
 
-1. the process flag ``PEMA_ZALO_PERSONAL_ENABLED`` (``flag_enabled``)           -> ``channel_unavailable``
-2. the clinic switch ``channel_setting.enabled``                                  -> ``channel_unavailable``
-3. the KILL SWITCH ``channel_setting.kill_switch_on``, read from the row on EVERY send (no cache), so flipping it
-   in the admin UI stops the next message in every process                       -> ``channel_kill_switch_on``
-4. the send window ``send_window_start``..``send_window_end`` in the bot time zone (may wrap midnight)
-                                                                                  -> ``channel_outside_send_window``
+1. the process flag ``PEMA_ZALO_PERSONAL_ENABLED`` (``flag_enabled``): ``channel_unavailable``
+2. the clinic switch ``channel_setting.enabled``: ``channel_unavailable``
+3. the KILL SWITCH ``channel_setting.kill_switch_on``, read from the row on EVERY send (no cache), so
+   flipping it in the admin UI stops the next message in every process: ``channel_kill_switch_on``
+4. the send window ``send_window_start``..``send_window_end`` in the bot time zone (may wrap midnight):
+   ``channel_outside_send_window``
 5. ``requires_friend``: a direct-thread recipient must be a friend (live list from the bridge, cached 10
-   minutes; unreachable bridge = rejected, fail closed)                           -> ``channel_recipient_not_reachable``
+   minutes; an unreachable bridge means rejected, fail closed): ``channel_recipient_not_reachable``
 6. the DAILY CAP per (account, thread, day): ``channel_setting.daily_cap`` or, when unset, the tuning key
-   ``SCHEDULER_MAX_PROACTIVE_PER_DAY`` (default 10), reserved ATOMICALLY and refunded when the send fails
-                                                                                  -> ``channel_daily_cap_reached``
+   ``SCHEDULER_MAX_PROACTIVE_PER_DAY`` (default 10), reserved ATOMICALLY and refunded when the send fails:
+   ``channel_daily_cap_reached``
 7. the random GAP between two proactive sends of the account (``min_gap_seconds``..``max_gap_seconds``), so a
    burst of due jobs reads like a person typing, not a bot flushing a queue.
 
-``ProactiveSendGuard`` (the atomic counter) is injected: production passes package S's Postgres implementation
-(``INSERT ... ON CONFLICT DO UPDATE ... WHERE count < max``); ``InMemoryProactiveCounter`` is the process-local
-fallback used by tests and by a deployment without S.
+``ProactiveSendGuard`` (the atomic counter) is injected: production passes package S's Postgres
+implementation (``INSERT ... ON CONFLICT DO UPDATE ... WHERE count < max``); ``InMemoryProactiveCounter`` is
+the process-local fallback used by tests and by a deployment without S.
 """
 
 from __future__ import annotations

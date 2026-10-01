@@ -1,4 +1,5 @@
-"""HMAC signing shared by both directions of the bridge protocol (API -> bridge requests, bridge -> API events).
+"""HMAC signing shared by both directions of the bridge protocol (API -> bridge requests, bridge -> API
+events).
 
 New module (no zalo-agent source: the original called zca-js in-process). Rules, mirrored by
 ``backend/bridges/zalo-personal/src/auth.ts``:

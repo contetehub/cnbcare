@@ -2,7 +2,8 @@
 """Danh sách reaction cho auto-react. Key ngắn (lưu DB + gửi qua API) map sang enum của zca-js. Dùng chung với
 tool add_reaction để agent và auto-react nói cùng một ngôn ngữ.
 
-Forced deviation: zca-js (and its ``Reactions`` enum) lives in the Node bridge. ``zalo`` is therefore the wire key
+Forced deviation: zca-js (and its ``Reactions`` enum) lives in the Node bridge. ``zalo`` is therefore the
+wire key
 sent to the bridge (equal to the short key); the bridge maps it to the zca-js ``Reactions`` value
 (``backend/bridges/zalo-personal/src/reaction-icons.ts``, same keys, unknown key falls back to heart).
 """

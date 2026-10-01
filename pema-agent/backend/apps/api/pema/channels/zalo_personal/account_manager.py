@@ -117,7 +117,8 @@ class AccountManager:
     # ---------------------------------------------------------------------------- attach
 
     async def attach_account(self, clinic_id: UUID, config: AccountConfig, self_id: str) -> RunningAccount:
-        """Gắn 1 account mà bridge đã chạy (login QR xong gọi thẳng vào đây để không phải login lần 2). Account
+        """Gắn 1 account mà bridge đã chạy (login QR xong gọi thẳng vào đây để không phải login lần 2).
+        Account
         đang chạy thì thay thế."""
         # Lá chắn cuối: `attach_account` gắn kênh zca-js, chỉ đúng với kênh cá nhân. Gắn cho tài khoản bot là
         # giết vòng poll rồi để lại một tài khoản nửa nọ nửa kia. Route login đã chặn, nhưng

@@ -146,12 +146,14 @@ class ZaloPersonalChannel:
         )
 
     def verify_webhook(self, headers: Mapping[str, str], body: bytes) -> bool:
-        """HMAC-SHA256 of ``timestamp.body`` with ``PEMA_ZALO_BRIDGE_SECRET`` (constant time, 5 minute window)."""
+        """HMAC-SHA256 of ``timestamp.body`` with ``PEMA_ZALO_BRIDGE_SECRET`` (constant time, 5 minute
+        window)."""
         secret = self._bridge_secret()
         return bool(secret) and verify_signature(secret or "", headers, body)
 
     def parse_inbound(self, update: Mapping[str, object]) -> InboundMessage | None:
-        """A bridge ``message`` envelope -> ``InboundMessage``. ``None`` for anything that is not a user message
+        """A bridge ``message`` envelope -> ``InboundMessage``. ``None`` for anything that is not a user
+        message
         (other event types, our own echo, a payload without a thread)."""
         if update.get("type") != "message":
             return None

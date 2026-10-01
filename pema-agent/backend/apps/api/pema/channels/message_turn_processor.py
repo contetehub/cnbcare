@@ -2,33 +2,41 @@
 """Xử lý 1 lượt: batch tin đã gộp -> agent -> trả lời xuống kênh -> ghi history.
 
 Worker side of the pipeline (PLAN-AI01 section 4): the API process closed a batch and put a ``TurnJob`` on the
-``TurnQueue``; ``process_turn_job`` claims the per-thread lock (the original got "các lượt cùng thread luôn chạy
+``TurnQueue``; ``process_turn_job`` claims the per-thread lock (the original got "các lượt cùng thread
+luôn chạy
 tuần tự" from the batcher; here ``ThreadLock``, a Redis lock, does it across worker processes) and runs
 ``process_batch``.
 
-Mở lượt TRƯỚC rồi mới chạy: có id ngay từ dòng log đầu tiên, và nhánh lỗi có chỗ mà gắn trace vào. Toàn bộ phần
+Mở lượt TRƯỚC rồi mới chạy: có id ngay từ dòng log đầu tiên, và nhánh lỗi có chỗ mà gắn trace vào. Toàn
+bộ phần
 xử lý chạy trong ngữ cảnh lượt để mọi dòng log bên trong - kể cả log của các tool vốn tự tạo logger riêng - tự
 mang account_id/thread_id/turn_id.
 
-``channel`` mang năng lực của KÊNH (xem ``pema_contracts.channel``): kênh cá nhân có đủ 5, kênh bot có 2. Năng lực
+``channel`` mang năng lực của KÊNH (xem ``pema_contracts.channel``): kênh cá nhân có đủ 5, kênh bot có 2.
+Năng lực
 thiếu thì bỏ qua chứ không ném (``isinstance`` against the optional Protocols).
 
 Forced deviations:
 
-* ``runAgentTurn`` (Vercel AI SDK loop) is ``AgentEngine.run_turn`` (package D1); every failure of the engine is an
+* ``runAgentTurn`` (Vercel AI SDK loop) is ``AgentEngine.run_turn`` (package D1); every failure of the
+engine is an
   ``AgentTurnError`` whose ``kind`` replaces ``phanLoaiLoiProvider(err)``; ``traceLuotHong`` is
   ``pema_contracts.turn_errors.failed_turn_step``;
-* the stores are the Protocols of ``pema_contracts`` (``HistoryStore``, ``UsageStore``), all async, all keyed by
+* the stores are the Protocols of ``pema_contracts`` (``HistoryStore``, ``UsageStore``), all async, all
+keyed by
   ``clinic_id``; media, summary and the sender-aware batcher come through ``turn_ports``;
-* ``options.resolveModel`` (a test seam of the original) has no counterpart: tests pass a fake ``AgentEngine``;
+* ``options.resolveModel`` (a test seam of the original) has no counterpart: tests pass a fake
+``AgentEngine``;
 * policy (PLAN-AI01 section 5), added WITHOUT removing any ported feature: the profile of the account/agent
   (``effective_profile_key``) builds the ``PolicyContext``; ``on_outbound`` gates the reply (see
-  ``deliver_chat_reply``); a turn the engine HANDED OFF (red flag, patient media, identity) opens a review item
+  ``deliver_chat_reply``); a turn the engine HANDED OFF (red flag, patient media, identity) opens a
+  review item
   for a person and sends nothing; the canned technical apology is held as a draft in ``patient_channel``;
   sent replies are also written to the Inbox of record (``clinic.message``) through
   ``AgentFacingClinicActions.record_outbound_message``.
 
-``previous behaviour kept``: the receipts ("đã xem"), the auto-reaction and the typing indicator are best effort
+``previous behaviour kept``: the receipts ("đã xem"), the auto-reaction and the typing indicator are best
+effort
 and never delay or break the answer; the turn is closed (usage + trace) exactly once, the error branch only
 closes a turn that was never closed (``finishAgentTurn`` is an UPDATE and ``saveTurnTrace`` an INSERT: closing
 twice would overwrite the real tokens with zero and double the trace rows).
@@ -143,10 +151,13 @@ def image_paths_of(images: Sequence[object]) -> list[str]:
     return [p for p in (getattr(i, "local_path", None) for i in images) if isinstance(p, str) and p]
 
 
-async def gan_anh_vao_history(services: TurnServices, clinic_id: UUID, danh_sach: Sequence[InboundMessage]) -> None:
+async def gan_anh_vao_history(
+    services: TurnServices, clinic_id: UUID, danh_sach: Sequence[InboundMessage]
+) -> None:
     """Gắn đường dẫn ảnh vào các dòng đã ghi, sau khi lượt agent tải xong.
 
-    Bỏ qua tin chưa có ``history_row_id`` thay vì ném: đây là bước LÀM TỐT THÊM (ảnh để lượt sau xem lại), không
+    Bỏ qua tin chưa có ``history_row_id`` thay vì ném: đây là bước LÀM TỐT THÊM (ảnh để lượt sau xem
+    lại), không
     đáng giết một lượt đang chạy tốt."""
     for msg in danh_sach:
         paths = image_paths_of(msg.images)
@@ -155,7 +166,11 @@ async def gan_anh_vao_history(services: TurnServices, clinic_id: UUID, danh_sach
 
 
 async def policy_context_for(
-    services: TurnServices, clinic_id: UUID, config: AccountConfig, latest: InboundMessage, request_id: str | None
+    services: TurnServices,
+    clinic_id: UUID,
+    config: AccountConfig,
+    latest: InboundMessage,
+    request_id: str | None,
 ) -> PolicyContext:
     agent = await services.agents.get_agent_for_account(clinic_id, config)
     key = effective_profile_key(config.policy_profile, agent.policy_profile)
@@ -200,9 +215,12 @@ async def _xu_ly_luot(
 ) -> None:
     latest = batch[-1]
     thread_key = f"{config.id}:{latest.thread_id}"
-    # Trích tin ĐẦU batch, không phải `latest`: đó là tin mở lượt, thường mang câu hỏi chính, và không xê dịch khi
-    # có tin chen giữa lượt. Khác chỗ bám của auto-react và biên nhận (cả hai nhắm `latest`) - cố ý, vì hai việc
-    # khác nhau: reaction là phản hồi tin VỪA tới, trích dẫn là chỉ ra tin ĐANG được trả lời. `trich_dan_tu_tin`
+    # Trích tin ĐẦU batch, không phải `latest`: đó là tin mở lượt, thường mang câu hỏi chính, và không xê
+    # dịch khi
+    # có tin chen giữa lượt. Khác chỗ bám của auto-react và biên nhận (cả hai nhắm `latest`) - cố ý, vì
+    # hai việc
+    # khác nhau: reaction là phản hồi tin VỪA tới, trích dẫn là chỉ ra tin ĐANG được trả lời.
+    # `trich_dan_tu_tin`
     # tự bỏ qua chat riêng.
     reply_target = reply_target_from_channel(
         channel, latest.thread_id, latest.thread_kind, thread_key, quote=trich_dan_tu_tin(batch[0])
@@ -242,8 +260,10 @@ async def _xu_ly_luot(
         notify_failure=notify_failure,
     )
 
-    # Mảng do CHỖ NÀY sở hữu: engine chỉ append vào. Lượt ném lỗi vẫn còn đủ những step đã chạy được - trước đây
-    # mảng nằm trong agent-loop nên throw là mất sạch, lượt chạy tốt 5 step rồi step 6 gặp 500 không để lại dấu
+    # Mảng do CHỖ NÀY sở hữu: engine chỉ append vào. Lượt ném lỗi vẫn còn đủ những step đã chạy được -
+    # trước đây
+    # mảng nằm trong agent-loop nên throw là mất sạch, lượt chạy tốt 5 step rồi step 6 gặp 500 không để
+    # lại dấu
     # vết nào.
     trace: list[StepTrace] = []
 
@@ -254,11 +274,13 @@ async def _xu_ly_luot(
     )
 
     # "Đã xem" cho cả lượt: bot bắt đầu xử lý = giống người mở hội thoại ra đọc. Tin bị lọc (passive listen)
-    # không có bước này - báo đã xem rồi im lặng sẽ khiến người nhắn tưởng bot đang soạn trả lời. Hai việc PHỤ:
+    # không có bước này - báo đã xem rồi im lặng sẽ khiến người nhắn tưởng bot đang soạn trả lời. Hai
+    # việc PHỤ:
     # kênh nào không có thì bỏ qua, không dựng stub ném lỗi.
     await _acknowledge(channel, config, batch, latest)
 
-    # Giữ "đang nhập" xuyên suốt: qua cả lượt LLM lẫn delay của rate-limiter, dừng trong finally kể cả khi agent
+    # Giữ "đang nhập" xuyên suốt: qua cả lượt LLM lẫn delay của rate-limiter, dừng trong finally kể cả
+    # khi agent
     # ném lỗi
     stop_typing: Callable[[], None] = _noop
     if config.typing_indicator_enabled and isinstance(channel, TypingChannel):
@@ -267,15 +289,18 @@ async def _xu_ly_luot(
     # Lượt đã chốt sổ (usage + trace) chưa. Nhánh except dùng cờ này để không chốt lần hai.
     turn_finished = False
 
-    # Tin người dùng nhắn thêm GIỮA lượt, đã được kéo vào ngữ cảnh của model. Mảng do CHỖ NÀY sở hữu, cùng nếp với
-    # `trace`: engine chỉ lo đưa tin vào input cho model, còn mọi hệ quả phụ - báo "đã xem", thả reaction, lưu ảnh
+    # Tin người dùng nhắn thêm GIỮA lượt, đã được kéo vào ngữ cảnh của model. Mảng do CHỖ NÀY sở hữu,
+    # cùng nếp với
+    # `trace`: engine chỉ lo đưa tin vào input cho model, còn mọi hệ quả phụ - báo "đã xem", thả
+    # reaction, lưu ảnh
     # - là việc ở đây.
     async def lay_tin_chen() -> Sequence[InboundMessage]:
         moi = await _take_injected(services, config.id, latest)
         if not moi:
             return moi
         await _acknowledge(channel, config, moi, moi[-1])
-        # AWAIT chứ không fire-and-forget: `local_path` phải có TRƯỚC khi dựng nội dung cho model, và trước khi
+        # AWAIT chứ không fire-and-forget: `local_path` phải có TRƯỚC khi dựng nội dung cho model, và
+        # trước khi
         # gắn vào history. Thiếu nó thì history chỉ còn dòng chữ "[gửi kèm N ảnh]" mà không đường dẫn nào.
         if services.persist_images is not None:
             await services.persist_images(clinic_id, config.id, list(moi))
@@ -283,21 +308,27 @@ async def _xu_ly_luot(
         return moi
 
     async def lay_id_dang_cho() -> Sequence[int]:
-        # Phạm vi THREAD, khác `lay_tin_chen` ngay trên (theo người gửi): tin đang chờ của người KHÁC cũng phải ra
+        # Phạm vi THREAD, khác `lay_tin_chen` ngay trên (theo người gửi): tin đang chờ của người KHÁC
+        # cũng phải ra
         # khỏi lịch sử của lượt này, không thì nó vào prompt như một câu hỏi chưa ai trả lời và model trả lời
         # luôn - rồi lượt của người kia trả lời lần nữa
         return await services.pending.pending_history_ids(config.id, latest.thread_id)
 
     def ghi_nhan_da_gui(noi_dung: str) -> None:
-        # Tin do TOOL gửi thẳng xuống kênh trong lượt này (file, ảnh, tag). Ghi NGAY lúc gửi: tin người dùng đã
+        # Tin do TOOL gửi thẳng xuống kênh trong lượt này (file, ảnh, tag). Ghi NGAY lúc gửi: tin người
+        # dùng đã
         # được ghi lúc NHẬN, nên gửi lúc nào ghi lúc ấy là ra đúng thứ tự thật, và lượt chết giữa chừng cũng
-        # không đánh rơi. The callback is synchronous (``TurnCallbacks.record_tool_sent``): the write runs as a
+        # không đánh rơi. The callback is synchronous (``TurnCallbacks.record_tool_sent``): the write
+        # runs as a
         # task that ``drain_background`` / the end of the turn awaits.
         if not noi_dung.strip():
             return
         _fire(
             services.history.append_message(
-                clinic_id, config.id, latest.thread_id, StoredMessage(role="assistant", content=noi_dung.strip())
+                clinic_id,
+                config.id,
+                latest.thread_id,
+                StoredMessage(role="assistant", content=noi_dung.strip()),
             )
         )
 
@@ -309,7 +340,8 @@ async def _xu_ly_luot(
     )
 
     try:
-        # Lưu ảnh xuống đĩa TRƯỚC lượt agent: agent đọc từ đĩa (khỏi tải 2 lần) và các lượt sau nạp lại được ảnh
+        # Lưu ảnh xuống đĩa TRƯỚC lượt agent: agent đọc từ đĩa (khỏi tải 2 lần) và các lượt sau nạp lại
+        # được ảnh
         # này từ history. Dòng lịch sử của tin đã ghi từ lúc NHẬN, giờ mới có đường dẫn ảnh để gắn vào.
         if services.persist_images is not None:
             await services.persist_images(clinic_id, config.id, batch)
@@ -322,7 +354,8 @@ async def _xu_ly_luot(
         await services.usage.finish_agent_turn(clinic_id, turn_id, result.usage)
         # Từ đây trở đi lượt đã CHỐT SỔ THẬT. Nhánh except bên dưới không được chốt lại nữa.
         turn_finished = True
-        # Trace lưu ở đây chứ không trong engine: chỗ này vốn đã là nơi chốt usage của lượt, gom một mối cho dễ
+        # Trace lưu ở đây chứ không trong engine: chỗ này vốn đã là nơi chốt usage của lượt, gom một mối
+        # cho dễ
         # tìm.
         if trace:
             await services.usage.save_turn_trace(clinic_id, turn_id, trace)
@@ -338,7 +371,8 @@ async def _xu_ly_luot(
             log.debug("Agent không trả text (có thể chỉ thả reaction)")
             return
 
-        # Làm sạch + chính sách + gửi + ghi history gói trong `deliver_chat_reply`. Lớp làm sạch đặt ở tầng caller
+        # Làm sạch + chính sách + gửi + ghi history gói trong `deliver_chat_reply`. Lớp làm sạch đặt ở
+        # tầng caller
         # chứ không trong `send_reply_in_parts`: hàm đó còn phục vụ scheduler, mà lượt theo lịch có luật
         # `[SILENT]` riêng - lọc chung sẽ phá logic đó.
         giao = await deliver_chat_reply(
@@ -348,36 +382,44 @@ async def _xu_ly_luot(
         if giao.hong:
             return
 
-        # Memory lớp 2: gộp tin cũ vào summary - fire-and-forget sau khi đã trả lời; the summariser swallows its own
+        # Memory lớp 2: gộp tin cũ vào summary - fire-and-forget sau khi đã trả lời; the summariser
+        # swallows its own
         # errors.
         if services.summarize_thread is not None:
             _fire(services.summarize_thread(clinic_id, config.id, latest.thread_id))
     except Exception as err:
-        # Tin của người dùng KHÔNG cần cứu ở đây: đã vào lịch sử từ lúc nhận, nên lượt chết cách nào cũng không
+        # Tin của người dùng KHÔNG cần cứu ở đây: đã vào lịch sử từ lúc nhận, nên lượt chết cách nào cũng
+        # không
         # đánh rơi.
         #
         # Trace của những step ĐÃ chạy được là thứ quý nhất lúc này: lượt đi tốt 5 step rồi step 6 gặp 500 thì
         # đây là toàn bộ manh mối. CHỈ chốt sổ khi lượt CHƯA từng chốt (xem docstring của module).
-        # Phân loại để chọn ĐÚNG câu báo. Một câu cho mọi thứ khiến "bot sai cấu hình" (chờ bao lâu cũng không tự
+        # Phân loại để chọn ĐÚNG câu báo. Một câu cho mọi thứ khiến "bot sai cấu hình" (chờ bao lâu cũng
+        # không tự
         # hết) đọc y hệt "mạng chập vài giây".
         loai_loi = err.kind if isinstance(err, AgentTurnError) else ProviderErrorKind.UNKNOWN
         safe = err.safe_message if isinstance(err, AgentTurnError) else type(err).__name__
 
         if not turn_finished:
             # Lượt chết TRƯỚC khi chạy được step nào (sai khóa, router 404, chưa cấu hình) không có dòng
-            # `usage_steps` nào, nên nó BIẾN MẤT khỏi trang Trace, đúng ca hỏng phổ biến nhất của bản cài mới. Ghi
+            # `usage_steps` nào, nên nó BIẾN MẤT khỏi trang Trace, đúng ca hỏng phổ biến nhất của bản cài
+            # mới. Ghi
             # một bước tổng hợp để lượt vừa lên được danh sách vừa có thứ để đọc khi bấm vào.
             steps = trace or [
                 failed_turn_step(ProviderErrorReason(error_kind=loai_loi.value, message=safe[:300]))
             ]
             await services.usage.save_turn_trace(clinic_id, turn_id, steps)
-            # Token thì KHÔNG biết - lỗi ném ra từ giữa lượt không mang theo usage - nên để 0 và đọc số step trên
+            # Token thì KHÔNG biết - lỗi ném ra từ giữa lượt không mang theo usage - nên để 0 và đọc số
+            # step trên
             # trang Trace.
             await services.usage.finish_agent_turn(
-                clinic_id, turn_id, TokenUsage(input_tokens=0, output_tokens=0, total_tokens=0, steps=len(trace))
+                clinic_id,
+                turn_id,
+                TokenUsage(input_tokens=0, output_tokens=0, total_tokens=0, steps=len(trace)),
             )
         log.error("Lỗi xử lý lượt tin nhắn", err=err, loai_loi=loai_loi.value, steps=len(trace))
-        # Báo cho người nhắn thay vì im lặng bỏ treo. KHÔNG ghi câu này vào history: nó là thông báo hệ thống, để
+        # Báo cho người nhắn thay vì im lặng bỏ treo. KHÔNG ghi câu này vào history: nó là thông báo hệ
+        # thống, để
         # lại chỉ khiến lượt sau model neo vào tiền lệ hỏng.
         await notify_failure(loai_loi.value)
     finally:
@@ -402,7 +444,8 @@ async def _acknowledge(
 
 
 async def _auto_react(channel: ReactionChannel, config: AccountConfig, msg: InboundMessage) -> None:
-    """Báo cho người nhắn biết bot đã nhận: thả reaction vào tin vừa gửi. Không await ở luồng chính và tự nuốt lỗi
+    """Báo cho người nhắn biết bot đã nhận: thả reaction vào tin vừa gửi. Không await ở luồng chính và tự
+    nuốt lỗi
     - reaction hỏng không được làm chậm hay chết đường trả lời."""
     try:
         await channel.react(msg, config.auto_react_icon)
@@ -413,7 +456,8 @@ async def _auto_react(channel: ReactionChannel, config: AccountConfig, msg: Inbo
 async def _take_injected(
     services: TurnServices, account_id: str, latest: InboundMessage
 ) -> Sequence[InboundMessage]:
-    # Theo NGƯỜI GỬI: batch nay là của đúng một người, và tin của người khác trong nhóm đã có lượt riêng - kéo vào
+    # Theo NGƯỜI GỬI: batch nay là của đúng một người, và tin của người khác trong nhóm đã có lượt riêng
+    # - kéo vào
     # đây là cướp mất lượt đó. See ``SenderAwarePendingInbox`` for the contract gap and the safe fallback.
     pending = services.pending
     if isinstance(pending, SenderAwarePendingInbox):
@@ -427,7 +471,8 @@ async def _take_injected(
 
 
 class _InboxLink:
-    """Lazy link to the Inbox conversation of the turn (``clinic.conversation``). The job carries no conversation
+    """Lazy link to the Inbox conversation of the turn (``clinic.conversation``). The job carries no
+    conversation
     id, so it is resolved through ``record_inbound_message``, which is idempotent on ``update_id``."""
 
     def __init__(self, services: TurnServices, ctx: ActionContext, latest: InboundMessage) -> None:
@@ -452,7 +497,11 @@ class _InboxLink:
         return self._conversation_id
 
     async def record_outbound(
-        self, text: str, status: MessageStatus, review_item_id: UUID | None = None, error_code: str | None = None
+        self,
+        text: str,
+        status: MessageStatus,
+        review_item_id: UUID | None = None,
+        error_code: str | None = None,
     ) -> None:
         actions = self._services.clinic_actions
         conversation_id = await self.conversation_id()
@@ -527,7 +576,8 @@ async def _hand_off(
     batch: Sequence[InboundMessage],
     reason: str | None,
 ) -> None:
-    """The engine stopped before the model. ``reason`` is a short code from package P (``red_flag...``, ``media``,
+    """The engine stopped before the model. ``reason`` is a short code from package P (``red_flag...``,
+    ``media``,
     ``identity``); the kind of review item follows it and anything unknown is treated as the safest case: a
     triage alert for a doctor."""
     code = (reason or "").lower()
@@ -560,7 +610,8 @@ async def _notify_failure(
     loai_loi: str | None,
 ) -> None:
     """The canned apology (``notifyTechnicalError``) goes through the same policy gate as any outbound text:
-    sent at once in ``staff_assistant``; in ``patient_channel`` it is held as a draft for a person (who also learns
+    sent at once in ``staff_assistant``; in ``patient_channel`` it is held as a draft for a person (who
+    also learns
     the agent failed) instead of being sent unreviewed."""
     from pema.channels.send_reply_in_parts import cau_loi_theo_loai
 
@@ -577,7 +628,9 @@ async def _notify_failure(
     elif decision.action is OutboundAction.HOLD_FOR_REVIEW:
         hold = hold_for_review
         if callable(hold):
-            await hold(canned, origin=OutboundOrigin.TURN_REPLY, extra={"agent_failed": True, "error_kind": loai_loi})
+            await hold(
+                canned, origin=OutboundOrigin.TURN_REPLY, extra={"agent_failed": True, "error_kind": loai_loi}
+            )
 
 
 # --------------------------------------------------------------------------------------------- the job loop
@@ -587,10 +640,12 @@ async def process_turn_job(services: TurnServices, queue: TurnQueue, job: TurnJo
     """One ``TurnJob`` from the queue: guards, the per-thread lock, the turn, ack/nack.
 
     * the account must exist, be enabled and RUN in this worker (``registry``); otherwise the job is acked and
-      dropped when the account is gone or disabled (the safety switch must win over a queued message) and nacked
+      dropped when the account is gone or disabled (the safety switch must win over a queued message) and
+      nacked
       with a retry when it is merely not running yet (the bridge may still be starting);
     * turns of one thread never overlap: ``ThreadLock`` (Redis) replaces the in-process ``runOnThreadChain``;
-    * ``process_batch`` handles every turn failure itself (reply or review item); an exception that still escapes
+    * ``process_batch`` handles every turn failure itself (reply or review item); an exception that still
+    escapes
       is infrastructure (database down): the job is retried up to ``MAX_JOB_ATTEMPTS`` times.
     """
     config = await services.accounts.get_account(job.clinic_id, job.account_id)
@@ -608,12 +663,22 @@ async def process_turn_job(services: TurnServices, queue: TurnQueue, job: TurnJo
         if services.thread_lock is not None:
             async with services.thread_lock.hold(job.account_id, job.thread_id):
                 await process_batch(
-                    services, job.clinic_id, config, channel, list(job.messages), job_id=job.job_id,
+                    services,
+                    job.clinic_id,
+                    config,
+                    channel,
+                    list(job.messages),
+                    job_id=job.job_id,
                     request_id=job.request_id,
                 )
         else:
             await process_batch(
-                services, job.clinic_id, config, channel, list(job.messages), job_id=job.job_id,
+                services,
+                job.clinic_id,
+                config,
+                channel,
+                list(job.messages),
+                job_id=job.job_id,
                 request_id=job.request_id,
             )
     except Exception as err:

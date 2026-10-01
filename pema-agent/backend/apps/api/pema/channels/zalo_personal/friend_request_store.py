@@ -33,7 +33,8 @@ class FriendRequestRow:
 
 
 class FriendRequestPort(Protocol):
-    """What ``friend_event_handler``, the sweep and the admin routes need; the Postgres store implements it and
+    """What ``friend_event_handler``, the sweep and the admin routes need; the Postgres store implements
+    it and
     tests may use an in-memory fake."""
 
     async def upsert_friend_request(self, clinic_id: UUID, row: FriendRequestRow) -> None: ...
@@ -122,7 +123,8 @@ class FriendRequestStore:
         async with self._db.session(clinic_id) as session:
             result = await session.execute(
                 text(
-                    "DELETE FROM agent.friend_requests WHERE account_id = :account_id AND from_uid = :from_uid"
+                    "DELETE FROM agent.friend_requests "
+                    "WHERE account_id = :account_id AND from_uid = :from_uid"
                 ),
                 {"account_id": account_id, "from_uid": from_uid},
             )
@@ -133,7 +135,7 @@ class FriendRequestStore:
         async with self._db.session(clinic_id) as session:
             result = await session.execute(
                 text(
-                    f"SELECT {_COLUMNS} FROM agent.friend_requests WHERE account_id = :account_id "
+                    f"SELECT {_COLUMNS} FROM agent.friend_requests WHERE account_id = :account_id "  # noqa: S608
                     "ORDER BY received_at DESC"
                 ),
                 {"account_id": account_id},
@@ -148,7 +150,7 @@ class FriendRequestStore:
         async with self._db.session(clinic_id) as session:
             result = await session.execute(
                 text(
-                    f"SELECT {_COLUMNS} FROM agent.friend_requests "
+                    f"SELECT {_COLUMNS} FROM agent.friend_requests "  # noqa: S608
                     "WHERE account_id = :account_id AND received_at <= :truoc_moc ORDER BY received_at"
                 ),
                 {"account_id": account_id, "truoc_moc": truoc_moc},

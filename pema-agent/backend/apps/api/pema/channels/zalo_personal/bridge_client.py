@@ -106,7 +106,8 @@ class ZaloApi(Protocol):
     async def add_reaction(
         self, icon_key: str, *, msg_id: str, cli_msg_id: str, thread_id: str, thread_type: ThreadKind
     ) -> None:
-        """``icon_key`` is a key of ``REACTION_ICONS``; the bridge maps it to the zca-js ``Reactions`` value."""
+        """``icon_key`` is a key of ``REACTION_ICONS``; the bridge maps it to the zca-js ``Reactions``
+        value."""
         ...
 
     async def get_user_info(self, uid: str) -> JsonObject:

@@ -1,9 +1,13 @@
 """Channel switchboard and kill switch (package C2 implements; C1 reads the same settings).
 
-The kill switch is the instant emergency stop of proactive sends: the row of ``clinic.channel_setting`` is updated
-(every process reads it again on its next send, no cache) AND the bridge is told at once (it enforces the switch on
-its own, as a second layer). Both writes are audited. Turning the channel flag ``enabled`` off stops every account
-of the personal channel and drops the credentials from the bridge's memory (the stored encrypted credential stays,
+The kill switch is the instant emergency stop of proactive sends: the row of ``clinic.channel_setting``
+is updated
+(every process reads it again on its next send, no cache) AND the bridge is told at once (it enforces the
+switch on
+its own, as a second layer). Both writes are audited. Turning the channel flag ``enabled`` off stops
+every account
+of the personal channel and drops the credentials from the bridge's memory (the stored encrypted
+credential stays,
 so switching it on again needs no new QR scan unless Zalo logged the account out).
 """
 
@@ -35,7 +39,9 @@ def to_out(settings: ChannelSettings) -> ChannelSettingsOut:
         kill_switch_changed_by=settings.kill_switch_changed_by,
         daily_cap=settings.daily_cap,
         proactive_sent_today=0,
-        send_window_start=settings.send_window_start.strftime("%H:%M") if settings.send_window_start else None,
+        send_window_start=settings.send_window_start.strftime("%H:%M")
+        if settings.send_window_start
+        else None,
         send_window_end=settings.send_window_end.strftime("%H:%M") if settings.send_window_end else None,
         min_gap_seconds=settings.min_gap_seconds,
         max_gap_seconds=settings.max_gap_seconds,

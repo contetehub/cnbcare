@@ -6,7 +6,8 @@ về hàm stop, caller BẮT BUỘC gọi trong finally. Lỗi khi bắn bị nu
 lời.
 
 Forced deviation (``setInterval``/``setTimeout`` -> asyncio): one background task loops ``send`` every
-``interval_ms``; the first send happens immediately; a second task is the ``max_duration_ms`` guard. ``stop()``
+``interval_ms``; the first send happens immediately; a second task is the ``max_duration_ms`` guard.
+``stop()``
 is synchronous and idempotent (cancels both tasks). Needs a running event loop.
 """
 
@@ -24,7 +25,8 @@ log = create_logger("typing-indicator")
 # Hàm bắn 1 event "đang nhập" - tách ra để test không cần bridge thật
 type TypingSender = Callable[[str, ThreadKind], Awaitable[object]]
 
-# Chốt chặn khi caller quên gọi stop. Phải phủ được lượt agent DÀI NHẤT hợp lệ, mà giờ đó là lượt vẽ ảnh: đo thật
+# Chốt chặn khi caller quên gọi stop. Phải phủ được lượt agent DÀI NHẤT hợp lệ, mà giờ đó là lượt vẽ ảnh:
+# đo thật
 # một prompt phức tạp mất 135 giây, còn trần là 10 phút. Để 2 phút như trước thì chỉ báo tắt giữa chừng và bot
 # trông như đã chết trong khi vẫn đang vẽ.
 DEFAULT_MAX_DURATION_MS = 10 * 60_000
@@ -76,7 +78,8 @@ def start_typing_indicator(
             return
         stopped = True
         runner.cancel()
-        # The guard may be the caller of stop(): cancelling the current task from inside is harmless (it ends).
+        # The guard may be the caller of stop(): cancelling the current task from inside is harmless (it
+        # ends).
         guard_task.cancel()
 
     return stop

@@ -47,7 +47,8 @@ class PendingRequestRef:
 
 @dataclass
 class QuetDeps:
-    """Phụ thuộc của một lượt quét. Tách hết ra để ``quet_mot_luot`` là hàm THUẦN test được (không đụng registry
+    """Phụ thuộc của một lượt quét. Tách hết ra để ``quet_mot_luot`` là hàm THUẦN test được (không đụng
+    registry
     account, DB hay mạng thật)."""
 
     ds_account: Callable[[], Sequence[RunningAccountRef]]

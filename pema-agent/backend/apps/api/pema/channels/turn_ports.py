@@ -1,7 +1,8 @@
 """Seams of the shared turn pipeline (``message_turn_processor``, ``deliver_chat_reply``) to other packages.
 
 New module. The original called sibling modules directly (``media-store.ts``, ``thread-summarizer.ts``,
-``message-batcher.ts``); in the Pema monorepo those belong to packages that do not exist in the worktree of C2, so
+``message-batcher.ts``); in the Pema monorepo those belong to packages that do not exist in the worktree
+of C2, so
 the pipeline reaches them through the small Protocols below. Package G wires the real objects; everything the
 package needs from ``pema_contracts`` (``AgentEngine``, ``HistoryStore``, ``UsageStore``, ``PendingInbox``,
 ``PolicyHooks``, ``AgentFacingClinicActions`` ...) is imported from there directly.
@@ -25,7 +26,8 @@ class ImagePersister(Protocol):
 
 
 class ThreadSummarizer(Protocol):
-    """``maybeSummarizeThread`` (package D2 ``thread_summarizer``): fold old messages into the rolling summary.
+    """``maybeSummarizeThread`` (package D2 ``thread_summarizer``): fold old messages into the rolling
+    summary.
     Swallows its own errors."""
 
     async def __call__(self, clinic_id: UUID, account_id: str, thread_id: str) -> None: ...
@@ -33,7 +35,8 @@ class ThreadSummarizer(Protocol):
 
 @runtime_checkable
 class SenderAwarePendingInbox(Protocol):
-    """``layTinDangDo(threadKey, senderId)``: the original takes the waiting messages of ONE sender, because the
+    """``layTinDangDo(threadKey, senderId)``: the original takes the waiting messages of ONE sender,
+    because the
     batcher keys its queues by ``(thread, sender)`` and a turn must never steal another person's message (that
     person has a turn of their own). ``pema_contracts.PendingInbox.take_injected`` has no sender argument; a
     batcher that implements this method is used in preference. Without it a direct chat (one possible sender)
@@ -58,5 +61,6 @@ class HoldForReview(Protocol):
 
 
 type FailureNotifier = Callable[[str | None], Awaitable[None]]
-"""``notifyTechnicalError(target, loaiLoi)`` bound to the turn: sends the canned apology through the policy gate
+"""``notifyTechnicalError(target, loaiLoi)`` bound to the turn: sends the canned apology through the
+policy gate
 (sent directly in ``staff_assistant``, held as a draft in ``patient_channel``)."""

@@ -2,10 +2,12 @@
 """Gửi câu trả lời của agent xuống kênh, cắt thành nhiều tin khi quá dài.
 
 Zalo chặn tin dài ở phía server (error_code 118 "Nội dung quá dài") và zca-js ném thẳng lỗi lên - trước đây cả
-câu trả lời biến mất không dấu vết. Giờ cắt theo ranh giới tự nhiên rồi gửi tuần tự qua rate-limiter (mỗi tin có
+câu trả lời biến mất không dấu vết. Giờ cắt theo ranh giới tự nhiên rồi gửi tuần tự qua rate-limiter (mỗi
+tin có
 delay ngẫu nhiên sẵn nên chuỗi tin trông như người gõ nhiều dòng, không phải bot xả).
 
-This module is channel-agnostic and shared by BOTH channels and by the scheduler (``scheduled_job_send`` builds a
+This module is channel-agnostic and shared by BOTH channels and by the scheduler (``scheduled_job_send``
+builds a
 ``ReplyTarget`` and calls ``send_reply_in_parts``). Before every part leaves, the policy layer has already
 decided (``PolicyHooks.on_outbound`` is called by the CALLERS: ``deliver_chat_reply`` for a turn reply, the
 scheduler for proactive messages), so what reaches this module may be sent.
@@ -17,8 +19,9 @@ Forced deviations:
   lazily so this package does not depend on C1 at import time; tests inject an immediate queue;
 * zca-js ``Style``/``ThreadType``/``SendMessageQuote`` become ``TextStyle``/``ThreadKind``/``QuoteRef`` of
   ``pema_contracts.channel``;
-* a ``ChannelPort`` signals a guard (kill switch, cap, window, not a friend) by a REJECTED ``SendResult``, not an
-  exception. ``reply_target_from_channel`` turns that into ``ChannelSendRejected``, which carries no numeric
+* a ``ChannelPort`` signals a guard (kill switch, cap, window, not a friend) by a REJECTED
+``SendResult``, not an
+  exception. ``reply_target_from_channel`` turns that into ``ChannelSendRejectedError``, which has no numeric
   ``code`` and therefore is never retried (``la_loi_may_chu_tu_choi`` stays exactly the original test);
 * ``getTuning`` reads the tuning provider of package A.
 """
@@ -45,7 +48,8 @@ from pema_contracts.errors import ErrorCode
 
 log = create_logger("send-reply")
 
-# Câu trả lời khi bot hỏng giữa chừng. Im lặng bỏ treo người nhắn là hành vi tệ nhất: họ không biết nên chờ hay
+# Câu trả lời khi bot hỏng giữa chừng. Im lặng bỏ treo người nhắn là hành vi tệ nhất: họ không biết nên
+# chờ hay
 # nhắn lại.
 TECHNICAL_ERROR_REPLY = (
     "Mình đang gặp trục trặc kỹ thuật nên chưa trả lời được tin này, bạn nhắn lại giúp mình sau ít phút nhé."
@@ -53,20 +57,29 @@ TECHNICAL_ERROR_REPLY = (
 
 # Câu riêng cho từng loại lỗi provider.
 #
-# Một câu cho mọi thứ là nói dối người nhắn: "bot hết quota" và "mạng chập" đọc ra y hệt nhau, nên họ không biết
+# Một câu cho mọi thứ là nói dối người nhắn: "bot hết quota" và "mạng chập" đọc ra y hệt nhau, nên họ
+# không biết
 # nên chờ hay báo cho chủ bot.
 #
-# Cả ba câu đều viết bằng lời thường, KHÔNG lộ chi tiết kỹ thuật (mã lỗi, tên provider, endpoint) - người nhắn có
+# Cả ba câu đều viết bằng lời thường, KHÔNG lộ chi tiết kỹ thuật (mã lỗi, tên provider, endpoint) - người
+# nhắn có
 # thể là người lạ, chi tiết chỉ đi vào log.
 LOI_THEO_LOAI: dict[str, str] = {
-    "rate_limit": "Mình đang bị quá tải nên chưa trả lời kịp tin này, bạn nhắn lại giúp mình sau vài phút nhé.",
+    "rate_limit": (
+        "Mình đang bị quá tải nên chưa trả lời kịp tin này, bạn nhắn lại giúp mình sau vài phút nhé."
+    ),
     # Đây là lỗi CẤU HÌNH, chờ bao lâu cũng không tự hết - phải nói khác hẳn câu "thử lại sau", kẻo người nhắn
     # ngồi đợi vô vọng.
-    "auth": "Phần kết nối của mình đang có vấn đề về cấu hình, mình đã báo lại cho chủ bot. Bạn nhắn lại sau nhé.",
+    "auth": (
+        "Phần kết nối của mình đang có vấn đề về cấu hình, mình đã báo lại cho chủ bot. Bạn nhắn lại sau nhé."
+    ),
     # Khác `auth` ở chỗ chưa nhập gì cả, chứ không phải nhập sai. Người nhắn không cần biết chi tiết đó, nhưng
     # câu phải nói rõ là CHƯA DÙNG ĐƯỢC chứ không phải trục trặc thoáng qua - nếu không họ sẽ nhắn lại mỗi vài
     # phút.
-    "cau_hinh": "Bot mình chưa được cài đặt xong nên chưa trả lời được. Mình đã báo cho chủ bot, bạn quay lại sau nhé.",
+    "cau_hinh": (
+        "Bot mình chưa được cài đặt xong nên chưa trả lời được. "
+        "Mình đã báo cho chủ bot, bạn quay lại sau nhé."
+    ),
 }
 
 
@@ -87,20 +100,23 @@ class DoanCanGui:
 @dataclass(kw_only=True)
 class ReplyTarget:
     gui_mot_doan: Callable[[DoanCanGui], Awaitable[object]]
-    """Gửi MỘT đoạn. Mỗi kênh tự cung cấp cách gửi của mình - đây là ranh giới DUY NHẤT giữa logic cắt/chữa lỗi ở
+    """Gửi MỘT đoạn. Mỗi kênh tự cung cấp cách gửi của mình - đây là ranh giới DUY NHẤT giữa logic
+    cắt/chữa lỗi ở
     file này và API thật của kênh. Dựng bằng ``reply_target_from_channel`` cho một ``ChannelPort``."""
     thread_key: str
     """Khóa hàng đợi gửi của rate-limiter: ``f"{account_id}:{thread_id}"``."""
     thread_id: str
     thread_type: ThreadKind
     tran_ky_tu_mot_tin: int | None = None
-    """Trần độ dài MỘT tin của kênh này; thiếu thì dùng ``ZALO_MAX_MESSAGE_CHARS``. Cần trường riêng vì hai kênh
+    """Trần độ dài MỘT tin của kênh này; thiếu thì dùng ``ZALO_MAX_MESSAGE_CHARS``. Cần trường riêng vì
+    hai kênh
     là hai giao thức khác nhau: Bot API ép cứng 2000 ký tự phía server (đo thật: gửi 2001 bị từ chối), còn
     ``ZALO_MAX_MESSAGE_CHARS`` chỉnh được tới 4000 trên dashboard."""
     mang_dinh_dang: bool | None = None
     """Kênh này có mang được định dạng không; thiếu = CÓ."""
     quote: QuoteRef | None = None
-    """Tin được trích dẫn khi trả lời (chỉ nhóm - xem ``reply_quote``). Chỉ ĐOẠN ĐẦU của câu trả lời mang nó: các
+    """Tin được trích dẫn khi trả lời (chỉ nhóm - xem ``reply_quote``). Chỉ ĐOẠN ĐẦU của câu trả lời mang
+    nó: các
     đoạn sau là phần nối tiếp của cùng một câu, trích lại ở mỗi đoạn chỉ tổ rối. Đường gửi của scheduler không
     đặt trường này - job theo lịch không trả lời tin nào cả."""
 
@@ -116,12 +132,14 @@ class ReplyResult:
 
 
 type EnqueueSend = Callable[[str, Callable[[], Awaitable[object]]], Awaitable[object]]
-"""``enqueueSend(threadKey, task)`` of ``middleware/rate-limiter.ts``: sequential per thread, random delay before
+"""``enqueueSend(threadKey, task)`` of ``middleware/rate-limiter.ts``: sequential per thread, random
+delay before
 each task."""
 
 
-class ChannelSendRejected(Exception):
-    """A ``ChannelPort`` answered a rejected ``SendResult`` (guard). Has NO numeric ``code`` on purpose: a guard
+class ChannelSendRejectedError(Exception):
+    """A ``ChannelPort`` answered a rejected ``SendResult`` (guard). Has NO numeric ``code`` on purpose:
+    a guard
     is not a Zalo server refusal, so ``la_loi_may_chu_tu_choi`` is false and nothing is retried."""
 
     def __init__(self, error_code: ErrorCode | None, detail: str | None) -> None:
@@ -151,9 +169,11 @@ def reply_target_from_channel(
     ``tran_ky_tu_mot_tin`` makes the Bot channel lose a whole answer (the server refuses the whole message),
     missing ``mang_dinh_dang`` charges the byte budget for ``styles`` that are about to be dropped.
 
-    ``proactive=True`` is for the scheduler: the channel then applies its proactive guard (kill switch, window,
+    ``proactive=True`` is for the scheduler: the channel then applies its proactive guard (kill switch,
+    window,
     cap). Styles are attached only when non-empty and the quote only when present (zca-js builds
-    ``textProperties`` only for a non-empty ``styles`` and switches to the ``.../quote`` endpoint when a quote is
+    ``textProperties`` only for a non-empty ``styles`` and switches to the ``.../quote`` endpoint when a
+    quote is
     given, so an empty value would change the API call for nothing).
     """
     capabilities = channel.capabilities()
@@ -168,7 +188,7 @@ def reply_target_from_channel(
             proactive=proactive,
         )
         if result.status is SendStatus.REJECTED:
-            raise ChannelSendRejected(result.error_code, result.detail)
+            raise ChannelSendRejectedError(result.error_code, result.detail)
         return result
 
     return ReplyTarget(
@@ -185,7 +205,8 @@ def reply_target_from_channel(
 def la_loi_may_chu_tu_choi(err: BaseException | None) -> bool:
     """Máy chủ Zalo có TRẢ LỜI và từ chối, hay là lỗi đường truyền không rõ kết cục?
 
-    Phân biệt được điều này mới dám gửi lại: máy chủ đã từ chối nghĩa là KHÔNG có tin nào lọt qua, gửi lại là an
+    Phân biệt được điều này mới dám gửi lại: máy chủ đã từ chối nghĩa là KHÔNG có tin nào lọt qua, gửi
+    lại là an
     toàn. Còn timeout hay đứt mạng thì tin có thể đã tới nơi - gửi lại là nhân đôi tin trước mặt người dùng.
 
     Dấu hiệu: zca-js gắn ``code`` dạng số cho lỗi do máy chủ trả về (``ZaloApiError``), lỗi mạng thì không có.
@@ -215,16 +236,21 @@ async def _send_one_co_duong_lui(
 ) -> object:
     """Gửi một đoạn; bị máy chủ từ chối thì thử lại đúng MỘT lần, bỏ định dạng.
 
-    Vì sao cần: 2026-08-05 một câu trả lời có tiêu đề kèm in đậm sinh ra hai span ``b`` chồng nhau, Zalo trả mã
-    112 và người dùng mất trọn câu trả lời sau 8 lượt tra web. ``chuan_hoa_styles`` đã bịt đúng ca đó, nhưng luật
-    kiểm của Zalo là hộp đen - không có cách nào liệt kê cho đủ. Nên thay vì đoán cho hết, hạ mức hậu quả: tổ hợp
+    Vì sao cần: 2026-08-05 một câu trả lời có tiêu đề kèm in đậm sinh ra hai span ``b`` chồng nhau, Zalo
+    trả mã
+    112 và người dùng mất trọn câu trả lời sau 8 lượt tra web. ``chuan_hoa_styles`` đã bịt đúng ca đó,
+    nhưng luật
+    kiểm của Zalo là hộp đen - không có cách nào liệt kê cho đủ. Nên thay vì đoán cho hết, hạ mức hậu
+    quả: tổ hợp
     style lạ chỉ còn làm tin NHẠT ĐI, không làm mất nội dung.
 
-    Chỉ thử lại khi thật sự CÓ thứ để bỏ (style hoặc trích dẫn) - không thì lần hai y hệt lần đầu và chỉ tổ nhân
+    Chỉ thử lại khi thật sự CÓ thứ để bỏ (style hoặc trích dẫn) - không thì lần hai y hệt lần đầu và chỉ
+    tổ nhân
     đôi một lời gọi API không chính thức.
 
     Lần thử lại bỏ CẢ HAI. Không cố đoán bên nào là thủ phạm: ở nhánh này mục tiêu duy nhất còn lại là chữ TỚI
-    NƠI, mà mỗi lần đoán sai là thêm một lời gọi nữa. Trích dẫn cũng là ứng viên thật chứ không phải bịa - có nó
+    NƠI, mà mỗi lần đoán sai là thêm một lời gọi nữa. Trích dẫn cũng là ứng viên thật chứ không phải bịa
+    - có nó
     thì zca-js gọi sang endpoint ``.../quote`` khác hẳn, và phần ``qmsg`` cộng thêm vào payload.
     """
     try:
@@ -234,7 +260,8 @@ async def _send_one_co_duong_lui(
         if not co_cai_de_bo or not la_loi_may_chu_tu_choi(err):
             raise
 
-        # WARN chứ không debug: mất định dạng là hỏng thầm lặng, người vận hành phải thấy được để còn lần ra tổ
+        # WARN chứ không debug: mất định dạng là hỏng thầm lặng, người vận hành phải thấy được để còn lần
+        # ra tổ
         # hợp style nào bị Zalo chê.
         log.warning(
             "Zalo từ chối tin - gửi lại dạng chữ trơn, không định dạng và không trích dẫn",
@@ -253,29 +280,36 @@ async def send_reply_in_parts(
     *,
     enqueue_send: EnqueueSend | None = None,
 ) -> ReplyResult:
-    """Cắt (nếu cần) rồi gửi lần lượt. Một tin hỏng thì dừng luôn phần còn lại - gửi tiếp các đoạn sau sẽ ra một
+    """Cắt (nếu cần) rồi gửi lần lượt. Một tin hỏng thì dừng luôn phần còn lại - gửi tiếp các đoạn sau sẽ
+    ra một
     câu trả lời thủng lỗ chỗ, khó đọc hơn là dừng và báo lỗi.
 
-    ``styles`` tính trên TOÀN VĂN nên phải chẻ theo đúng chỗ cắt - việc đó nằm ở ``split_styled_message``, không
+    ``styles`` tính trên TOÀN VĂN nên phải chẻ theo đúng chỗ cắt - việc đó nằm ở
+    ``split_styled_message``, không
     tự làm ở đây.
     """
     queue = enqueue_send or default_enqueue_send()
 
-    # Kênh không mang định dạng (Bot API) thì `styles` sẽ bị đường gửi vứt ở phút chót. Vứt Ở ĐÂY, TRƯỚC bộ cắt,
+    # Kênh không mang định dạng (Bot API) thì `styles` sẽ bị đường gửi vứt ở phút chót. Vứt Ở ĐÂY, TRƯỚC
+    # bộ cắt,
     # vì hai lý do:
     #
-    # 1. `so_byte_tin` cộng cả JSON của `styles` vào ngân sách byte - giữ lại là tính tiền cho thứ không bao giờ
+    # 1. `so_byte_tin` cộng cả JSON của `styles` vào ngân sách byte - giữ lại là tính tiền cho thứ không
+    # bao giờ
     #    đi trên dây, và chẻ thừa tin.
-    # 2. `_send_one_co_duong_lui` bên dưới quyết định có thử lại hay không dựa vào `len(styles) > 0`. Trên kênh
+    # 2. `_send_one_co_duong_lui` bên dưới quyết định có thử lại hay không dựa vào `len(styles) > 0`.
+    # Trên kênh
     #    bot, gửi lại "không định dạng" là gửi lại Y HỆT (styles vốn đã bị vứt) - tốn thêm một lời gọi API mà
     #    không đổi được gì. Dòng dưới đóng cửa ấy lại bằng lý do tường minh.
     #
-    # Đặt ở đây (MỘT chỗ) chứ không ở từng caller (`deliver_chat_reply` và `scheduled_job_send`): hai chỗ là hai
+    # Đặt ở đây (MỘT chỗ) chứ không ở từng caller (`deliver_chat_reply` và `scheduled_job_send`): hai chỗ
+    # là hai
     # cơ hội quên. Chữ đã được BÓC markdown ở tầng trên (`dinh_dang_neu_bat`) nên không mất gì.
     if target.mang_dinh_dang is False:
         styles = ()
 
-    # Trích dẫn ăn vào CÙNG ngân sách byte với chữ của bot, mà bộ cắt không biết gì về nó - phải trừ trước rồi mới
+    # Trích dẫn ăn vào CÙNG ngân sách byte với chữ của bot, mà bộ cắt không biết gì về nó - phải trừ
+    # trước rồi mới
     # cắt. Quá dài thì bỏ hẳn trích dẫn: mất một khối trang trí còn hơn để Zalo chối cả tin.
     trich_dan = trich_dan_trong_ngan_sach(target.quote, get_tuning_int("ZALO_RICH_TEXT_MAX_PAYLOAD_BYTES"))
     if trich_dan.bo_vi_qua_dai:
@@ -287,8 +321,10 @@ async def send_reply_in_parts(
     parts = chia_theo_ngan_sach_byte(
         TinCoDinhDang(text=text, styles=list(styles)),
         NganSachByteOptions(
-            # Trần của KÊNH thắng trần chung khi kênh có khai. Bot API ép cứng 2000 ký tự phía server (đo thật),
-            # còn ZALO_MAX_MESSAGE_CHARS chỉnh được tới 4000 - dùng chung một con số thì ai nới cho kênh cá nhân
+            # Trần của KÊNH thắng trần chung khi kênh có khai. Bot API ép cứng 2000 ký tự phía server (đo
+            # thật),
+            # còn ZALO_MAX_MESSAGE_CHARS chỉnh được tới 4000 - dùng chung một con số thì ai nới cho kênh
+            # cá nhân
             # là kênh bot mất trọn câu trả lời vì server chối nguyên tin.
             max_chars=target.tran_ky_tu_mot_tin
             if target.tran_ky_tu_mot_tin is not None
@@ -311,7 +347,8 @@ async def send_reply_in_parts(
 
     # Bộ cắt có quyền bỏ định dạng của một đoạn khi co hết cỡ vẫn không lọt ngân sách byte. Nhánh đó phải KÊU
     # LÊN: bản đầu làm việc này lặng lẽ, và lỗi chỉ lộ ra vì người dùng nhìn thấy tin đầu phẳng lì - log không
-    # hề nhắc gì. Đếm theo CỜ, không theo `len(styles) == 0`: đoạn cuối thường chỉ là văn xuôi nên vốn không có
+    # hề nhắc gì. Đếm theo CỜ, không theo `len(styles) == 0`: đoạn cuối thường chỉ là văn xuôi nên vốn
+    # không có
     # span nào, mà suy ra từ độ dài thì đó là báo động giả.
     doan_mat_dinh_dang = dem_doan_bo_dinh_dang(parts)
     if doan_mat_dinh_dang > 0:
@@ -356,7 +393,8 @@ _lan_bao_loi_cuoi: dict[str, float] = {}
 # Vì sao cần: provider chết 10 phút mà người ta nhắn 5 lần là 5 tin y hệt nhau đổ xuống - vừa phiền vừa làm họ
 # tưởng bot hỏng nặng hơn thực tế. Một lần đã nói đủ ý "chờ rồi nhắn lại".
 #
-# Khóa gồm CẢ loại lỗi, không chỉ thread: "bot chưa cấu hình xong" và "mạng chập" là hai chuyện khác nhau và mỗi
+# Khóa gồm CẢ loại lỗi, không chỉ thread: "bot chưa cấu hình xong" và "mạng chập" là hai chuyện khác nhau
+# và mỗi
 # chuyện đáng được nói một lần. Nuốt câu thứ hai vì câu thứ nhất vừa gửi là giấu đúng thông tin người ta cần.
 KHOANG_LANG_BAO_LOI_MS = 60_000
 
