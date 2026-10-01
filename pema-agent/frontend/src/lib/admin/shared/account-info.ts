@@ -11,4 +11,6 @@ export type AccountInfo = {
   online: boolean;
   /** zalo_bot, zalo_personal or zalo_oa: the friends page lists personal accounts only */
   channel?: "zalo_bot" | "zalo_personal" | "zalo_oa";
+  /** Policy profile of the account: the schedule form warns about patient_channel */
+  policy_profile?: "staff_assistant" | "patient_channel";
 };

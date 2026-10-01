@@ -2,16 +2,27 @@
 "use client";
 
 import { useState } from "react";
-import { ApiError } from "@/lib/api/UNPORTED";
-import type { ScheduledJobItem, ScheduledJobRunItem } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
+import { errorMessage } from "@/lib/api/client";
+
+type ScheduledJobItem = Schemas["ScheduledJob"];
+type ScheduledJobRunItem = Schemas["JobRunRecord"];
 import { formatBotTime } from "@/lib/admin/shared/format-bot-time";
 import { Badge } from "@/components/admin/shared/ui-bits";
 
 /** Nhãn kiểu lịch đọc được, không phải mã kỹ thuật */
+/** Where the job came from (new: the contract records it; a CRM rule job is a care task, not a chat reminder) */
+const ORIGIN_LABEL: Record<NonNullable<ScheduledJobItem["origin"]>, string> = {
+  agent_tool: "Do trợ lý AI đặt",
+  staff: "Nhân viên đặt",
+  crm_rule: "Quy tắc chăm sóc",
+  system: "Hệ thống",
+};
+
 function scheduleLabel(job: ScheduledJobItem): string {
-  if (job.scheduleKind === "once") return "Một lần";
-  if (job.scheduleKind === "every") return `Mỗi ${job.everyMinutes} phút`;
-  return `Cron: ${job.cronExpr}`;
+  if (job.schedule_kind === "once") return "Một lần";
+  if (job.schedule_kind === "every") return `Mỗi ${job.every_minutes} phút`;
+  return `Cron: ${job.cron_expr}`;
 }
 
 /**
@@ -64,20 +75,23 @@ export function ScheduleJobRow({
 }) {
   const [running, setRunning] = useState(false);
   const [runResult, setRunResult] = useState<string | null>(null);
-  const status = statusBadge(job.lastStatus);
+  const status = statusBadge(job.last_status ?? null);
   const canShowError =
-    (job.lastStatus === "error" || job.lastStatus === "blocked") && job.lastError;
+    (job.last_status === "error" || job.last_status === "blocked") && job.last_error;
 
   // Job chạy đủ suất thì `markRun` TỰ đặt enabled=0 + next_run_at=NULL
   // (scheduled-job-store.ts) - không phải người dùng tắt. Trước đây cả hai ca
   // cùng hiện "Đã tắt", đọc lên như thể ai đó vừa tắt một lịch còn hiệu lực.
   const finished =
-    !job.enabled && job.nextRunAt === null && job.maxRuns !== null && job.runCount >= job.maxRuns;
+    !job.enabled &&
+    job.next_run_at == null &&
+    job.max_runs != null &&
+    job.run_count >= job.max_runs;
 
   // Bật lại job không còn mốc chạy kế là một công tắc RỖNG: `listDueJobs` lọc
   // `next_run_at IS NOT NULL` nên không tick nào thấy job đó nữa. Chặn ngay ở
   // nút thay vì để người dùng bật rồi ngồi đợi một lượt không bao giờ tới.
-  const toggleDisabled = !job.enabled && job.nextRunAt === null;
+  const toggleDisabled = !job.enabled && job.next_run_at == null;
 
   async function handleRun() {
     setRunning(true);
@@ -90,9 +104,7 @@ export function ScheduleJobRow({
           : "Không ghi nhận được kết quả",
       );
     } catch (err) {
-      setRunResult(
-        err instanceof ApiError ? err.message : "Chạy thử thất bại - xem log để biết chi tiết",
-      );
+      setRunResult(errorMessage(err));
     } finally {
       setRunning(false);
     }
@@ -108,6 +120,11 @@ export function ScheduleJobRow({
         <Badge tone={job.kind === "agent" ? "blue" : "gray"} dot={false}>
           {job.kind === "agent" ? "Agent" : "Nhắn tin"}
         </Badge>
+        {job.origin && (
+          <Badge tone="gray" dot={false}>
+            {ORIGIN_LABEL[job.origin]}
+          </Badge>
+        )}
         <Badge tone="gray" dot={false}>
           {scheduleLabel(job)}
         </Badge>
@@ -115,7 +132,7 @@ export function ScheduleJobRow({
         {!job.enabled &&
           (finished ? (
             <Badge tone="gray" dot={false}>
-              Đã xong (chạy đủ {job.maxRuns} lần)
+              Đã xong (chạy đủ {job.max_runs} lần)
             </Badge>
           ) : (
             <Badge tone="gray" dot={false}>
@@ -128,16 +145,16 @@ export function ScheduleJobRow({
         {accountName && <>{accountName} · </>}
         {threadName} · Lần kế tiếp:{" "}
         {job.enabled
-          ? formatBotTime(job.nextRunAt, timezone)
+          ? formatBotTime(job.next_run_at, timezone)
           : finished
             ? "không còn lần nào"
             : "-"}
-        {job.lastRunAt && <> · Chạy gần nhất: {formatBotTime(job.lastRunAt, timezone)}</>}
+        {job.last_run_at && <> · Chạy gần nhất: {formatBotTime(job.last_run_at, timezone)}</>}
       </div>
 
       {canShowError && (
         <div className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-[12px] leading-[1.6] text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
-          {job.lastError}
+          {job.last_error}
         </div>
       )}
 

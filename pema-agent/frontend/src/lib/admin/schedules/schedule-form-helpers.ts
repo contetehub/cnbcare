@@ -1,7 +1,12 @@
 // ported from: web/src/pages/schedule-form-helpers.ts
 
-import type { ScheduleInputPayload, ScheduleKind, ScheduledJobItem } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
 import { splitBotDateTime } from "@/lib/admin/shared/format-bot-time";
+
+// Deviation: DTOs are the contract's snake_case `ScheduledJob` and `ScheduleInput` (a union by `kind`).
+type ScheduledJobItem = Schemas["ScheduledJob"];
+type ScheduleKind = Schemas["ScheduleKind"];
+type ScheduleInputPayload = Schemas["ScheduleInput"];
 
 /**
  * Logic THUẦN của form sửa/tạo lịch hẹn - tách khỏi `schedule-edit-drawer.tsx`
@@ -13,7 +18,7 @@ export function initialOnce(
   job: ScheduledJobItem | null,
   timezone: string,
 ): { date: string; time: string } {
-  if (job?.scheduleKind === "once" && job.runAt) return splitBotDateTime(job.runAt, timezone);
+  if (job?.schedule_kind === "once" && job.run_at) return splitBotDateTime(job.run_at, timezone);
   return { date: "", time: "" };
 }
 
@@ -51,9 +56,9 @@ export function scheduleChanged(
   once: { date: string; time: string },
   form: ScheduleFormValues,
 ): boolean {
-  if (form.scheduleKind !== job.scheduleKind) return true;
+  if (form.scheduleKind !== job.schedule_kind) return true;
   if (form.scheduleKind === "once")
     return form.onceDate !== once.date || form.onceTime !== once.time;
-  if (form.scheduleKind === "every") return form.everyMinutes !== String(job.everyMinutes ?? "");
-  return form.cronExpr.trim() !== (job.cronExpr ?? "");
+  if (form.scheduleKind === "every") return form.everyMinutes !== String(job.every_minutes ?? "");
+  return form.cronExpr.trim() !== (job.cron_expr ?? "");
 }

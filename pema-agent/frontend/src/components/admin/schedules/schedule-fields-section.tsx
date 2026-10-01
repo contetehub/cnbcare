@@ -1,7 +1,10 @@
 // ported from: web/src/pages/schedule-fields-section.tsx
 "use client";
 
-import type { ScheduleKind, ScheduledJobItem } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
+
+type ScheduleKind = Schemas["ScheduleKind"];
+type ScheduledJobItem = Schemas["ScheduledJob"];
 import { formatBotTime } from "@/lib/admin/shared/format-bot-time";
 import { SelectMenu } from "@/components/admin/shared/select-menu";
 
@@ -129,9 +132,9 @@ export function ScheduleFieldsSection({
             onChange={(e) => onChange({ cronExpr: e.target.value })}
             placeholder="0 7 * * * (7h sáng mỗi ngày)"
           />
-          {job && job.scheduleKind === "cron" && (
+          {job && job.schedule_kind === "cron" && (
             <p className="mt-1.5 text-[12px] leading-[1.6] text-ink-soft">
-              Lần kế tiếp hiện tại (theo lịch đang lưu): {formatBotTime(job.nextRunAt, timezone)}
+              Lần kế tiếp hiện tại (theo lịch đang lưu): {formatBotTime(job.next_run_at, timezone)}
             </p>
           )}
         </div>

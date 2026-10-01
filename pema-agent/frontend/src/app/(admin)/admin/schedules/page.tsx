@@ -1,9 +1,17 @@
 // ported from: web/src/pages/schedule-page.tsx
 "use client";
 
+// Deviations: `accounts` from the shell context; the list is `GET /admin/schedules?account_id=` (no
+// timezone in the response: each job carries its own `timezone`, the clinic zone is the default for new
+// ones); thread names come from `GET /admin/threads`; update, delete and run address the job by id only.
+
 import { useCallback, useEffect, useState } from "react";
-import type { AccountInfo, ScheduledJobItem } from "@/lib/api/UNPORTED";
-import { api, ApiError } from "@/lib/api/UNPORTED";
+import { useAdminAccounts } from "@/lib/admin/shared/accounts-context";
+import type { Schemas } from "@/lib/api";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
+import { CLINIC_TIME_ZONE } from "@/lib/ops/format";
+
+type ScheduledJobItem = Schemas["ScheduledJob"];
 import { PageHeader } from "@/components/admin/layout/page-header";
 import { IconClock } from "@/components/admin/shared/dashboard-icons";
 import { AccountFilter, accountLabel } from "@/components/admin/shared/account-filter";
@@ -17,9 +25,10 @@ import { ScheduleRunHistoryDrawer } from "@/components/admin/schedules/schedule-
  * Mọi mốc giờ hiển thị pin theo `timezone` server trả về (BOT_TIMEZONE),
  * không tự suy từ giờ trình duyệt - xem `shared/format-bot-time.ts`.
  */
-export function SchedulePage({ accounts }: { accounts: AccountInfo[] }) {
+export default function SchedulePage() {
+  const { accounts } = useAdminAccounts();
   const [jobs, setJobs] = useState<ScheduledJobItem[]>([]);
-  const [timezone, setTimezone] = useState("UTC");
+  const timezone = CLINIC_TIME_ZONE;
   const [threadNames, setThreadNames] = useState<Map<string, string>>(new Map());
   const [accountFilter, setAccountFilter] = useState("");
   const [editing, setEditing] = useState<ScheduledJobItem | null>(null);
@@ -29,15 +38,15 @@ export function SchedulePage({ accounts }: { accounts: AccountInfo[] }) {
   const { confirm, confirmDialog } = useConfirmDialog();
 
   const reload = useCallback(async () => {
+    const account_id = accountFilter || undefined;
     const [jobsRes, threadsRes] = await Promise.all([
-      api.schedule.list(accountFilter),
-      api.threads(accountFilter, "", 0),
+      unwrap(http.GET("/api/v1/admin/schedules", { params: { query: { account_id } } })),
+      unwrap(http.GET("/api/v1/admin/threads", { params: { query: { account_id, limit: 100 } } })),
     ]);
-    setJobs(jobsRes.items);
-    setTimezone(jobsRes.timezone);
+    setJobs(jobsRes);
     setThreadNames(
       new Map(
-        threadsRes.items.map((t) => [`${t.accountId}:${t.threadId}`, t.displayName || t.threadId]),
+        threadsRes.map((t) => [`${t.account_id}:${t.thread_id}`, t.display_name || t.thread_id]),
       ),
     );
   }, [accountFilter]);
@@ -49,13 +58,15 @@ export function SchedulePage({ accounts }: { accounts: AccountInfo[] }) {
   async function toggleEnabled(job: ScheduledJobItem) {
     setNotice(null);
     try {
-      await api.schedule.update(job.id, job.accountId, job.threadId, { enabled: !job.enabled });
+      await unwrap(
+        http.PATCH("/api/v1/admin/schedules/{job_id}", {
+          params: { path: { job_id: job.id } },
+          body: { enabled: !job.enabled },
+        }),
+      );
       await reload();
     } catch (err) {
-      setNotice({
-        tone: "red",
-        text: err instanceof ApiError ? err.message : "Không đổi được trạng thái",
-      });
+      setNotice({ tone: "red", text: errorMessage(err) });
     }
   }
 
@@ -67,17 +78,21 @@ export function SchedulePage({ accounts }: { accounts: AccountInfo[] }) {
     if (!ok) return;
     setNotice(null);
     try {
-      await api.schedule.remove(job.id, job.accountId, job.threadId);
+      await unwrap(
+        http.DELETE("/api/v1/admin/schedules/{job_id}", { params: { path: { job_id: job.id } } }),
+      );
       await reload();
     } catch (err) {
-      setNotice({ tone: "red", text: err instanceof ApiError ? err.message : "Xóa thất bại" });
+      setNotice({ tone: "red", text: errorMessage(err) });
     }
   }
 
   async function runTrial(job: ScheduledJobItem) {
-    const res = await api.schedule.run(job.id, job.accountId, job.threadId);
+    const run = await unwrap(
+      http.POST("/api/v1/admin/schedules/{job_id}/run", { params: { path: { job_id: job.id } } }),
+    );
     await reload();
-    return res.run;
+    return run;
   }
 
   return (
@@ -120,8 +135,8 @@ export function SchedulePage({ accounts }: { accounts: AccountInfo[] }) {
           <ScheduleJobRow
             key={job.id}
             job={job}
-            accountName={accounts.length > 1 ? accountLabel(accounts, job.accountId) : undefined}
-            threadName={threadNames.get(`${job.accountId}:${job.threadId}`) ?? job.threadId}
+            accountName={accounts.length > 1 ? accountLabel(accounts, job.account_id) : undefined}
+            threadName={threadNames.get(`${job.account_id}:${job.thread_id}`) ?? job.thread_id}
             timezone={timezone}
             onToggle={() => toggleEnabled(job)}
             onRun={() => runTrial(job)}

@@ -1,9 +1,17 @@
 // ported from: web/src/pages/schedule-edit-drawer.tsx
 "use client";
 
+// Deviations: typed client (`POST /admin/schedules`, `PATCH /admin/schedules/{job_id}`: the job id alone
+// identifies the job, the original also sent account and thread); the schedule is the contract's
+// `ScheduleInput` union and the time zone of the job travels with it.
+
 import { useState } from "react";
-import type { AccountInfo, ScheduleKind, ScheduledJobItem } from "@/lib/api/UNPORTED";
-import { api, ApiError } from "@/lib/api/UNPORTED";
+import type { AccountInfo } from "@/lib/admin/shared/account-info";
+import type { Schemas } from "@/lib/api";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
+
+type ScheduleKind = Schemas["ScheduleKind"];
+type ScheduledJobItem = Schemas["ScheduledJob"];
 import { useChotNen } from "@/lib/admin/shared/backdrop-close-guard";
 import { ScheduleDestinationFields } from "@/components/admin/schedules/schedule-destination-fields";
 import { ScheduleFieldsSection } from "@/components/admin/schedules/schedule-fields-section";
@@ -33,17 +41,17 @@ export function ScheduleEditDrawer({
 }) {
   const once = initialOnce(job, timezone);
   const [form, setForm] = useState({
-    accountId: job?.accountId ?? accounts[0]?.id ?? "",
-    threadId: job?.threadId ?? "",
-    threadType: job?.threadType ?? 0,
+    accountId: job?.account_id ?? accounts[0]?.id ?? "",
+    threadId: job?.thread_id ?? "",
+    threadType: job?.thread_type ?? 0,
     kind: job?.kind ?? "message",
     name: job?.name ?? "",
     payload: job?.payload ?? "",
-    scheduleKind: (job?.scheduleKind ?? "once") as ScheduleKind,
+    scheduleKind: (job?.schedule_kind ?? "once") as ScheduleKind,
     onceDate: once.date,
     onceTime: once.time,
-    everyMinutes: job?.everyMinutes ? String(job.everyMinutes) : "60",
-    cronExpr: job?.cronExpr ?? "",
+    everyMinutes: job?.every_minutes ? String(job.every_minutes) : "60",
+    cronExpr: job?.cron_expr ?? "",
   });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -64,25 +72,35 @@ export function ScheduleEditDrawer({
     setError("");
     try {
       if (job) {
-        await api.schedule.update(job.id, job.accountId, job.threadId, {
-          name: form.name,
-          payload: form.payload,
-          schedule: scheduleChanged(job, once, form) ? schedule : undefined,
-        });
+        await unwrap(
+          http.PATCH("/api/v1/admin/schedules/{job_id}", {
+            params: { path: { job_id: job.id } },
+            body: {
+              name: form.name,
+              payload: form.payload,
+              schedule: scheduleChanged(job, once, form) ? schedule : undefined,
+            },
+          }),
+        );
       } else {
-        await api.schedule.create({
-          accountId: form.accountId,
-          threadId: form.threadId,
-          threadType: form.threadType,
-          name: form.name,
-          kind: form.kind as "message" | "agent",
-          payload: form.payload,
-          schedule,
-        });
+        await unwrap(
+          http.POST("/api/v1/admin/schedules", {
+            body: {
+              account_id: form.accountId,
+              thread_id: form.threadId,
+              thread_type: form.threadType,
+              name: form.name,
+              kind: form.kind as "message" | "agent",
+              payload: form.payload,
+              schedule,
+              timezone,
+            },
+          }),
+        );
       }
       onSaved();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Lưu thất bại");
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }

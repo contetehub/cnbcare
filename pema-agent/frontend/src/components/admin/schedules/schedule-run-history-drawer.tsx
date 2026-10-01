@@ -2,9 +2,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import type { ScheduledJobItem, ScheduledJobRunItem } from "@/lib/api/UNPORTED";
-import { api } from "@/lib/api/UNPORTED";
+import Link from "next/link";
+import type { Schemas } from "@/lib/api";
+import { http, unwrap } from "@/lib/api/client";
+
+type ScheduledJobItem = Schemas["ScheduledJob"];
+type ScheduledJobRunItem = Schemas["JobRunRecord"];
 import { useChotNen } from "@/lib/admin/shared/backdrop-close-guard";
 import { formatBotTime } from "@/lib/admin/shared/format-bot-time";
 import { Badge } from "@/components/admin/shared/ui-bits";
@@ -38,12 +41,13 @@ export function ScheduleRunHistoryDrawer({
   const nen = useChotNen(onClose);
 
   useEffect(() => {
-    api.schedule
-      .runs(job.id, job.accountId, job.threadId)
-      .then((r) => setRuns(r.runs))
+    unwrap(
+      http.GET("/api/v1/admin/schedules/{job_id}/runs", { params: { path: { job_id: job.id } } }),
+    )
+      .then(setRuns)
       .catch(() => setRuns([]))
       .finally(() => setLoading(false));
-  }, [job.id, job.accountId, job.threadId]);
+  }, [job.id]);
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-ink/25 backdrop-blur-[2px]" {...nen}>
@@ -73,11 +77,11 @@ export function ScheduleRunHistoryDrawer({
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={runTone(run.status)}>{run.status}</Badge>
                 <span className="text-[12px] text-ink-soft">
-                  {formatBotTime(run.startedAt, timezone)}
+                  {formatBotTime(run.started_at, timezone)}
                 </span>
-                {job.kind === "agent" && run.turnId && (
+                {job.kind === "agent" && run.turn_id && (
                   <Link
-                    to={`/trace?turnId=${run.turnId}`}
+                    href={`/admin/traces?turnId=${run.turn_id}`}
                     className="text-[12px] font-medium text-brand-600 hover:underline"
                   >
                     Xem trace
