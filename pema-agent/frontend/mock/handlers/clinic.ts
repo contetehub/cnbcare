@@ -97,33 +97,78 @@ function patient360(p: S["PatientOut"]): S["Patient360"] {
       .filter((c) => c.patient_id === p.id)
       .map(({ created_at: _created, ...summary }) => summary),
     episodes: isTreating
-      ? [{ id: uuid(1, 12), title: "Điều trị nám và phục hồi da", status: "active", started_on: isoFromNow(-60 * 86_400_000).slice(0, 10), closed_on: null }]
+      ? [
+          {
+            id: uuid(1, 12),
+            title: "Điều trị nám và phục hồi da",
+            status: "active",
+            started_on: isoFromNow(-60 * 86_400_000).slice(0, 10),
+            closed_on: null,
+          },
+        ]
       : [],
     plans: isTreating
-      ? [{ id: uuid(1, 13), episode_id: uuid(1, 12), service_code: "laser-co2", title: "Laser CO2 phục hồi da (4 buổi)", status: "active", total_sessions: 4, completed_sessions: 2 }]
+      ? [
+          {
+            id: uuid(1, 13),
+            episode_id: uuid(1, 12),
+            service_code: "laser-co2",
+            title: "Laser CO2 phục hồi da (4 buổi)",
+            status: "active",
+            total_sessions: 4,
+            completed_sessions: 2,
+          },
+        ]
       : [],
     recent_sessions: isTreating
-      ? [{ id: uuid(1, 14), plan_id: uuid(1, 13), doctor_id: p.doctor_id ?? null, performed_at: isoFromNow(-2 * 86_400_000), title: "Buổi 2/4 Laser CO2", status: "completed", protocol_id: "laser-co2" }]
+      ? [
+          {
+            id: uuid(1, 14),
+            plan_id: uuid(1, 13),
+            doctor_id: p.doctor_id ?? null,
+            performed_at: isoFromNow(-2 * 86_400_000),
+            title: "Buổi 2/4 Laser CO2",
+            status: "completed",
+            protocol_id: "laser-co2",
+          },
+        ]
       : [],
     recent_activities: activities.filter((a) => a.patient_id === p.id),
     timeline: [
-      ...patientAppointments.map((a) => ({ id: `a-${a.id}`, at: a.starts_at, kind: "appointment", title: a.note ?? "Lịch hẹn", detail: a.status, by: null, source_id: a.id })),
+      ...patientAppointments.map((a) => ({
+        id: `a-${a.id}`,
+        at: a.starts_at,
+        kind: "appointment",
+        title: a.note ?? "Lịch hẹn",
+        detail: a.status,
+        by: null,
+        source_id: a.id,
+      })),
       ...activities
         .filter((a) => a.patient_id === p.id)
-        .map((a) => ({ id: `c-${a.id}`, at: a.occurred_at, kind: "crm_activity", title: "Liên hệ chăm sóc", detail: a.note, by: a.actor_name ?? null, source_id: a.id })),
+        .map((a) => ({
+          id: `c-${a.id}`,
+          at: a.occurred_at,
+          kind: "crm_activity",
+          title: "Liên hệ chăm sóc",
+          detail: a.note,
+          by: a.actor_name ?? null,
+          source_id: a.id,
+        })),
     ].toSorted((a, b) => b.at.localeCompare(a.at)),
   };
 }
 
 // -------------------------------------------------------------- appointments
 
-const TRANSITIONS: Record<string, { from: S["AppointmentStatus"][]; to: S["AppointmentStatus"] }> = {
-  "check-in": { from: ["booked", "confirmed"], to: "arrived" },
-  start: { from: ["arrived"], to: "in_progress" },
-  complete: { from: ["in_progress"], to: "completed" },
-  miss: { from: ["booked", "confirmed"], to: "missed" },
-  cancel: { from: ["booked", "confirmed", "arrived"], to: "cancelled" },
-};
+const TRANSITIONS: Record<string, { from: S["AppointmentStatus"][]; to: S["AppointmentStatus"] }> =
+  {
+    "check-in": { from: ["booked", "confirmed"], to: "arrived" },
+    start: { from: ["arrived"], to: "in_progress" },
+    complete: { from: ["in_progress"], to: "completed" },
+    miss: { from: ["booked", "confirmed"], to: "missed" },
+    cancel: { from: ["booked", "confirmed", "arrived"], to: "cancelled" },
+  };
 
 function transitionRoute(name: string) {
   return (ctx: Ctx): Reply => {
@@ -319,7 +364,9 @@ export function register(r: Router): void {
     const p = findOr404(patients, ctx.params.patient_id ?? "", "bệnh nhân");
     const { version, ...patch } = bodyOf<S["PatientUpdate"]>(ctx);
     checkVersion(p.version, version);
-    const cleaned = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined && v !== null));
+    const cleaned = Object.fromEntries(
+      Object.entries(patch).filter(([, v]) => v !== undefined && v !== null),
+    );
     Object.assign(p, cleaned, { version: p.version + 1 });
     return { body: p };
   });
@@ -372,14 +419,32 @@ export function register(r: Router): void {
     const appt = findOr404(appointments, ctx.params.appointment_id ?? "", "lịch hẹn");
     const { version, ...patch } = bodyOf<S["AppointmentUpdate"]>(ctx);
     checkVersion(appt.version, version);
-    const cleaned = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined && v !== null));
+    const cleaned = Object.fromEntries(
+      Object.entries(patch).filter(([, v]) => v !== undefined && v !== null),
+    );
     Object.assign(appt, cleaned, { version: appt.version + 1 });
     return { body: appt };
   });
-  r.post("/api/v1/appointments/{appointment_id}/cancel", "appointment.write", transitionRoute("cancel"));
-  r.post("/api/v1/appointments/{appointment_id}/check-in", "appointment.check_in", transitionRoute("check-in"));
-  r.post("/api/v1/appointments/{appointment_id}/complete", "session.write", transitionRoute("complete"));
-  r.post("/api/v1/appointments/{appointment_id}/miss", "appointment.write", transitionRoute("miss"));
+  r.post(
+    "/api/v1/appointments/{appointment_id}/cancel",
+    "appointment.write",
+    transitionRoute("cancel"),
+  );
+  r.post(
+    "/api/v1/appointments/{appointment_id}/check-in",
+    "appointment.check_in",
+    transitionRoute("check-in"),
+  );
+  r.post(
+    "/api/v1/appointments/{appointment_id}/complete",
+    "session.write",
+    transitionRoute("complete"),
+  );
+  r.post(
+    "/api/v1/appointments/{appointment_id}/miss",
+    "appointment.write",
+    transitionRoute("miss"),
+  );
   r.post("/api/v1/appointments/{appointment_id}/start", "session.write", transitionRoute("start"));
 
   // CRM
@@ -445,9 +510,9 @@ export function register(r: Router): void {
       .filter(
         (c) =>
           !q ||
-          foldForSearch(`${c.patient_display_name ?? ""} ${c.patient_code ?? ""} ${c.last_message_preview ?? ""}`).includes(
-            foldForSearch(q),
-          ),
+          foldForSearch(
+            `${c.patient_display_name ?? ""} ${c.patient_code ?? ""} ${c.last_message_preview ?? ""}`,
+          ).includes(foldForSearch(q)),
       )
       .toSorted((a, b) => (b.last_message_at ?? "").localeCompare(a.last_message_at ?? ""))
       .map(conversationSummary);
@@ -472,7 +537,11 @@ export function register(r: Router): void {
       .toSorted((a, b) => a.created_at.localeCompare(b.created_at));
     return { body: paginate(found, ctx.query) };
   });
-  r.post("/api/v1/conversations/{conversation_id}/messages", "conversation.reply", sendStaffMessage);
+  r.post(
+    "/api/v1/conversations/{conversation_id}/messages",
+    "conversation.reply",
+    sendStaffMessage,
+  );
   r.post("/api/v1/conversations/{conversation_id}/read", "conversation.read", (ctx): Reply => {
     const conv = findOr404(conversations, ctx.params.conversation_id ?? "", "hội thoại");
     conv.unread_count = 0;
@@ -506,7 +575,8 @@ export function register(r: Router): void {
       decideGuard(ctx, item);
       const finalText = (input.final_text ?? item.draft_text ?? "").trim();
       const needsText = item.kind === "reply_draft" || item.kind === "followup_draft";
-      if (needsText && !finalText) fail(422, "validation_failed", "Nội dung gửi không được để trống.");
+      if (needsText && !finalText)
+        fail(422, "validation_failed", "Nội dung gửi không được để trống.");
       item.status = "approved";
       item.final_text = finalText || null;
       item.decision_note = input.note ?? null;

@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 
 import { AppShell } from "@/components/admin/layout/app-shell";
+import { ToastProvider } from "@/components/ops/toast";
 
 /**
  * Everything behind sign-in. Route tree (the original react-router tree, plus the clinic screens):
@@ -11,5 +12,9 @@ import { AppShell } from "@/components/admin/layout/app-shell";
  *   /admin/tuning (/[group]) /policy /auth
  */
 export default function AdminLayout({ children }: { children: ReactNode }) {
-  return <AppShell>{children}</AppShell>;
+  return (
+    <ToastProvider>
+      <AppShell>{children}</AppShell>
+    </ToastProvider>
+  );
 }

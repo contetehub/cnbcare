@@ -1,6 +1,15 @@
 // Mock of the doctor-approved message templates (`clinic.message_template`) and the CRM rules.
 import { rules, templates } from "../data/clinic";
-import { bodyOf, fail, isoFromNow, uid, type Ctx, type Reply, type Router, type Schemas } from "../core";
+import {
+  bodyOf,
+  fail,
+  isoFromNow,
+  uid,
+  type Ctx,
+  type Reply,
+  type Router,
+  type Schemas,
+} from "../core";
 
 type S = Schemas;
 
@@ -43,7 +52,9 @@ export function register(r: Router): void {
     const contentChanged =
       (input.body !== undefined && input.body !== null && input.body !== tpl.body) ||
       (input.title !== undefined && input.title !== null && input.title !== tpl.title) ||
-      (input.marketing !== undefined && input.marketing !== null && input.marketing !== tpl.marketing);
+      (input.marketing !== undefined &&
+        input.marketing !== null &&
+        input.marketing !== tpl.marketing);
     if (input.title) tpl.title = input.title;
     if (input.body) tpl.body = input.body;
     if (input.marketing !== undefined && input.marketing !== null) tpl.marketing = input.marketing;
@@ -63,16 +74,20 @@ export function register(r: Router): void {
     return { body: tpl };
   });
 
-  r.post("/api/v1/admin/templates/{template_id}/approve", "review.decide_clinical", (ctx): Reply => {
-    const tpl = templateOr404(ctx);
-    const input = bodyOf<S["MessageTemplateApprove"]>(ctx);
-    if (input.version !== tpl.version) fail(409, "version_conflict", VERSION_CONFLICT);
-    tpl.approved_at = isoFromNow(0);
-    tpl.approved_by = ctx.session?.userId ?? null;
-    tpl.active = true;
-    tpl.version += 1;
-    return { body: tpl };
-  });
+  r.post(
+    "/api/v1/admin/templates/{template_id}/approve",
+    "review.decide_clinical",
+    (ctx): Reply => {
+      const tpl = templateOr404(ctx);
+      const input = bodyOf<S["MessageTemplateApprove"]>(ctx);
+      if (input.version !== tpl.version) fail(409, "version_conflict", VERSION_CONFLICT);
+      tpl.approved_at = isoFromNow(0);
+      tpl.approved_by = ctx.session?.userId ?? null;
+      tpl.active = true;
+      tpl.version += 1;
+      return { body: tpl };
+    },
+  );
 
   r.get("/api/v1/admin/rules", "admin.rules", (): Reply => ({ body: rules }));
   r.patch("/api/v1/admin/rules/{rule_key}", "admin.rules", (ctx): Reply => {
@@ -81,7 +96,8 @@ export function register(r: Router): void {
     const input = bodyOf<S["CrmRuleUpdate"]>(ctx);
     if (input.version !== rule.version) fail(409, "version_conflict", VERSION_CONFLICT);
     if (input.active !== undefined && input.active !== null) rule.active = input.active;
-    if (input.delay_days !== undefined && input.delay_days !== null) rule.delay_days = input.delay_days;
+    if (input.delay_days !== undefined && input.delay_days !== null)
+      rule.delay_days = input.delay_days;
     if (input.priority) rule.priority = input.priority;
     if (input.send_mode) rule.send_mode = input.send_mode;
     if (input.suggested_action) rule.suggested_action = input.suggested_action;

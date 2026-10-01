@@ -48,7 +48,11 @@ export function FilterChip({
 /** A row of chips that scrolls sideways inside itself on a phone instead of wrapping into a wall. */
 export function ChipRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div role="group" aria-label={label} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+    <div
+      role="group"
+      aria-label={label}
+      className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+    >
       {children}
     </div>
   );
@@ -77,7 +81,7 @@ export function RiskBadge({ risk }: { risk: Schemas["RiskLevel"] }) {
 export function Spinner({ label = "Đang tải" }: { label?: string }) {
   return (
     <div role="status" aria-label={label} className="flex justify-center py-10">
-      <span className="border-brand-200 border-t-brand-500 h-7 w-7 animate-spin rounded-full border-4" />
+      <span className="h-7 w-7 animate-spin rounded-full border-4 border-brand-200 border-t-brand-500" />
     </div>
   );
 }
@@ -93,11 +97,19 @@ export function ListSkeleton({ rows = 4 }: { rows?: number }) {
   );
 }
 
-export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
+export function EmptyState({
+  title,
+  hint,
+  action,
+}: {
+  title: string;
+  hint?: string;
+  action?: ReactNode;
+}) {
   return (
     <div className="gc-card px-6 py-12 text-center">
-      <p className="text-ink text-[15px] font-semibold">{title}</p>
-      {hint && <p className="text-ink-soft mx-auto mt-1 max-w-md text-[13px]">{hint}</p>}
+      <p className="text-[15px] font-semibold text-ink">{title}</p>
+      {hint && <p className="mx-auto mt-1 max-w-md text-[13px] text-ink-soft">{hint}</p>}
       {action && <div className="mt-4 flex justify-center">{action}</div>}
     </div>
   );
@@ -106,7 +118,8 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
 const NOTICE_TONE: Record<"info" | "warn" | "error" | "success", string> = {
   info: "border-brand-100 bg-brand-50 text-brand-700",
   warn: "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200",
-  error: "border-red-100 bg-red-50 text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
+  error:
+    "border-red-100 bg-red-50 text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
   success:
     "border-emerald-100 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200",
 };
@@ -155,18 +168,22 @@ export function PrimaryButton({
   disabled,
   onClick,
   type = "button",
+  form,
 }: {
   children: ReactNode;
   disabled?: boolean;
   onClick?: () => void;
   type?: "button" | "submit";
+  /** id of the form this button submits when it sits outside it (sheet footer) */
+  form?: string;
 }) {
   return (
     <button
       type={type}
+      form={form}
       disabled={disabled}
       onClick={onClick}
-      className="bg-brand-500 hover:bg-brand-600 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-[14px] font-medium text-white disabled:opacity-50 lg:min-h-10"
+      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand-500 px-4 text-[14px] font-medium text-white hover:bg-brand-600 disabled:opacity-50 lg:min-h-10"
     >
       {children}
     </button>
@@ -189,7 +206,7 @@ export function SecondaryButton({
       type={type}
       disabled={disabled}
       onClick={onClick}
-      className="border-line bg-surface text-ink hover:bg-tile inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 text-[14px] font-medium disabled:opacity-50 lg:min-h-10"
+      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 text-[14px] font-medium text-ink hover:bg-tile disabled:opacity-50 lg:min-h-10"
     >
       {children}
     </button>
@@ -210,11 +227,11 @@ export function Field({
 }) {
   return (
     <div>
-      <label htmlFor={htmlFor} className="text-ink mb-1.5 block text-[13px] font-medium">
+      <label htmlFor={htmlFor} className="mb-1.5 block text-[13px] font-medium text-ink">
         {label}
       </label>
       {children}
-      {hint && <p className="text-ink-soft mt-1 text-[12px]">{hint}</p>}
+      {hint && <p className="mt-1 text-[12px] text-ink-soft">{hint}</p>}
     </div>
   );
 }

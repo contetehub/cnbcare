@@ -91,7 +91,9 @@ describe("resolve form", () => {
 
   it("only_unanswered_callback_and_busy_need_a_next_action", () => {
     expect(
-      (["unanswered", "callback", "busy", "booked", "no_need"] as const).map(outcomeNeedsNextAction),
+      (["unanswered", "callback", "busy", "booked", "no_need"] as const).map(
+        outcomeNeedsNextAction,
+      ),
     ).toEqual([true, true, true, false, false]);
   });
 });

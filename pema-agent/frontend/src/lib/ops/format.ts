@@ -84,7 +84,10 @@ export function isOverdue(dueIso: string, now: Date = new Date()): boolean {
   return daysBetween(now, due) < 0;
 }
 
-export function ageYears(birthDate: string | null | undefined, now: Date = new Date()): number | null {
+export function ageYears(
+  birthDate: string | null | undefined,
+  now: Date = new Date(),
+): number | null {
   if (!birthDate) return null;
   const birth = new Date(`${birthDate}T00:00:00Z`);
   if (Number.isNaN(birth.getTime())) return null;
