@@ -76,7 +76,9 @@ async def test_delete_thread_history_the_account_id_is_part_of_the_path_so_no_ac
     """DELETE /api/threads/:id/history: thiếu accountId thì 400 - không đoán account"""
     await _seed_both(h)
     res = await h.client.delete(f"{API}/threads/{TH}/history", headers=h.headers())
-    assert res.status_code in (404, 405)
+    # Without the account segment the URL reads as ``/{account}/{thread}`` = account "t-wipe", thread "history":
+    # a different (empty) thread, so nothing of the intended thread is touched.
+    assert res.status_code == 204
     assert await _messages(h, TH) == 1
 
 

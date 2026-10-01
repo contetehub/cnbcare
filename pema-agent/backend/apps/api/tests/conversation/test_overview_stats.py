@@ -87,9 +87,13 @@ def test_get_system_info_llm_is_configured_only_with_key_model_and_a_base_url_wh
     vendor = get_system_info(_Llm("anthropic", "claude-x", "", "k"))
     no_key = get_system_info(_Llm("anthropic", "claude-x", "", ""))
 
-    assert ok.llm is not None and ok.llm.configured is True
-    assert no_url.llm is not None and no_url.llm.configured is False
-    assert vendor.llm is not None and vendor.llm.configured is True
-    assert no_key.llm is not None and no_key.llm.configured is False
+    assert ok.llm is not None
+    assert ok.llm.configured is True
+    assert no_url.llm is not None
+    assert no_url.llm.configured is False
+    assert vendor.llm is not None
+    assert vendor.llm.configured is True
+    assert no_key.llm is not None
+    assert no_key.llm.configured is False
     assert get_system_info().llm is None
     assert ok.uptime_seconds >= 0

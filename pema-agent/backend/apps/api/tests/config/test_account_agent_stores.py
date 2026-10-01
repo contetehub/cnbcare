@@ -357,8 +357,10 @@ async def test_policy_profile_can_be_changed_on_both_stores_and_persists(env: Cl
     account = await accounts.update_account(
         env.clinic_id, "acc-p", {"policy_profile": PolicyProfileKey.STAFF_ASSISTANT}
     )
-    assert agent is not None and agent.policy_profile == PolicyProfileKey.STAFF_ASSISTANT
-    assert account is not None and account.policy_profile == PolicyProfileKey.STAFF_ASSISTANT
+    assert agent is not None
+    assert agent.policy_profile == PolicyProfileKey.STAFF_ASSISTANT
+    assert account is not None
+    assert account.policy_profile == PolicyProfileKey.STAFF_ASSISTANT
     assert (
         await agents.get_effective_policy_profile(env.clinic_id, account) == PolicyProfileKey.STAFF_ASSISTANT
     )
@@ -430,7 +432,8 @@ async def test_bot_token_is_stored_encrypted_returned_decrypted_and_never_in_the
     await accounts.set_bot_token(env.clinic_id, "bot-1", "  123456:synthetic-token-value  ")
 
     stored = await env.scalar("SELECT bot_token_enc FROM agent.accounts WHERE id = 'bot-1'")
-    assert stored and "synthetic-token-value" not in stored
+    assert stored
+    assert "synthetic-token-value" not in stored
     assert await accounts.get_bot_token(env.clinic_id, "bot-1") == "123456:synthetic-token-value"
     fetched = await accounts.get_account(env.clinic_id, "bot-1")
     assert fetched is not None
@@ -440,7 +443,8 @@ async def test_bot_token_is_stored_encrypted_returned_decrypted_and_never_in_the
     await accounts.set_bot_token(env.clinic_id, "bot-1", "   ")
     assert await accounts.get_bot_token(env.clinic_id, "bot-1") is None
     fetched = await accounts.get_account(env.clinic_id, "bot-1")
-    assert fetched is not None and fetched.has_bot_token is False
+    assert fetched is not None
+    assert fetched.has_bot_token is False
 
 
 @pytest.mark.usefixtures("secret_key")
@@ -474,7 +478,8 @@ async def test_stores_of_one_clinic_never_see_another_clinics_accounts_or_agents
 
     mine = await accounts.get_account(env.clinic_id, "acc-chung")
     theirs = await accounts.get_account(other, "acc-chung")
-    assert mine is not None and theirs is not None
+    assert mine is not None
+    assert theirs is not None
     assert (mine.label, theirs.label) == ("Nick test", "Của phòng B")
     assert [a.id for a in await accounts.list_accounts(other)] == ["acc-chung"]
     assert len(await agents.list_agents(env.clinic_id)) == 1

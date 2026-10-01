@@ -1,18 +1,18 @@
 """Test harness for the D2 admin routers (not a route module; no zalo-agent source).
 
 Builds the REAL API router (``build_api_router``) on a bare FastAPI app with the real error handlers, wires
-``app.state.admin_stores`` to the Postgres stores of a ``ClinicEnv`` and plays package B1's auth layer with a tiny
-middleware: the headers ``x-test-clinic`` and ``x-test-permissions`` become ``request.state.clinic_id`` /
-``request.state.permissions``. No header = not signed in. The cancel-batch hook and the audit sink record what they
-receive so a test can assert on them.
+``app.state.admin_stores`` to the Postgres stores of a ``ClinicEnv`` and plays package B1's auth layer with
+a tiny middleware: the headers ``x-test-clinic`` and ``x-test-permissions`` become
+``request.state.clinic_id`` / ``request.state.permissions``. No header = not signed in. The cancel-batch
+hook and the audit sink record what they receive so a test can assert on them.
 
-Lives next to the routers (not under ``tests/``) because the test directories are imported in ``importlib`` mode
-and cannot share modules; nothing in production imports it.
+Lives next to the routers (not under ``tests/``) because the test directories are imported in ``importlib``
+mode and cannot share modules; nothing in production imports it.
 """
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import UUID
@@ -58,7 +58,7 @@ class Harness:
 
 
 @asynccontextmanager
-async def open_harness(env: ClinicEnv, media_root: Path) -> AsyncIterator[Harness]:
+async def open_harness(env: ClinicEnv, media_root: Path) -> AsyncGenerator[Harness]:
     app = FastAPI()
     install_error_handlers(app)
     app.include_router(build_api_router())

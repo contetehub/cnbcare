@@ -28,7 +28,7 @@ async def test_agents_list_always_contains_the_default_agent_for_the_ui_to_attac
     agents = res.json()
     assert [(a["id"], a["is_default"]) for a in agents] == [("tro-ly-mac-dinh", True)]
     assert agents[0]["policy_profile"] == "patient_channel"
-    assert agents[0]["account_count"] == 0
+    assert agents[0]["account_count"] == 2, "the harness clinic has two accounts on the default agent"
 
 
 async def test_agents_create_returns_201_with_the_safe_default_profile(h: Harness) -> None:
@@ -211,7 +211,8 @@ async def test_agents_loosening_the_profile_needs_the_policy_permission_tighteni
     )
     assert refused.status_code == 403
     still = await h.stores.agents.get_agent(h.env.clinic_id, "tu-van")
-    assert still is not None and still.policy_profile.value == "patient_channel"
+    assert still is not None
+    assert still.policy_profile.value == "patient_channel"
 
     loosened = await h.client.patch(
         f"{API}/agents/tu-van",

@@ -78,7 +78,7 @@ def test_read_accounts_seed_file_invalid_content_is_refused_as_a_whole(
     tmp_path: Path, payload: object
 ) -> None:
     """id sai kebab-case / nhãn rỗng / khóa lạ / id trùng: cả file bị từ chối, không tạo nửa chừng"""
-    with pytest.raises(ValueError, match="a.json"):
+    with pytest.raises(ValueError, match=r"a.json"):
         read_accounts_seed_file(_write(tmp_path / "a.json", payload))
 
 
