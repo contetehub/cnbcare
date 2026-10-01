@@ -73,6 +73,11 @@ class AgentTurnRequest(ApiModel):
     source: TurnSource = TurnSource.MESSAGE
     scheduled_job_id: str | None = None
     request_id: str | None = None
+    turn_id: int | None = Field(
+        default=None,
+        description="Row of ``agent.usage`` the caller ALREADY opened (``UsageStore.open_agent_turn``). None: "
+        "the engine opens one itself and returns it in the result / the error. Additive, added by package D1.",
+    )
 
 
 class AgentTurnResult(ApiModel):
