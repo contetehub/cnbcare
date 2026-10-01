@@ -1,10 +1,23 @@
 // ported from: web/src/pages/trace-page.tsx
 "use client";
 
-import { useEffect, useState, useRef } from "react";
-import { useSearchParams } from "react-router-dom";
-import type { TraceStep, TraceTurnAcrossThreads } from "@/lib/api/UNPORTED";
-import { api } from "@/lib/api/UNPORTED";
+// Deviations: `useSearchParams` of next (the page needs a Suspense boundary, added in the default export);
+// typed client: `GET /admin/traces` (cursor `before`, `next_cursor`) and `GET /admin/traces/turn/{id}` whose
+// rows are adapted to the original `TraceStep`; turn rows carry `thread_name`, `steps`, `total_tokens`.
+// The link from the schedule history is `/admin/traces?turnId=`. Traces may contain message text.
+
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState, useRef } from "react";
+import type { Schemas } from "@/lib/api";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
+import { traceStepTuApi, type TraceStep } from "@/lib/admin/traces/trace-types";
+
+type TraceTurnAcrossThreads = Schemas["TraceTurnRow"];
+
+const loadSteps = (turnId: number) =>
+  unwrap(
+    http.GET("/api/v1/admin/traces/turn/{turn_id}", { params: { path: { turn_id: turnId } } }),
+  ).then((rows) => rows.map(traceStepTuApi));
 import { PageHeader } from "@/components/admin/layout/page-header";
 import { IconCpu } from "@/components/admin/shared/dashboard-icons";
 import { formatTime } from "@/components/admin/shared/ui-bits";
@@ -23,8 +36,8 @@ import { TraceRong, TraceStepCard } from "@/components/admin/traces/trace-step-c
  * hẳn khỏi state của danh sách `turns` vì lượt đó có thể đã rơi khỏi 50 lượt
  * gần nhất, không tìm cách "highlight trong list" mà tự fetch riêng.
  */
-export function TracePage() {
-  const [searchParams] = useSearchParams();
+function TracePage() {
+  const searchParams = useSearchParams();
   const openTurnId = Number(searchParams.get("turnId"));
 
   const [turns, setTurns] = useState<TraceTurnAcrossThreads[]>([]);
@@ -41,13 +54,12 @@ export function TracePage() {
   const [dangTaiThem, setDangTaiThem] = useState(false);
 
   useEffect(() => {
-    api
-      .traceAll()
+    unwrap(http.GET("/api/v1/admin/traces", { params: { query: { limit: 50 } } }))
       .then((r) => {
         setTurns(r.turns);
-        setConTro(r.nextCursor);
+        setConTro(r.next_cursor ?? null);
       })
-      .catch((e: Error) => setLoi(e.message));
+      .catch((e: unknown) => setLoi(errorMessage(e)));
   }, []);
 
   /** Nối thêm trang lượt CŨ HƠN. Không đụng lượt đang mở ở trên. */
@@ -55,11 +67,13 @@ export function TracePage() {
     if (conTro === null) return;
     setDangTaiThem(true);
     try {
-      const r = await api.traceAll(conTro);
+      const r = await unwrap(
+        http.GET("/api/v1/admin/traces", { params: { query: { before: conTro, limit: 50 } } }),
+      );
       setTurns((cu) => [...cu, ...r.turns]);
-      setConTro(r.nextCursor);
+      setConTro(r.next_cursor ?? null);
     } catch (e) {
-      setLoi(e instanceof Error ? e.message : String(e));
+      setLoi(errorMessage(e));
     } finally {
       setDangTaiThem(false);
     }
@@ -68,9 +82,8 @@ export function TracePage() {
   useEffect(() => {
     if (!Number.isInteger(openTurnId) || openTurnId <= 0) return;
     setOpenLoading(true);
-    api
-      .traceSteps(openTurnId)
-      .then((r) => setOpenSteps(r.steps))
+    loadSteps(openTurnId)
+      .then(setOpenSteps)
       .catch(() => setOpenSteps([]))
       .finally(() => setOpenLoading(false));
   }, [openTurnId]);
@@ -88,12 +101,12 @@ export function TracePage() {
     luotDangMo.current = turnId;
     setDangMo(turnId);
     setDangTai(true);
-    const r = await api.traceSteps(turnId).catch(() => ({ steps: [] }));
+    const found = await loadSteps(turnId).catch((): TraceStep[] => []);
     // Bấm lượt A rồi lượt B khi A chưa về: response A về SAU sẽ ghi đè và UI
     // hiện step của A dưới tiêu đề của B. Trên trang chẩn đoán thì nhầm lẫn đó
     // đắt - người đọc kết luận sai về đúng cái lượt họ đang truy.
     if (luotDangMo.current !== turnId) return;
-    setSteps(r.steps);
+    setSteps(found);
     setDangTai(false);
   }
 
@@ -135,10 +148,12 @@ export function TracePage() {
               className="flex w-full items-center justify-between rounded-xl border border-line bg-surface px-5 py-3 text-left hover:bg-tile"
             >
               <div className="min-w-0">
-                <div className="truncate text-[14px] font-medium text-ink">{t.displayName}</div>
+                <div className="truncate text-[14px] font-medium text-ink">
+                  {t.thread_name || t.thread_id}
+                </div>
                 <div className="text-[11px] text-ink-soft/60">
-                  {formatTime(t.createdAt)} - {t.stepCount} step -{" "}
-                  {t.totalTokens.toLocaleString("vi-VN")} token
+                  {formatTime(t.created_at)} - {t.steps} step -{" "}
+                  {t.total_tokens.toLocaleString("vi-VN")} token
                 </div>
               </div>
               <span className="shrink-0 text-[12px] text-ink-soft">
@@ -180,5 +195,13 @@ export function TracePage() {
         </p>
       )}
     </>
+  );
+}
+
+export default function TraceRoute() {
+  return (
+    <Suspense fallback={null}>
+      <TracePage />
+    </Suspense>
   );
 }

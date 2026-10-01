@@ -2,7 +2,21 @@
 "use client";
 
 import { useState } from "react";
-import type { LogEntry } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
+
+// Deviations: the contract's `LogEntry` has a TEXT level ("trace" to "fatal"), an ISO `time` and `message`
+// (the original had a pino numeric level, epoch milliseconds and `msg`). The level is ranked back to the
+// pino number so the colour thresholds below stay as they were. Log lines carry no PII by contract.
+type LogEntry = Schemas["LogEntry"];
+
+const PINO_LEVEL: Record<LogEntry["level"], number> = {
+  trace: 10,
+  debug: 20,
+  info: 30,
+  warn: 40,
+  error: 50,
+  fatal: 60,
+};
 
 /**
  * Một dòng log trên trang Logs: giờ, mức, scope, nội dung, và nút mở phần
@@ -32,7 +46,7 @@ function nhanMuc(level: number): { text: string; lop: string } {
   return { text: "DEBUG", lop: "bg-tile text-ink-soft border-line" };
 }
 
-function gioPhut(time: number): string {
+function gioPhut(time: string): string {
   if (!time) return "";
   const d = new Date(time);
   return (
@@ -44,8 +58,8 @@ function gioPhut(time: number): string {
 
 export function DongLog({ e }: { e: LogEntry }) {
   const [mo, setMo] = useState(false);
-  const muc = nhanMuc(e.level);
-  const coTruongPhu = Object.keys(e.fields).length > 0;
+  const muc = nhanMuc(PINO_LEVEL[e.level]);
+  const coTruongPhu = Object.keys(e.fields ?? {}).length > 0;
 
   return (
     <div className="border-b border-line/70 px-4 py-2 last:border-0 hover:bg-tile/50">
@@ -61,7 +75,7 @@ export function DongLog({ e }: { e: LogEntry }) {
         <span className="shrink-0 rounded bg-tile px-1.5 py-0.5 text-[11px] text-ink-soft">
           {e.scope}
         </span>
-        <span className="min-w-0 flex-1 text-[13px] break-words text-ink">{e.msg}</span>
+        <span className="min-w-0 flex-1 text-[13px] break-words text-ink">{e.message}</span>
         {coTruongPhu && (
           <button
             type="button"

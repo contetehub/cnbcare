@@ -1,9 +1,16 @@
 // ported from: web/src/pages/session-trace-view.tsx
 "use client";
 
+// Deviations: typed client (`GET /admin/traces/{account_id}/{thread_id}` then `GET /admin/traces/turn/{id}`);
+// `TraceTurnRow` has `steps` and `total_tokens` (no separate `stepCount`); step rows are adapted to the
+// original `TraceStep` by `traceStepTuApi`. Traces may contain message text: staff-only (`admin.usage`).
+
 import { useEffect, useState, useRef } from "react";
-import type { TraceStep, TraceTurn } from "@/lib/api/UNPORTED";
-import { api } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
+import { http, unwrap } from "@/lib/api/client";
+import { traceStepTuApi, type TraceStep } from "@/lib/admin/traces/trace-types";
+
+type TraceTurn = Schemas["TraceTurnRow"];
 import { formatTime } from "@/components/admin/shared/ui-bits";
 import { TraceRong, TraceStepCard } from "@/components/admin/traces/trace-step-card";
 
@@ -18,8 +25,11 @@ export function SessionTraceView({ accountId, threadId }: { accountId: string; t
   const [dangTai, setDangTai] = useState(false);
 
   useEffect(() => {
-    api
-      .traceTurns(accountId, threadId)
+    unwrap(
+      http.GET("/api/v1/admin/traces/{account_id}/{thread_id}", {
+        params: { path: { account_id: accountId, thread_id: threadId } },
+      }),
+    )
       .then((r) => setTurns(r.turns))
       .catch(() => setTurns([]));
   }, [accountId, threadId]);
@@ -37,12 +47,14 @@ export function SessionTraceView({ accountId, threadId }: { accountId: string; t
     luotDangMo.current = turnId;
     setDangMo(turnId);
     setDangTai(true);
-    const r = await api.traceSteps(turnId).catch(() => ({ steps: [] }));
+    const rows = await unwrap(
+      http.GET("/api/v1/admin/traces/turn/{turn_id}", { params: { path: { turn_id: turnId } } }),
+    ).catch(() => []);
     // Bấm lượt A rồi lượt B khi A chưa về: response A về SAU sẽ ghi đè và UI
     // hiện step của A dưới tiêu đề của B. Trên trang chẩn đoán thì nhầm lẫn đó
     // đắt - người đọc kết luận sai về đúng cái lượt họ đang truy.
     if (luotDangMo.current !== turnId) return;
-    setSteps(r.steps);
+    setSteps(rows.map(traceStepTuApi));
     setDangTai(false);
   }
 
@@ -59,9 +71,9 @@ export function SessionTraceView({ accountId, threadId }: { accountId: string; t
           >
             <div>
               <div className="text-[13px] font-medium text-ink">
-                {t.stepCount} step - {t.totalTokens.toLocaleString("vi-VN")} token
+                {t.steps} step - {t.total_tokens.toLocaleString("vi-VN")} token
               </div>
-              <div className="text-[11px] text-ink-soft/60">{formatTime(t.createdAt)}</div>
+              <div className="text-[11px] text-ink-soft/60">{formatTime(t.created_at)}</div>
             </div>
             <span className="text-[12px] text-ink-soft">{dangMo === t.id ? "Thu gọn" : "Xem"}</span>
           </button>

@@ -2,7 +2,7 @@
 "use client";
 
 import { useState } from "react";
-import type { TraceStep } from "@/lib/api/UNPORTED";
+import type { TraceStep } from "@/lib/admin/traces/trace-types";
 
 /**
  * Hiển thị một step agent. Tách file riêng vì dùng ở hai chỗ: trang Trace

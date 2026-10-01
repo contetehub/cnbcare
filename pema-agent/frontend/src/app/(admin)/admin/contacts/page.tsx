@@ -1,9 +1,17 @@
 // ported from: web/src/pages/contacts-page.tsx
 "use client";
 
+// Deviations: `accounts` from the shell context; the list endpoints return a bare array with
+// limit/offset (no `hasMore`), so one extra row is requested and its presence is "has a next page".
+
 import { useCallback, useEffect, useState } from "react";
-import type { AccountInfo, ContactItem } from "@/lib/api/UNPORTED";
-import { api } from "@/lib/api/UNPORTED";
+import { useAdminAccounts } from "@/lib/admin/shared/accounts-context";
+import type { Schemas } from "@/lib/api";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
+
+type ContactItem = Schemas["ContactRow"];
+
+const PAGE_SIZE = 50;
 import { PageHeader } from "@/components/admin/layout/page-header";
 import { IconTrash, IconUsers } from "@/components/admin/shared/dashboard-icons";
 import { useConfirmDialog } from "@/components/admin/shared/confirm-dialog";
@@ -18,7 +26,9 @@ import {
   TableShell,
 } from "@/components/admin/shared/ui-bits";
 
-export function ContactsPage({ accounts }: { accounts: AccountInfo[] }) {
+export default function ContactsPage() {
+  const { accounts } = useAdminAccounts();
+  const [error, setError] = useState("");
   const [items, setItems] = useState<ContactItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [query, setQuery] = useState("");
@@ -29,13 +39,27 @@ export function ContactsPage({ accounts }: { accounts: AccountInfo[] }) {
   const showAccountColumn = accounts.length > 1;
 
   const reload = useCallback(() => {
-    api
-      .contacts(accountFilter, query, page)
-      .then((data) => {
-        setItems(data.items);
-        setHasMore(data.hasMore);
+    unwrap(
+      http.GET("/api/v1/admin/contacts", {
+        params: {
+          query: {
+            account_id: accountFilter || undefined,
+            q: query || undefined,
+            limit: PAGE_SIZE + 1,
+            offset: page * PAGE_SIZE,
+          },
+        },
+      }),
+    )
+      .then((rows) => {
+        setItems(rows.slice(0, PAGE_SIZE));
+        setHasMore(rows.length > PAGE_SIZE);
+        setError("");
       })
-      .catch(() => setItems([]));
+      .catch((e: unknown) => {
+        setItems([]);
+        setError(errorMessage(e));
+      });
   }, [accountFilter, query, page]);
 
   useEffect(reload, [reload]);
@@ -43,14 +67,20 @@ export function ContactsPage({ accounts }: { accounts: AccountInfo[] }) {
 
   async function xoa(contact: ContactItem) {
     const ok = await confirm({
-      title: `Xóa danh bạ "${contact.displayName || contact.userId}"?`,
+      title: `Xóa danh bạ "${contact.display_name || contact.user_id}"?`,
       message:
         "Chỉ xóa khỏi danh sách danh bạ, KHÔNG đụng lịch sử chat. Người này nhắn lại thì tự hiện lại.",
       confirmLabel: "Xóa danh bạ",
     });
     if (!ok) return;
     try {
-      await api.xoaContact(contact.accountId, contact.userId);
+      await unwrap(
+        http.DELETE("/api/v1/admin/contacts/{account_id}/{user_id}", {
+          params: { path: { account_id: contact.account_id, user_id: contact.user_id } },
+        }),
+      );
+    } catch (e) {
+      setError(errorMessage(e));
     } finally {
       reload();
     }
@@ -60,9 +90,15 @@ export function ContactsPage({ accounts }: { accounts: AccountInfo[] }) {
     <div>
       <PageHeader
         icon={IconUsers}
-        title="Contacts"
-        subtitle="Tự thu thập từ mọi tin nhắn đến, kể cả người bot không trả lời"
+        title="Danh bạ"
+        subtitle="Tự thu thập từ mọi tin nhắn đến, kể cả người trợ lý AI không trả lời"
       />
+
+      {error && (
+        <p role="alert" className="mb-3 text-[13px] text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      )}
 
       <ListToolbar
         query={query}
@@ -89,26 +125,28 @@ export function ContactsPage({ accounts }: { accounts: AccountInfo[] }) {
         )}
         {items.map((contact) => (
           <tr
-            key={`${contact.accountId}:${contact.userId}`}
+            key={`${contact.account_id}:${contact.user_id}`}
             className="border-b border-line/60 last:border-0 hover:bg-tile/40"
           >
             <td className="px-4 py-3">
               <div className="flex items-center gap-3">
-                <InitialAvatar name={contact.displayName || contact.userId} />
-                <span className="font-medium text-ink">{contact.displayName || "(không tên)"}</span>
+                <InitialAvatar name={contact.display_name || contact.user_id} />
+                <span className="font-medium text-ink">
+                  {contact.display_name || "(không tên)"}
+                </span>
               </div>
             </td>
             {showAccountColumn && (
               <td className="px-4 py-3">
                 <Badge tone="gray" dot={false}>
-                  {accountLabel(accounts, contact.accountId)}
+                  {accountLabel(accounts, contact.account_id)}
                 </Badge>
               </td>
             )}
-            <td className="px-4 py-3 text-ink-soft">{contact.userId}</td>
-            <td className="px-4 py-3 text-ink-soft">{formatNumber(contact.messageCount)}</td>
-            <td className="px-4 py-3 text-ink-soft">{formatTime(contact.firstSeen)}</td>
-            <td className="px-4 py-3 text-ink-soft">{formatTime(contact.lastSeen)}</td>
+            <td className="px-4 py-3 text-ink-soft">{contact.user_id}</td>
+            <td className="px-4 py-3 text-ink-soft">{formatNumber(contact.message_count)}</td>
+            <td className="px-4 py-3 text-ink-soft">{formatTime(contact.first_seen)}</td>
+            <td className="px-4 py-3 text-ink-soft">{formatTime(contact.last_seen)}</td>
             <td className="px-4 py-3 text-right">
               <button
                 onClick={() => xoa(contact)}
