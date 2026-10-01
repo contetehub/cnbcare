@@ -1,29 +1,45 @@
 // ported from: web/src/pages/friends-page.tsx
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import type { AccountInfo, FriendItem, FriendRequestItem } from "@/lib/api/UNPORTED";
-import { api, ApiError } from "@/lib/api/UNPORTED";
+// Deviations: `accounts` comes from `AccountsProvider` (the shell) instead of a prop and is limited to
+// personal Zalo accounts (the contract's `channel`), the typed client replaces `api.*`, `received_at` is an
+// ISO string instead of epoch milliseconds, and the console logging of errors is gone (the message the
+// person sees is the only trace; never log a friend's name).
+import { useCallback, useEffect, useMemo, useState } from "react";
+
 import { PageHeader } from "@/components/admin/layout/page-header";
-import { IconCheck, IconClose, IconUsers } from "@/components/admin/shared/dashboard-icons";
 import { useConfirmDialog } from "@/components/admin/shared/confirm-dialog";
+import { IconCheck, IconClose, IconUsers } from "@/components/admin/shared/dashboard-icons";
 import { SelectMenu } from "@/components/admin/shared/select-menu";
 import { EmptyRow, InitialAvatar, TableShell } from "@/components/admin/shared/ui-bits";
+import { useAdminAccounts } from "@/lib/admin/shared/accounts-context";
+import type { Schemas } from "@/lib/api";
+import { ApiError, http, unwrap } from "@/lib/api/client";
+
+type FriendItem = Schemas["FriendOut"];
+type FriendRequestItem = Schemas["FriendRequestOut"];
 
 function friendName(f: FriendItem): string {
-  return f.displayName || f.zaloName || f.userId;
+  return f.display_name || f.user_id;
 }
 
-function thoiGian(ms: number): string {
+function thoiGian(iso: string): string {
   try {
-    return new Date(ms).toLocaleString("vi-VN");
+    return new Date(iso).toLocaleString("vi-VN");
   } catch {
     return "";
   }
 }
 
-export function FriendsPage({ accounts }: { accounts: AccountInfo[] }) {
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+export default function FriendsPage() {
+  const { accounts: allAccounts } = useAdminAccounts();
+  // Friends exist on personal accounts only (the Bot API has no friend list)
+  const accounts = useMemo(
+    () => allAccounts.filter((a) => a.channel === "zalo_personal"),
+    [allAccounts],
+  );
+  const [picked, setPicked] = useState("");
+  const accountId = picked || accounts[0]?.id || "";
   const [requests, setRequests] = useState<FriendRequestItem[]>([]);
   const [friends, setFriends] = useState<FriendItem[]>([]);
   const [friendsError, setFriendsError] = useState<string | null>(null);
@@ -33,9 +49,12 @@ export function FriendsPage({ accounts }: { accounts: AccountInfo[] }) {
 
   const reloadRequests = useCallback(() => {
     if (!accountId) return setRequests([]);
-    api
-      .friendRequests(accountId)
-      .then((d) => setRequests(d.requests))
+    unwrap(
+      http.GET("/api/v1/admin/friends/{account_id}/requests", {
+        params: { path: { account_id: accountId } },
+      }),
+    )
+      .then(setRequests)
       .catch(() => setRequests([]));
   }, [accountId]);
 
@@ -47,10 +66,13 @@ export function FriendsPage({ accounts }: { accounts: AccountInfo[] }) {
     }
     setLoadingFriends(true);
     setFriendsError(null);
-    api
-      .friendList(accountId)
-      .then((d) => setFriends(d.friends))
-      .catch((e) => {
+    unwrap(
+      http.GET("/api/v1/admin/friends/{account_id}/list", {
+        params: { path: { account_id: accountId } },
+      }),
+    )
+      .then(setFriends)
+      .catch((e: unknown) => {
         setFriends([]);
         setFriendsError(
           e instanceof ApiError && e.status === 409
@@ -73,15 +95,23 @@ export function FriendsPage({ accounts }: { accounts: AccountInfo[] }) {
     return () => clearInterval(t);
   }, [accountId, reloadRequests]);
 
-  // Dùng r.accountId (không phải accountId của state) - dòng luôn thuộc account
-  // đang chọn, nhưng lấy từ chính dòng thì không bao giờ lệch nếu state đổi giữa chừng.
-  async function accept(r: FriendRequestItem) {
+  async function decide(r: FriendRequestItem, action: "accept" | "reject") {
     setActionError(null);
+    const path = { account_id: accountId };
+    const body = { uid: r.from_uid };
     try {
-      await api.acceptFriend(r.accountId, r.fromUid);
-    } catch (err) {
-      console.error(err);
-      setActionError(`Không chấp nhận được "${r.senderName || r.fromUid}" - nguồn có thể đang giới hạn, thử lại sau.`);
+      if (action === "accept") {
+        await unwrap(http.POST("/api/v1/admin/friends/{account_id}/accept", { params: { path }, body }));
+      } else {
+        await unwrap(http.POST("/api/v1/admin/friends/{account_id}/reject", { params: { path }, body }));
+      }
+    } catch {
+      const who = r.sender_name || r.from_uid;
+      setActionError(
+        action === "accept"
+          ? `Không chấp nhận được "${who}" - nguồn có thể đang giới hạn, thử lại sau.`
+          : `Không từ chối được "${who}" - thử lại sau.`,
+      );
     } finally {
       reloadRequests();
     }
@@ -89,20 +119,12 @@ export function FriendsPage({ accounts }: { accounts: AccountInfo[] }) {
 
   async function reject(r: FriendRequestItem) {
     const ok = await confirm({
-      title: `Từ chối kết bạn từ "${r.senderName || r.fromUid}"?`,
+      title: `Từ chối kết bạn từ "${r.sender_name || r.from_uid}"?`,
       message: "Yêu cầu sẽ bị xóa khỏi danh sách chờ.",
       confirmLabel: "Từ chối",
     });
     if (!ok) return;
-    setActionError(null);
-    try {
-      await api.rejectFriend(r.accountId, r.fromUid);
-    } catch (err) {
-      console.error(err);
-      setActionError(`Không từ chối được "${r.senderName || r.fromUid}" - thử lại sau.`);
-    } finally {
-      reloadRequests();
-    }
+    await decide(r, "reject");
   }
 
   return (
@@ -113,10 +135,17 @@ export function FriendsPage({ accounts }: { accounts: AccountInfo[] }) {
         subtitle="Duyệt yêu cầu kết bạn và xem danh sách bạn (chỉ nick cá nhân đang chạy)"
       />
 
-      <div className="mb-4 flex items-center gap-3">
+      {accounts.length === 0 && (
+        <p className="text-ink-soft mb-4 text-sm">
+          Chưa có tài khoản Zalo cá nhân nào. Tính năng bạn bè không áp dụng cho kênh bot.
+        </p>
+      )}
+
+      <div className="mb-4 flex items-center gap-3 sm:max-w-sm">
         <SelectMenu
+          size="md"
           value={accountId}
-          onChange={setAccountId}
+          onChange={setPicked}
           ariaLabel="Chọn tài khoản"
           options={accounts.map((a) => ({
             value: a.id,
@@ -126,35 +155,41 @@ export function FriendsPage({ accounts }: { accounts: AccountInfo[] }) {
         />
       </div>
 
-      <p className="mb-3 text-sm text-ink-soft/80">
+      <p className="text-ink-soft/80 mb-3 text-sm">
         Chỉ hiện yêu cầu tới TỪ KHI bật tính năng và bot đang chạy - Zalo không cho lấy lại yêu cầu cũ.
       </p>
 
-      <h2 className="mb-2 text-sm font-semibold text-ink">Chờ duyệt ({requests.length})</h2>
-      {actionError && <p className="mb-2 text-sm text-red-500">{actionError}</p>}
+      <h2 className="text-ink mb-2 text-sm font-semibold">Chờ duyệt ({requests.length})</h2>
+      {actionError && (
+        <p role="alert" className="mb-2 text-sm text-red-500">
+          {actionError}
+        </p>
+      )}
       <TableShell headers={["", "Tên", "Lời nhắn", "Nhận lúc", ""]} minWidth={700}>
         {requests.length === 0 && <EmptyRow colSpan={5} text="Không có yêu cầu nào đang chờ" />}
         {requests.map((r) => (
-          <tr key={r.fromUid} className="border-b border-line/60 last:border-0 hover:bg-tile/40">
+          <tr key={r.from_uid} className="border-line/60 hover:bg-tile/40 border-b last:border-0">
             <td className="px-4 py-3">
-              <InitialAvatar name={r.senderName || r.fromUid} />
+              <InitialAvatar name={r.sender_name || r.from_uid} />
             </td>
-            <td className="px-4 py-3 font-medium text-ink">{r.senderName || r.fromUid}</td>
-            <td className="px-4 py-3 text-ink-soft">{r.message || "-"}</td>
-            <td className="px-4 py-3 text-ink-soft">{thoiGian(r.receivedAt)}</td>
+            <td className="text-ink px-4 py-3 font-medium">{r.sender_name || r.from_uid}</td>
+            <td className="text-ink-soft px-4 py-3">{r.message || "-"}</td>
+            <td className="text-ink-soft px-4 py-3">{thoiGian(r.received_at)}</td>
             <td className="px-4 py-3 text-right">
               <div className="flex justify-end gap-1.5">
                 <button
-                  onClick={() => accept(r)}
-                  className="rounded-lg p-1.5 text-emerald-600 transition-colors hover:bg-emerald-500/10"
+                  onClick={() => void decide(r, "accept")}
+                  className="rounded-lg p-2 text-emerald-600 transition-colors hover:bg-emerald-500/10"
                   title="Chấp nhận"
+                  aria-label="Chấp nhận"
                 >
                   <IconCheck className="h-4 w-4" />
                 </button>
                 <button
-                  onClick={() => reject(r)}
-                  className="rounded-lg p-1.5 text-ink-soft/60 transition-colors hover:bg-red-500/10 hover:text-red-500"
+                  onClick={() => void reject(r)}
+                  className="text-ink-soft/60 rounded-lg p-2 transition-colors hover:bg-red-500/10 hover:text-red-500"
                   title="Từ chối"
+                  aria-label="Từ chối"
                 >
                   <IconClose className="h-4 w-4" />
                 </button>
@@ -164,12 +199,12 @@ export function FriendsPage({ accounts }: { accounts: AccountInfo[] }) {
         ))}
       </TableShell>
 
-      <div className="mb-2 mt-6 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-ink">Danh sách bạn ({friends.length})</h2>
+      <div className="mt-6 mb-2 flex items-center justify-between">
+        <h2 className="text-ink text-sm font-semibold">Danh sách bạn ({friends.length})</h2>
         <button
           onClick={reloadFriends}
           disabled={loadingFriends}
-          className="rounded-lg border border-line px-3 py-1 text-sm text-ink-soft transition-colors hover:bg-tile/60 disabled:opacity-50"
+          className="border-line text-ink-soft hover:bg-tile/60 rounded-lg border px-3 py-1 text-sm transition-colors disabled:opacity-50"
         >
           {loadingFriends ? "Đang tải..." : "Làm mới"}
         </button>
@@ -180,12 +215,12 @@ export function FriendsPage({ accounts }: { accounts: AccountInfo[] }) {
           <EmptyRow colSpan={3} text={loadingFriends ? "Đang tải..." : "Chưa có bạn nào"} />
         )}
         {friends.map((f) => (
-          <tr key={f.userId} className="border-b border-line/60 last:border-0 hover:bg-tile/40">
+          <tr key={f.user_id} className="border-line/60 hover:bg-tile/40 border-b last:border-0">
             <td className="px-4 py-3">
               <InitialAvatar name={friendName(f)} />
             </td>
-            <td className="px-4 py-3 font-medium text-ink">{friendName(f)}</td>
-            <td className="px-4 py-3 text-ink-soft">{f.userId}</td>
+            <td className="text-ink px-4 py-3 font-medium">{friendName(f)}</td>
+            <td className="text-ink-soft px-4 py-3">{f.user_id}</td>
           </tr>
         ))}
       </TableShell>

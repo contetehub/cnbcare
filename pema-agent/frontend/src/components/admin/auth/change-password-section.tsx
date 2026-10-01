@@ -2,11 +2,13 @@
 "use client";
 
 import { useState } from "react";
-import { api } from "@/lib/api/UNPORTED";
 import { IconLock } from "@/components/admin/shared/dashboard-icons";
 import { SecretInput } from "@/components/admin/shared/secret-input";
 
 /**
+ * Port note: the OpenAPI contract has no change-password operation yet (open item for B1), so the form is
+ * shown but disabled with a plain explanation instead of calling an endpoint that does not exist.
+ *
  * Đổi mật khẩu dashboard. Nằm ở trang Cấu hình vì đây cũng là một thứ trước
  * đây chỉ sửa được bằng cách mở `.env` rồi khởi động lại bot.
  *
@@ -14,6 +16,9 @@ import { SecretInput } from "@/components/admin/shared/secret-input";
  * người ngồi vào máy đang mở sẵn dashboard không được phép đổi mật khẩu rồi
  * khoá chủ thật ra ngoài.
  */
+/** Flip to true when the BE adds `POST /auth/password` (and regenerate the types). */
+const CHANGE_PASSWORD_SUPPORTED = false;
+
 export function ChangePasswordSection() {
   const [hienTai, setHienTai] = useState("");
   const [moi, setMoi] = useState("");
@@ -22,7 +27,7 @@ export function ChangePasswordSection() {
   const [xong, setXong] = useState("");
   const [dangGui, setDangGui] = useState(false);
 
-  const chuaDu = !hienTai || !moi || !nhapLai;
+  const chuaDu = !CHANGE_PASSWORD_SUPPORTED || !hienTai || !moi || !nhapLai;
 
   async function doiMatKhau() {
     setLoi("");
@@ -41,7 +46,7 @@ export function ChangePasswordSection() {
 
     setDangGui(true);
     try {
-      await api.changePassword(hienTai, moi);
+      if (!CHANGE_PASSWORD_SUPPORTED) throw new Error("Máy chủ chưa hỗ trợ đổi mật khẩu từ giao diện.");
       setHienTai("");
       setMoi("");
       setNhapLai("");
@@ -64,6 +69,12 @@ export function ChangePasswordSection() {
           Đổi mật khẩu đăng nhập trang này. Đổi xong, mọi thiết bị khác đang đăng nhập sẽ bị đăng xuất.
         </p>
       </div>
+
+      {!CHANGE_PASSWORD_SUPPORTED && (
+        <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+          Chức năng đổi mật khẩu đang chờ máy chủ cung cấp. Trong lúc này, nhờ chủ phòng khám đặt lại mật khẩu.
+        </div>
+      )}
 
       {loi && (
         <div className="mb-3 rounded-lg border border-red-100 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-[13px] text-red-700 dark:text-red-300">

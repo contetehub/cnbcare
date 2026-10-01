@@ -6,7 +6,9 @@
 // says so. `NHAN_KENH` / `NHAN_KENH_NGAN` are new (labels shared by the accounts page and the channel
 // switchboard). The test no longer imports the bot block table from `src/` (the platform is Python
 // now: `ChannelCapabilities.blocked_tools`), it keeps a mirror of the eight keys, see the test file.
-import type { ChannelKind } from "@/lib/api";
+import type { Schemas } from "@/lib/api";
+
+type ChannelKind = Schemas["ChannelKind"];
 
 /**
  * Câu mô tả các loại kênh, hiện ngay dưới ô chọn "Loại kênh" lúc TẠO account.

@@ -73,6 +73,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             label: a.label,
             enabled: a.enabled ?? true,
             online: !!a.running,
+            channel: a.channel,
           })),
         ),
       )

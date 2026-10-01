@@ -11,7 +11,8 @@
 // control is shown only with `admin.kill_switch`.
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { IconPower, IconSignal } from "@/components/admin/shared/dashboard-icons";
+import { IconSignal } from "@/components/admin/shared/dashboard-icons";
+import { IconPower } from "@/components/admin/shared/ops-icons";
 import { Badge, SectionCard, ToggleKnob, formatTime } from "@/components/admin/shared/ui-bits";
 import { NHAN_KENH } from "@/lib/admin/accounts/mo-ta-loai-kenh";
 import {
