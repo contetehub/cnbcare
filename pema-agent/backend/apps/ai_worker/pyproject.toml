@@ -1,0 +1,23 @@
+[project]
+name = "pema-ai-worker"
+version = "0.1.0"
+description = "Pema CSKH agent AI service: LLM gateway, PII masking, RAG, LangGraph flows (schema ai.*)."
+requires-python = ">=3.12"
+dependencies = [
+    "pema-contracts",
+    "pydantic-settings>=2.6",
+    "httpx>=0.27",
+    "sqlalchemy>=2.0.36",
+    "alembic>=1.14",
+    "psycopg[binary]>=3.2",
+]
+
+[tool.uv.sources]
+pema-contracts = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["ai_worker"]
