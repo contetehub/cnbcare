@@ -180,8 +180,7 @@ async def create_patient(db: ClinicDatabase, ctx: ActionContext, payload: Patien
                 async with session.begin_nested():
                     session.add(candidate)
                     await session.flush()
-            except IntegrityError as exc:
-                session.expunge(candidate)
+            except IntegrityError as exc:  # the savepoint rollback already dropped the pending row
                 if payload.code:
                     raise DomainError(ErrorCode.VALIDATION_FAILED, "Mã bệnh nhân đã tồn tại.") from exc
                 continue

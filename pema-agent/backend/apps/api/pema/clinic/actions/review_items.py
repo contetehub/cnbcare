@@ -197,6 +197,7 @@ async def approve_review_item(
     *,
     delivery: OutboundDelivery | None = None,
 ) -> ReviewItemOut:
+    require_any(ctx, (Permission.REVIEW_DECIDE, Permission.REVIEW_DECIDE_CLINICAL))
     async with db.session(ctx.clinic_id) as session:
         item, code = await _load(session, ctx, item_id)
         _authorize_decision(ctx, item)
@@ -295,6 +296,7 @@ async def approve_review_item(
 async def reject_review_item(
     db: ClinicDatabase, ctx: ActionContext, item_id: UUID, payload: ReviewReject
 ) -> ReviewItemOut:
+    require_any(ctx, (Permission.REVIEW_DECIDE, Permission.REVIEW_DECIDE_CLINICAL))
     async with db.session(ctx.clinic_id) as session:
         item, code = await _load(session, ctx, item_id)
         _authorize_decision(ctx, item)

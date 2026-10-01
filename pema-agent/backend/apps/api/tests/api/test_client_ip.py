@@ -19,7 +19,9 @@ def _request(headers: dict[str, str], client: tuple[str, int] | None = ("203.0.1
     return Request(scope)
 
 
-def test_rightmost_forwarded_for_takes_the_rightmost_entry_written_by_the_proxy_not_forged_by_the_client() -> None:
+def test_rightmost_forwarded_for_takes_the_rightmost_entry_written_by_the_proxy_not_forged_by_the_client() -> (
+    None
+):
     """lấy entry phải nhất - đó là entry do proxy ghi, không phải client bịa"""
     # Caddy/Nginx APPEND the client ip to the end of an existing chain
     assert rightmost_forwarded_for("1.1.1.1, 203.0.113.9") == "203.0.113.9"
@@ -52,7 +54,10 @@ def test_resolve_client_ip_ignores_x_forwarded_for_when_no_proxy_is_configured()
 
 def test_resolve_client_ip_behind_a_proxy_uses_the_rightmost_entry_and_falls_back_to_the_socket() -> None:
     """khi có proxy lấy entry phải nhất; thiếu header thì rơi về socket"""
-    assert resolve_client_ip(_request({"X-Forwarded-For": "6.6.6.6, 198.51.100.7"}), behind_proxy=True) == "198.51.100.7"
+    assert (
+        resolve_client_ip(_request({"X-Forwarded-For": "6.6.6.6, 198.51.100.7"}), behind_proxy=True)
+        == "198.51.100.7"
+    )
     assert resolve_client_ip(_request({}), behind_proxy=True) == "203.0.113.50"
 
 

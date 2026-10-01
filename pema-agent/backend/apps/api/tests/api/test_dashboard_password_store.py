@@ -25,7 +25,7 @@ from pema_contracts.auth import LoginRequest
 from pema_contracts.errors import DomainError, ErrorCode
 
 CHEAP = {"time_cost": 1, "memory_cost": 1024}
-NEW_PASSWORD = "a-brand-new-password-456"  # noqa: S105
+NEW_PASSWORD = "a-brand-new-password-456"
 
 
 # ---------------------------------------------------------------- hashing (pure)
@@ -92,7 +92,9 @@ async def test_password_in_the_database_is_a_hash_not_the_clear_text(
     try:
         with engine.connect() as conn:
             stored = conn.execute(
-                text("SELECT password_hash FROM clinic.user_account WHERE clinic_id = :c AND email = 'owner@example.test'"),
+                text(
+                    "SELECT password_hash FROM clinic.user_account WHERE clinic_id = :c AND email = 'owner@example.test'"
+                ),
                 {"c": world_a.clinic_id},
             ).scalar_one()
     finally:
@@ -122,8 +124,12 @@ async def test_changing_the_password_kills_every_other_session_at_once_and_the_c
         keep_session_id=me.session_id,
     )
 
-    assert await auth.verify_session_token(db, other_device.token) is None, "another device must be signed out"
-    assert await auth.verify_session_token(db, mine.token) is not None, "the session that changed it keeps working"
+    assert await auth.verify_session_token(db, other_device.token) is None, (
+        "another device must be signed out"
+    )
+    assert await auth.verify_session_token(db, mine.token) is not None, (
+        "the session that changed it keeps working"
+    )
     # the new password logs in, the old one does not
     await auth.login(db, _req(email, NEW_PASSWORD), client_ip="198.51.100.12")
     with pytest.raises(DomainError):
@@ -142,10 +148,16 @@ async def test_a_borrowed_cookie_cannot_change_the_password_without_the_current_
     assert me is not None
     with pytest.raises(DomainError) as caught:
         await store.change_password(
-            db, me.action_context(), current_password="guess", new_password=NEW_PASSWORD, keep_session_id=me.session_id
+            db,
+            me.action_context(),
+            current_password="guess",
+            new_password=NEW_PASSWORD,
+            keep_session_id=me.session_id,
         )
     assert caught.value.code is ErrorCode.UNAUTHENTICATED
-    await auth.login(db, _req(email, ACCOUNT_PASSWORD), client_ip="198.51.100.21")  # the old password still works
+    await auth.login(
+        db, _req(email, ACCOUNT_PASSWORD), client_ip="198.51.100.21"
+    )  # the old password still works
 
 
 @pytest.mark.db
@@ -178,13 +190,17 @@ async def test_an_owner_resets_another_account_and_every_session_of_it_ends(
     email = f"reset.{uuid4().hex[:8]}@example.test"
     user_id = await _add_user(db, world_a, email)
     victim = await auth.login(db, _req(email, ACCOUNT_PASSWORD), client_ip="198.51.100.40")
-    owner_session = await auth.login(db, _req("owner@example.test", ACCOUNT_PASSWORD), client_ip="198.51.100.41")
+    owner_session = await auth.login(
+        db, _req("owner@example.test", ACCOUNT_PASSWORD), client_ip="198.51.100.41"
+    )
     owner = await auth.verify_session_token(db, owner_session.token)
     assert owner is not None
     await store.set_password(db, owner.action_context(), user_id, NEW_PASSWORD)
     assert await auth.verify_session_token(db, victim.token) is None
 
-    reception_session = await auth.login(db, _req("reception.lan@example.test", ACCOUNT_PASSWORD), client_ip="198.51.100.42")
+    reception_session = await auth.login(
+        db, _req("reception.lan@example.test", ACCOUNT_PASSWORD), client_ip="198.51.100.42"
+    )
     reception = await auth.verify_session_token(db, reception_session.token)
     assert reception is not None
     with pytest.raises(DomainError) as caught:

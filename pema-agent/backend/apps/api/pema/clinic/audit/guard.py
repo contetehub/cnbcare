@@ -16,7 +16,7 @@ row inside SQL.
 from __future__ import annotations
 
 from sqlalchemy import event
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, SessionTransaction
 
 from pema.clinic.models import AuditLog, Base
 
@@ -46,13 +46,16 @@ def _before_flush(session: Session, _ctx: object, _instances: object) -> None:
 
 
 def _before_commit(session: Session) -> None:
+    if session.in_nested_transaction():
+        return  # releasing a SAVEPOINT is not the commit of the unit of work
     if session.info.get(_MUTATED) and not session.info.get(_AUDITED):
         raise AuditMissingError("clinic data changed without an audit_log row in the same transaction")
 
 
-def _reset(session: Session) -> None:
-    session.info.pop(_MUTATED, None)
-    session.info.pop(_AUDITED, None)
+def _reset(session: Session, transaction: SessionTransaction) -> None:
+    if transaction.parent is None:  # the outermost transaction ended (commit or rollback)
+        session.info.pop(_MUTATED, None)
+        session.info.pop(_AUDITED, None)
 
 
 def install_audit_guard() -> None:
@@ -62,6 +65,5 @@ def install_audit_guard() -> None:
         return
     event.listen(Session, "before_flush", _before_flush)
     event.listen(Session, "before_commit", _before_commit)
-    event.listen(Session, "after_commit", _reset)
-    event.listen(Session, "after_rollback", _reset)
+    event.listen(Session, "after_transaction_end", _reset)
     _installed = True

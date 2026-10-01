@@ -105,8 +105,9 @@ async def seed_demo(
     clinic_id = existing or _id("clinic", slug)
     users = {key: _id("user", slug, key) for key, _, _ in USERS}
     patient_ids = {code: _id("patient", slug, code) for code, *_ in CASES}
+    conversation_id = _id("conversation", slug, "P025")
     if existing is not None:
-        return SeedResult(existing, False, users, patient_ids)
+        return SeedResult(existing, False, users, patient_ids, conversation_id)
 
     ctx = ActionContext(
         clinic_id=clinic_id, actor_type=ActorType.SYSTEM, source=ActionSource.SYSTEM, request_id="seed-demo"
@@ -291,7 +292,6 @@ async def seed_demo(
             ]
         )
         await session.flush()
-        conversation_id = _id("conversation", slug, "P025")
         session.add(
             Conversation(
                 id=conversation_id,

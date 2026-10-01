@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import uuid4
+
 import pytest
 
 from pema.clinic.rbac import (
@@ -17,7 +19,6 @@ from pema.clinic.rbac import (
 from pema_contracts.actions import ActionContext
 from pema_contracts.errors import DomainError, ErrorCode
 from pema_contracts.roles import ActorType, Permission, Role
-from uuid import uuid4
 
 P = Permission
 
@@ -38,7 +39,7 @@ def test_owner_holds_every_human_permission_and_never_the_agent_one() -> None:
 def test_agent_submit_belongs_to_the_agent_and_scheduler_only() -> None:
     holders = {role for role, perms in ROLE_PERMISSIONS.items() if P.AGENT_SUBMIT in perms}
     assert holders == set()
-    assert AGENT_PERMISSIONS == frozenset({P.AGENT_SUBMIT})
+    assert frozenset({P.AGENT_SUBMIT}) == AGENT_PERMISSIONS
     assert P.AGENT_SUBMIT in SCHEDULER_PERMISSIONS
 
 
@@ -72,8 +73,16 @@ def test_every_permission_code_is_granted_to_someone() -> None:
         (P.PATIENT_READ_360, {Role.DOCTOR, Role.CS_STAFF, Role.MANAGER}, {Role.RECEPTION, Role.PATIENT}),
         (P.CRM_TASK_READ, {Role.CS_STAFF, Role.DOCTOR, Role.MANAGER}, {Role.RECEPTION, Role.PATIENT}),
         # "Quan tri catalog/role": manager; nobody else but the owner
-        (P.ADMIN_RULES, {Role.MANAGER, Role.OWNER}, {Role.DOCTOR, Role.CS_STAFF, Role.RECEPTION, Role.PATIENT}),
-        (P.ADMIN_LOGS, {Role.MANAGER, Role.OWNER}, {Role.DOCTOR, Role.CS_STAFF, Role.RECEPTION, Role.PATIENT}),
+        (
+            P.ADMIN_RULES,
+            {Role.MANAGER, Role.OWNER},
+            {Role.DOCTOR, Role.CS_STAFF, Role.RECEPTION, Role.PATIENT},
+        ),
+        (
+            P.ADMIN_LOGS,
+            {Role.MANAGER, Role.OWNER},
+            {Role.DOCTOR, Role.CS_STAFF, Role.RECEPTION, Role.PATIENT},
+        ),
         (P.ADMIN_ACCOUNTS, {Role.MANAGER, Role.OWNER}, {Role.DOCTOR, Role.CS_STAFF, Role.RECEPTION}),
         (P.ADMIN_USAGE, {Role.MANAGER, Role.OWNER}, {Role.DOCTOR, Role.CS_STAFF, Role.RECEPTION}),
         (P.KB_MANAGE, {Role.MANAGER, Role.OWNER, Role.DOCTOR}, {Role.CS_STAFF, Role.RECEPTION, Role.PATIENT}),

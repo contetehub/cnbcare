@@ -17,9 +17,10 @@ The module is a pytest plugin by import: ``from pema.clinic.testing import db, w
 
 from __future__ import annotations
 
+import itertools
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -29,13 +30,14 @@ from alembic import command
 from alembic.config import Config
 from fastapi import FastAPI
 from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import Engine, make_url
 
 from pema.api import dashboard_auth
 from pema.clinic.actions import _common
 from pema.clinic.actions.seed_demo import DEMO_DAY, SeedResult, seed_demo
 from pema.config.env import get_settings
 from pema.core.db import ClinicDatabase
+from pema_contracts.clinic_actions import InboxRef
 from pema_contracts.common import VN_TZ
 
 ENV_URL = "PEMA_TEST_DATABASE_URL"
@@ -76,9 +78,11 @@ def _schema_is_current(admin: str) -> bool:
         with engine.connect() as conn:
             return bool(
                 conn.execute(text("SELECT to_regclass('clinic.auth_session') IS NOT NULL")).scalar()
-                and conn.execute(text("SELECT to_regclass('clinic_agent.review_item_summary') IS NOT NULL")).scalar()
+                and conn.execute(
+                    text("SELECT to_regclass('clinic_agent.review_item_summary') IS NOT NULL")
+                ).scalar()
             )
-    except Exception:  # noqa: BLE001 - no schema yet
+    except Exception:
         return False
     finally:
         engine.dispose()
@@ -169,11 +173,68 @@ async def client_factory(app: FastAPI) -> AsyncIterator[ClientFactory]:
         clients.append(http)
         response = await http.post(
             "/api/v1/auth/login",
-            json={"clinic_slug": clinic_slug, "email": f"{user_key}@example.test", "password": ACCOUNT_PASSWORD},
+            json={
+                "clinic_slug": clinic_slug,
+                "email": f"{user_key}@example.test",
+                "password": ACCOUNT_PASSWORD,
+            },
         )
-        assert response.status_code == 200, response.text
+        dashboard_auth.reset_login_rate_limit()  # frozen clock: a whole test shares one rate-limit minute
+        assert response.status_code == 200, response.text  # noqa: S101
         return http
 
     yield make
     for http in clients:
         await http.aclose()
+
+
+_days = itertools.count(1)
+
+
+def fresh_start(hour: int = 9, minute: int = 0) -> str:
+    """A unique future start time (ISO 8601, +07:00): every call is a new day of 2027, so tests never
+    collide on a doctor or a patient slot."""
+    day = datetime(2027, 1, 1, hour, minute, tzinfo=VN_TZ) + timedelta(days=next(_days))
+    return day.isoformat()
+
+
+@pytest.fixture
+def admin(pg_url: str) -> Iterator[Engine]:
+    """Superuser engine for tests that arrange or inspect raw state (never used by the code under test)."""
+    engine = create_engine(pg_url)
+    yield engine
+    engine.dispose()
+
+
+async def record_inbound(
+    db: ClinicDatabase,
+    world: SeedResult,
+    *,
+    uid: str = "demo-uid-025",
+    thread: str | None = None,
+    text: str = "Tin nhắn mẫu từ bệnh nhân",
+    update_id: str | None = None,
+) -> InboxRef:
+    """Write one inbound message to the Inbox as the channel layer does (``system`` actor). With the default
+    ``uid`` (verified identity of P025) the conversation is linked to that patient; a new ``uid`` stays
+    unlinked."""
+    from uuid import uuid4
+
+    from pema.clinic.actions.agent_facing import ClinicAgentFacingActions
+    from pema_contracts.actions import ActionContext, ActionSource
+    from pema_contracts.channel import ChannelKind, InboundMessage
+    from pema_contracts.roles import ActorType
+
+    ctx = ActionContext(clinic_id=world.clinic_id, actor_type=ActorType.SYSTEM, source=ActionSource.WEBHOOK)
+    message = InboundMessage(
+        channel=ChannelKind.ZALO_BOT,
+        account_id="bot-1",
+        update_id=update_id or uuid4().hex,
+        thread_id=thread or uuid4().hex,
+        sender_id=uid,
+        sender_name="Khách mẫu",
+        text=text,
+        msg_id=uuid4().hex,
+        sent_at=DEMO_NOW,
+    )
+    return await ClinicAgentFacingActions(db).record_inbound_message(ctx, message)

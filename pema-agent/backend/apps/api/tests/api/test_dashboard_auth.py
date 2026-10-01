@@ -26,7 +26,9 @@ from pema_contracts.errors import DomainError, ErrorCode
 pytestmark = pytest.mark.db
 
 
-def _request(email: str = "doctor.mai@example.test", password: str = ACCOUNT_PASSWORD, slug: str = "clinic-a") -> LoginRequest:
+def _request(
+    email: str = "doctor.mai@example.test", password: str = ACCOUNT_PASSWORD, slug: str = "clinic-a"
+) -> LoginRequest:
     return LoginRequest(clinic_slug=slug, email=email, password=SecretStr(password))
 
 
@@ -121,16 +123,31 @@ async def test_role_and_deactivation_are_read_from_the_user_row_at_request_time(
     admin = create_engine(pg_url)
     try:
         with admin.begin() as conn:
-            conn.execute(text("UPDATE clinic.user_account SET role = 'reception' WHERE email = 'cs.thu@example.test' AND clinic_id = :c"), {"c": world_a.clinic_id})
+            conn.execute(
+                text(
+                    "UPDATE clinic.user_account SET role = 'reception' WHERE email = 'cs.thu@example.test' AND clinic_id = :c"
+                ),
+                {"c": world_a.clinic_id},
+            )
         user = await auth.verify_session_token(db, result.token)
         assert user is not None
         assert user.role.value == "reception"
         with admin.begin() as conn:
-            conn.execute(text("UPDATE clinic.user_account SET active = false WHERE email = 'cs.thu@example.test' AND clinic_id = :c"), {"c": world_a.clinic_id})
+            conn.execute(
+                text(
+                    "UPDATE clinic.user_account SET active = false WHERE email = 'cs.thu@example.test' AND clinic_id = :c"
+                ),
+                {"c": world_a.clinic_id},
+            )
         assert await auth.verify_session_token(db, result.token) is None
     finally:
         with admin.begin() as conn:
-            conn.execute(text("UPDATE clinic.user_account SET role = 'cs_staff', active = true WHERE email = 'cs.thu@example.test' AND clinic_id = :c"), {"c": world_a.clinic_id})
+            conn.execute(
+                text(
+                    "UPDATE clinic.user_account SET role = 'cs_staff', active = true WHERE email = 'cs.thu@example.test' AND clinic_id = :c"
+                ),
+                {"c": world_a.clinic_id},
+            )
         admin.dispose()
 
 

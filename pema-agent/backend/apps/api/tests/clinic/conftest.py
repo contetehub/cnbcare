@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pema.clinic.testing import (  # noqa: F401
+    admin,
     app,
     client_factory,
     db,
