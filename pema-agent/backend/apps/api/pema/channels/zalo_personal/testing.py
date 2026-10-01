@@ -6,12 +6,20 @@ The suite runs with ``--import-mode=importlib`` and no ``tests`` package, so sha
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
+from uuid import UUID
 
 from pema.channels.zalo_personal.bridge_client import ReceiptParams, ZaloApi, ZaloBridgeError
-from pema_contracts.channel import QuoteRef, TextStyle, ThreadKind
+from pema.channels.zalo_personal.channel_settings import ChannelSettings
+from pema.channels.zalo_personal.kenh_ca_nhan import ZaloPersonalChannel
+from pema.channels.zalo_personal.proactive_gate import ProactiveGate
+from pema_contracts.agents import AccountConfig
+from pema_contracts.channel import ChannelKind, QuoteRef, TextStyle, ThreadKind
 from pema_contracts.common import JsonObject
+from pema_contracts.scheduler import ProactiveSendGuard
+from pema_contracts.testing import FAKE_CLINIC_ID, fake_account_config
 
 
 @dataclass
@@ -48,6 +56,8 @@ class FakeZaloApi:
     rejected: list[str] = field(default_factory=list[str])
     fail_send_with: list[ZaloBridgeError] = field(default_factory=list[ZaloBridgeError])
     fail_accept_for: set[str] = field(default_factory=set[str])
+    send_attempts: int = 0
+    """Every call of ``send_message``, failed or not."""
 
     @property
     def account_id(self) -> str:
@@ -67,6 +77,7 @@ class FakeZaloApi:
         mentions: Sequence[JsonObject] = (),
         proactive: bool = False,
     ) -> JsonObject:
+        self.send_attempts += 1
         if self.fail_send_with:
             raise self.fail_send_with.pop(0)
         self.sent.append(
@@ -132,3 +143,53 @@ class FakeZaloApi:
 
 
 _check: ZaloApi = FakeZaloApi()
+
+
+@dataclass
+class StaticPolicyReader:
+    """``ChannelPolicyReader`` over a mutable row: change ``settings`` to flip the kill switch."""
+
+    settings: ChannelSettings = field(
+        default_factory=lambda: ChannelSettings(channel=ChannelKind.ZALO_PERSONAL, enabled=True, version=1)
+    )
+    reads: int = 0
+
+    async def get_policy(self, clinic_id: UUID, channel: ChannelKind) -> ChannelSettings:
+        self.reads += 1
+        return self.settings
+
+
+def make_personal_channel(
+    api: ZaloApi | None = None,
+    *,
+    config: AccountConfig | None = None,
+    reader: StaticPolicyReader | None = None,
+    flag: bool = True,
+    counter: ProactiveSendGuard | None = None,
+    now: Callable[[], datetime] | None = None,
+    sleep: Callable[[float], Awaitable[None]] | None = None,
+    uniform: Callable[[float, float], float] | None = None,
+    secret: str | None = "bridge-test-secret-0123456789",  # noqa: S107 - a fake secret
+) -> ZaloPersonalChannel:
+    """A ``ZaloPersonalChannel`` over fakes. The policy row defaults to ``enabled`` with no kill switch."""
+    fake_api = api or FakeZaloApi()
+    cfg = config or fake_account_config(channel=ChannelKind.ZALO_PERSONAL, id=fake_api.account_id)
+    extra: dict[str, object] = {}
+    if now is not None:
+        extra["now"] = now
+    if sleep is not None:
+        extra["sleep"] = sleep
+    if uniform is not None:
+        extra["uniform"] = uniform
+    gate = ProactiveGate(
+        clinic_id=FAKE_CLINIC_ID,
+        account_id=cfg.id,
+        reader=reader or StaticPolicyReader(),
+        api=fake_api,
+        flag_enabled=lambda: flag,
+        counter=counter,
+        **extra,  # type: ignore[arg-type]
+    )
+    return ZaloPersonalChannel(
+        clinic_id_str=str(FAKE_CLINIC_ID), config=cfg, api=fake_api, gate=gate, bridge_secret=lambda: secret
+    )
