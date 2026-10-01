@@ -8,7 +8,6 @@ import {
   bodyOf,
   fail,
   isoFromNow,
-  
   HOUR,
   MIN,
   type Ctx,
@@ -121,8 +120,20 @@ const friends: S["FriendOut"][] = [
 ];
 
 let friendRequests: S["FriendRequestOut"][] = [
-  { from_uid: "u-demo-041", sender_name: "Hải Yến (mẫu)", message: "Chào phòng khám, mình muốn hỏi lịch.", received_at: isoFromNow(-20 * MIN), avatar_url: null },
-  { from_uid: "u-demo-042", sender_name: null, message: "", received_at: isoFromNow(-3 * HOUR), avatar_url: null },
+  {
+    from_uid: "u-demo-041",
+    sender_name: "Hải Yến (mẫu)",
+    message: "Chào phòng khám, mình muốn hỏi lịch.",
+    received_at: isoFromNow(-20 * MIN),
+    avatar_url: null,
+  },
+  {
+    from_uid: "u-demo-042",
+    sender_name: null,
+    message: "",
+    received_at: isoFromNow(-3 * HOUR),
+    avatar_url: null,
+  },
 ];
 
 const REACTIONS: S["ReactionIcon"][] = [
@@ -170,7 +181,14 @@ function fakeQrPng(): string {
   const finder = (x: number, y: number) => {
     const inBox = (ox: number, oy: number) => x >= ox && x < ox + 7 && y >= oy && y < oy + 7;
     const ring = (ox: number, oy: number) =>
-      inBox(ox, oy) && !(x > ox && x < ox + 6 && y > oy && y < oy + 6 && !(x > ox + 1 && x < ox + 5 && y > oy + 1 && y < oy + 5));
+      inBox(ox, oy) &&
+      !(
+        x > ox &&
+        x < ox + 6 &&
+        y > oy &&
+        y < oy + 6 &&
+        !(x > ox + 1 && x < ox + 5 && y > oy + 1 && y < oy + 5)
+      );
     return ring(0, 0) || ring(QR_MODULES - 7, 0) || ring(0, QR_MODULES - 7);
   };
   const dark = (mx: number, my: number) =>
@@ -205,7 +223,11 @@ const qrSessions = new Map<string, { polls: number }>();
 const QR_STEPS: S["QrLoginStatus"][] = [
   { state: "waiting_scan", qr_png_base64: null, detail: "Mở Zalo trên điện thoại và quét mã." },
   { state: "waiting_scan", qr_png_base64: null, detail: "Mở Zalo trên điện thoại và quét mã." },
-  { state: "scanned", qr_png_base64: null, detail: "Đã quét, hãy xác nhận đăng nhập trên điện thoại." },
+  {
+    state: "scanned",
+    qr_png_base64: null,
+    detail: "Đã quét, hãy xác nhận đăng nhập trên điện thoại.",
+  },
   { state: "success", qr_png_base64: null, detail: "Đăng nhập thành công." },
 ];
 
@@ -256,7 +278,9 @@ export function register(r: Router): void {
     return { status: 201, body: created };
   });
 
-  r.get("/api/v1/admin/accounts/reaction-icons", "admin.accounts", (): Reply => ({ body: REACTIONS }));
+  r.get("/api/v1/admin/accounts/reaction-icons", "admin.accounts", (): Reply => ({
+    body: REACTIONS,
+  }));
 
   r.delete("/api/v1/admin/accounts/{account_id}", "admin.accounts", (ctx): Reply => {
     const account = accountOr404(ctx.params.account_id);
@@ -310,7 +334,10 @@ export function register(r: Router): void {
     if (version !== channel.version) {
       fail(409, "version_conflict", "Kênh vừa được người khác cập nhật. Tải lại rồi thử lại.");
     }
-    Object.assign(channel, definedOnly(patch), { version: channel.version + 1, updated_at: isoFromNow(0) });
+    Object.assign(channel, definedOnly(patch), {
+      version: channel.version + 1,
+      updated_at: isoFromNow(0),
+    });
     return { body: channel };
   });
   r.post("/api/v1/admin/channels/{channel}/kill-switch", "admin.kill_switch", (ctx: Ctx): Reply => {

@@ -2,10 +2,21 @@
 "use client";
 
 import { useState } from "react";
-import type { ManagedAgent } from "@/lib/api/UNPORTED";
-import { IconEye, IconEyeOff, IconPencil, IconTrash, IconUsers } from "@/components/admin/shared/dashboard-icons";
+import type { Schemas } from "@/lib/api";
+import { PolicyProfileBadge } from "@/components/admin/accounts/policy-profile-badge";
+import {
+  IconEye,
+  IconEyeOff,
+  IconPencil,
+  IconTrash,
+  IconUsers,
+} from "@/components/admin/shared/dashboard-icons";
 import { MenuHanhDong, MucMenu } from "@/components/admin/shared/menu-hanh-dong";
 import { Badge } from "@/components/admin/shared/ui-bits";
+
+// Deviations: `ManagedAgent` is the contract's snake_case `AgentOut`; the name row also shows the
+// policy profile badge (new field).
+type ManagedAgent = Schemas["AgentOut"];
 
 /**
  * Một agent trong danh sách. Hai kiểu hiển thị dùng chung phần đầu (avatar +
@@ -40,13 +51,13 @@ export function AgentCard({
         <MucMenu
           icon={IconTrash}
           nguyHiem
-          disabled={agent.isDefault}
+          disabled={agent.is_default}
           onClick={() => {
             dong();
             onXoa();
           }}
         >
-          {agent.isDefault ? "Không xóa được agent mặc định" : "Xóa agent"}
+          {agent.is_default ? "Không xóa được agent mặc định" : "Xóa agent"}
         </MucMenu>
       )}
     </MenuHanhDong>
@@ -62,7 +73,9 @@ export function AgentCard({
             {agent.persona || "(chưa có persona - dùng giọng mặc định của bot)"}
           </p>
         </div>
-        <span className="hidden shrink-0 text-[12px] text-ink-soft sm:block">{moTaAccount(agent)}</span>
+        <span className="hidden shrink-0 text-[12px] text-ink-soft sm:block">
+          {moTaAccount(agent)}
+        </span>
         <button
           type="button"
           onClick={onSua}
@@ -108,7 +121,7 @@ export function AgentCard({
           <button
             type="button"
             onClick={onSua}
-            className="flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-3 py-1.5 text-[13px] font-medium text-brand-700 hover:bg-brand-100 dark:border-zalo-800 dark:bg-brand-50/50 dark:text-zalo-300 dark:hover:bg-brand-50/80"
+            className="flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-3 py-1.5 text-[13px] font-medium text-brand-700 hover:bg-brand-100 dark:border-brand-200 dark:text-brand-700"
           >
             <IconPencil size={15} />
             Sửa
@@ -120,7 +133,9 @@ export function AgentCard({
 }
 
 function moTaAccount(a: ManagedAgent): string {
-  return a.accountCount > 0 ? `${a.accountCount} account đang dùng` : "Chưa gắn account nào";
+  return (a.account_count ?? 0) > 0
+    ? `${a.account_count} account đang dùng`
+    : "Chưa gắn account nào";
 }
 
 function Avatar({ icon, nho }: { icon: string; nho?: boolean }) {
@@ -145,25 +160,26 @@ function TenVaNhan({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-[15px] font-semibold text-ink">{agent.name}</span>
-      {agent.isDefault && (
+      {agent.is_default && (
         <Badge tone="blue" dot={false}>
           Mặc định
         </Badge>
       )}
+      <PolicyProfileBadge profile={agent.policy_profile ?? "patient_channel"} />
       {/* Override provider LỆCH bị `doiProviderAnToan` bỏ qua ở tầng dựng
           client, nên badge model ở đây là NÓI DỐI: bot đang chạy model chung
           chứ không phải model ghi trên badge. Trang chi tiết có cảnh báo, danh
           sách thì trước đó không. */}
-      {agent.modelName &&
+      {agent.model_name &&
         (providerChung !== null &&
-        agent.modelProvider !== null &&
-        agent.modelProvider !== providerChung ? (
+        agent.model_provider != null &&
+        agent.model_provider !== providerChung ? (
           <Badge tone="amber" dot={false}>
-            {agent.modelName} - override bị bỏ qua
+            {agent.model_name} - override bị bỏ qua
           </Badge>
         ) : (
           <Badge tone="gray" dot={false}>
-            {agent.modelName}
+            {agent.model_name}
           </Badge>
         ))}
     </div>
@@ -173,19 +189,25 @@ function TenVaNhan({
 /** Những thứ thẻ không đủ chỗ kể - chỉ hiện khi bấm "Xem chi tiết" */
 function ChiTiet({ agent }: { agent: ManagedAgent }) {
   const dong: { nhan: string; giaTri: string }[] = [
-    { nhan: "Model riêng", giaTri: agent.modelName || "theo trang Cấu hình" },
-    { nhan: "Số bước tối đa", giaTri: agent.maxSteps === null ? "theo trang Cấu hình" : String(agent.maxSteps) },
+    { nhan: "Model riêng", giaTri: agent.model_name || "theo trang Cấu hình" },
+    {
+      nhan: "Số bước tối đa",
+      giaTri: agent.max_steps == null ? "theo trang Cấu hình" : String(agent.max_steps),
+    },
     {
       nhan: "Cửa sổ ngữ cảnh",
       giaTri:
-        agent.contextWindow === null
+        agent.context_window == null
           ? "theo trang Cấu hình"
-          : agent.contextWindow.toLocaleString("vi-VN"),
+          : agent.context_window.toLocaleString("vi-VN"),
     },
-    { nhan: "Mức suy nghĩ", giaTri: agent.reasoningEffort ?? "theo trang Cấu hình" },
+    { nhan: "Mức suy nghĩ", giaTri: agent.reasoning_effort ?? "theo trang Cấu hình" },
     {
       nhan: "Công cụ đã tắt",
-      giaTri: agent.disabledTools.length === 0 ? "không tắt cái nào" : agent.disabledTools.join(", "),
+      giaTri:
+        (agent.disabled_tools ?? []).length === 0
+          ? "không tắt cái nào"
+          : (agent.disabled_tools ?? []).join(", "),
     },
   ];
   return (

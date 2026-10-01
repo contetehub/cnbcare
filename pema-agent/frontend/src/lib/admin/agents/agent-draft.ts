@@ -13,7 +13,7 @@
 //   POST accepts it, so it never forces the extra PATCH.
 
 import type { AgentDetailForm } from "@/lib/admin/agents/agent-detail-form";
-import { HO_SO_MAC_DINH, laHoSoChinhSach, type PolicyProfileKey } from "@/lib/admin/agents/agent-policy-profile";
+import { laHoSoChinhSach, type PolicyProfileKey } from "@/lib/admin/agents/agent-policy-profile";
 
 /**
  * Bản nhập của màn "Tạo agent mới": modal chỉ thu thập rồi chuyển sang trang

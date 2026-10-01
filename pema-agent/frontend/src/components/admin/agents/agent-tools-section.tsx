@@ -1,11 +1,17 @@
 // ported from: web/src/pages/agent-tools-section.tsx
 "use client";
 
+// Deviations: the catalog is the contract's `ToolOut` (`usable` replaces `available`, `hint` replaces
+// `unavailableHint`); `blocked_by_policy` is new: a tool the agent's policy profile turns off cannot be
+// enabled here and says why.
+
 import { useEffect, useState } from "react";
-import type { ToolCatalogItem } from "@/lib/api/UNPORTED";
-import { api } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
 import { ToggleKnob } from "@/components/admin/shared/ui-bits";
 import { AgentFormSection } from "@/components/admin/agents/agent-form-field";
+
+type ToolCatalogItem = Schemas["ToolOut"];
 
 const NHAN_NHOM: Record<string, { title: string; hint: string }> = {
   read: { title: "Tra cứu", hint: "Chỉ đọc, không tác động ra ngoài" },
@@ -55,15 +61,14 @@ export function AgentToolsSection({
 
   useEffect(() => {
     let huy = false;
-    api
-      .tools(agentId)
-      .then((d) => !huy && setTools(d.items))
+    unwrap(http.GET("/api/v1/admin/tools", { params: { query: { agent_id: agentId } } }))
+      .then((items) => !huy && setTools(items))
       // Tải hỏng mà chỉ set mảng rỗng thì màn hình hiện "0/0 công cụ" và đọc ra
       // "agent này không có công cụ nào" - sai hẳn nghĩa. Phải nói là chưa tải được.
-      .catch((e: Error) => {
+      .catch((e: unknown) => {
         if (huy) return;
         setTools([]);
-        setLoi(e.message || "Không tải được danh sách công cụ");
+        setLoi(errorMessage(e));
       });
     return () => {
       huy = true;
@@ -88,7 +93,9 @@ export function AgentToolsSection({
   if (tools === null) {
     return (
       <AgentFormSection title="Công cụ">
-        <div className="py-5 first:pt-0 text-[13px] text-ink-soft">Đang tải danh sách công cụ...</div>
+        <div className="py-5 text-[13px] text-ink-soft first:pt-0">
+          Đang tải danh sách công cụ...
+        </div>
       </AgentFormSection>
     );
   }
@@ -96,9 +103,9 @@ export function AgentToolsSection({
   if (loi) {
     return (
       <AgentFormSection title="Công cụ">
-        <div className="py-5 first:pt-0 text-[13px] text-red-600 dark:text-red-400">
-          Chưa tải được danh sách công cụ: {loi}. Tải lại trang để thử lại - phần công cụ đang lưu của
-          agent KHÔNG bị đụng tới.
+        <div className="py-5 text-[13px] text-red-600 first:pt-0 dark:text-red-400">
+          Chưa tải được danh sách công cụ: {loi}. Tải lại trang để thử lại - phần công cụ đang lưu
+          của agent KHÔNG bị đụng tới.
         </div>
       </AgentFormSection>
     );
@@ -108,7 +115,7 @@ export function AgentToolsSection({
   // sidecar/endpoint, hoặc `kb_search` chưa có nguồn Kho tri thức nào gán cho
   // agent này, đều là `available: false` - đếm chúng vào là hint khoe sai số
   // công cụ trong khi model không hề nhận được.
-  const dungDuoc = tools.filter((t) => t.available !== false);
+  const dungDuoc = tools.filter((t) => t.usable !== false && !t.blocked_by_policy);
   const soBat = dungDuoc.filter((t) => !tat.has(t.key)).length;
 
   return (
@@ -118,8 +125,8 @@ export function AgentToolsSection({
         `Agent này được phép dùng ${soBat}/${dungDuoc.length} công cụ đang có hạ tầng. Đây mới là NĂNG LỰC của agent - ` +
         `công cụ bot THẬT SỰ dùng được là phần GIAO với công cụ đang bật của từng tài khoản Zalo. ` +
         (soTaiKhoan > 0
-          ? `Agent này đang gắn ${soTaiKhoan} tài khoản, mỗi tài khoản có lớp tắt riêng ở trang Tools - `
-            + `bật ở đây không bảo đảm bot dùng được.`
+          ? `Agent này đang gắn ${soTaiKhoan} tài khoản, mỗi tài khoản có lớp tắt riêng ở trang Tools - ` +
+            `bật ở đây không bảo đảm bot dùng được.`
           : `Chưa tài khoản nào gắn agent này nên công tắc ở đây chưa có tác dụng thực tế.`)
       }
     >
@@ -128,8 +135,8 @@ export function AgentToolsSection({
         if (cua.length === 0) return null;
         return (
           <div key={nhom} className="py-4 first:pt-0">
-            <div className="mb-0.5 text-[14px] font-medium text-ink">{NHAN_NHOM[nhom]!.title}</div>
-            <p className="mb-2 text-[12px] leading-[1.6] text-ink-soft">{NHAN_NHOM[nhom]!.hint}</p>
+            <div className="mb-0.5 text-[14px] font-medium text-ink">{NHAN_NHOM[nhom]?.title}</div>
+            <p className="mb-2 text-[12px] leading-[1.6] text-ink-soft">{NHAN_NHOM[nhom]?.hint}</p>
             {/* Đường kẻ mảnh giữa các công cụ, y hệt trang Tools - đây là danh
                 sách công tắc liền mạch chứ không phải các khối rời */}
             <div className="divide-y divide-line">
@@ -167,19 +174,27 @@ function DongTool({
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[14px] font-medium text-ink">{tool.label}</span>
-          <code className="rounded bg-tile px-1.5 py-0.5 text-[11px] text-ink-soft">{tool.key}</code>
+          <code className="rounded bg-tile px-1.5 py-0.5 text-[11px] text-ink-soft">
+            {tool.key}
+          </code>
           {/* Tool thiếu hạ tầng vẫn bật được: đây là khai báo năng lực, còn
               chuyện có chạy được hay không do `available()` quyết mỗi lượt.
               Nhưng phải nói ra, kẻo bật xong tưởng bot làm được ngay. */}
-          {!tool.available && (
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
-              chưa cấu hình
+          {tool.blocked_by_policy ? (
+            <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700 dark:bg-red-950/40 dark:text-red-300">
+              Bị chặn bởi hồ sơ chính sách
             </span>
+          ) : (
+            !tool.usable && (
+              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
+                chưa cấu hình
+              </span>
+            )
           )}
         </div>
         <p className="mt-0.5 text-[12px] leading-[1.6] text-ink-soft">
           {tool.description}
-          {!tool.available && tool.unavailableHint ? ` (${tool.unavailableHint})` : ""}
+          {!tool.usable && tool.hint ? ` (${tool.hint})` : ""}
         </p>
       </div>
 
@@ -187,11 +202,12 @@ function DongTool({
         id={id}
         type="button"
         aria-label={`Bật tắt ${tool.label}`}
-        aria-pressed={bat}
+        aria-pressed={bat && !tool.blocked_by_policy}
+        disabled={tool.blocked_by_policy}
         onClick={() => onDoi(!bat)}
-        className="shrink-0"
+        className="shrink-0 disabled:cursor-not-allowed disabled:opacity-50"
       >
-        <ToggleKnob on={bat} />
+        <ToggleKnob on={bat && !tool.blocked_by_policy} />
       </button>
     </div>
   );

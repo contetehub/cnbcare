@@ -5,7 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { useChotNen } from "@/lib/admin/shared/backdrop-close-guard";
 import { slugifyVietnamese } from "@/lib/admin/shared/slugify-vietnamese";
 import { AgentIdField, kiemDinhDangId } from "@/components/admin/agents/agent-id-field";
+import { AgentPolicyField } from "@/components/admin/agents/agent-policy-field";
 import { idDaCoRoi, type BanNhapAgent } from "@/lib/admin/agents/agent-draft";
+import { HO_SO_MAC_DINH, type PolicyProfileKey } from "@/lib/admin/agents/agent-policy-profile";
 
 /**
  * Bước 1 của việc tạo agent - chỉ THU THẬP, không ghi gì vào DB.
@@ -32,6 +34,8 @@ export function AgentCreateModal({
   // không có mốc này thì gõ tiếp tên sẽ ghi đè cái người dùng vừa gõ tay.
   const [idTuGo, setIdTuGo] = useState<string | null>(null);
   const [persona, setPersona] = useState("");
+  // New: the restrictive profile is the default, the person must choose the permissive one on purpose
+  const [policyProfile, setPolicyProfile] = useState<PolicyProfileKey>(HO_SO_MAC_DINH);
   const oTenRef = useRef<HTMLInputElement>(null);
   const nen = useChotNen(onClose);
 
@@ -102,7 +106,9 @@ export function AgentCreateModal({
           // Trùng thì để nguyên trạng thái đang bám theo tên: đổi tên agent vẫn
           // là cách sửa hợp lệ, mà bung ô nhập ngay giữa lúc đang gõ tên thì bố
           // cục nhảy dựng lên. Câu báo lỗi tự chỉ đường sang nút "sửa".
-          loi={trungId ? 'ID này đã có agent khác dùng - đổi tên hoặc bấm "sửa" để đặt id khác.' : ""}
+          loi={
+            trungId ? 'ID này đã có agent khác dùng - đổi tên hoặc bấm "sửa" để đặt id khác.' : ""
+          }
           tenTrong={tenTrong}
           onGoTay={() => setIdTuGo(id)}
           onDoiId={setIdTuGo}
@@ -111,7 +117,9 @@ export function AgentCreateModal({
         <div className="mt-5">
           <label htmlFor="ag-persona" className="mb-2 block text-[13px] font-medium text-ink">
             Agent này làm gì?{" "}
-            <span className="font-normal text-ink-soft">(để trống cũng được, bước sau sửa tiếp)</span>
+            <span className="font-normal text-ink-soft">
+              (để trống cũng được, bước sau sửa tiếp)
+            </span>
           </label>
           <textarea
             id="ag-persona"
@@ -121,6 +129,10 @@ export function AgentCreateModal({
             placeholder="Bạn là trợ lý chăm sóc khách hàng, xưng 'em' với khách..."
             maxLength={8000}
           />
+        </div>
+
+        <div className="mt-5">
+          <AgentPolicyField value={policyProfile} onChange={setPolicyProfile} />
         </div>
 
         <div className="mt-6 flex justify-end gap-2">
@@ -133,8 +145,10 @@ export function AgentCreateModal({
           </button>
           <button
             type="button"
-            onClick={() => onTiepTuc({ id, name: ten.trim(), icon, persona })}
-            disabled={tenTrong || idTrong || trungId || kiemDinhDangId(id) !== "" || icon.trim() === ""}
+            onClick={() => onTiepTuc({ id, name: ten.trim(), icon, persona, policyProfile })}
+            disabled={
+              tenTrong || idTrong || trungId || kiemDinhDangId(id) !== "" || icon.trim() === ""
+            }
             className="rounded-lg bg-brand-500 px-4 py-2 text-[14px] font-medium text-white hover:bg-brand-600 disabled:opacity-50"
           >
             Tiếp tục

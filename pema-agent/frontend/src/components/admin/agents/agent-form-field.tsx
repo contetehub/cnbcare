@@ -59,7 +59,7 @@ export function AgentFormField({
   return (
     <div>
       {nhan}
-      {hint && <p className="mb-3 mt-0.5 text-[12px] leading-[1.6] text-ink-soft">{hint}</p>}
+      {hint && <p className="mt-0.5 mb-3 text-[12px] leading-[1.6] text-ink-soft">{hint}</p>}
       {children}
     </div>
   );

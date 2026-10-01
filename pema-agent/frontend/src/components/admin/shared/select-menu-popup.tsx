@@ -193,7 +193,7 @@ function DongOption({
         opt.disabled
           ? "cursor-not-allowed text-ink-soft/50"
           : daChon
-            ? "dark:text-zalo-300 cursor-pointer bg-brand-50 text-brand-700 dark:bg-brand-50/50"
+            ? "dark:text-brand-700 cursor-pointer bg-brand-50 text-brand-700 dark:bg-brand-50/50"
             : `cursor-pointer text-ink ${dangTro ? "bg-tile/70" : "hover:bg-tile/60"}`
       }`}
     >
@@ -207,7 +207,7 @@ function DongOption({
           {opt.hint}
         </span>
       )}
-      {daChon && <IconCheck size={14} className="dark:text-zalo-300 shrink-0 text-brand-600" />}
+      {daChon && <IconCheck size={14} className="dark:text-brand-700 shrink-0 text-brand-600" />}
     </div>
   );
 }

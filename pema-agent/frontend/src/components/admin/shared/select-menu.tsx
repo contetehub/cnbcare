@@ -121,7 +121,7 @@ export function SelectMenu({
           // ngoài viền, đây đúng là chỗ `<select>` native làm xấu nhất.
           md ? "px-3 py-2 pr-3.5 text-[15px]" : "px-2.5 py-2 pr-3 text-[13px]"
         } ${Icon ? (md ? "pl-10" : "pl-8") : ""} ${
-          open ? "dark:ring-zalo-900/60 border-brand-500 ring-2 ring-brand-100" : "border-line"
+          open ? "dark:ring-brand-200/60 border-brand-500 ring-2 ring-brand-100" : "border-line"
         } ${disabled ? "" : "hover:bg-tile/50"}`}
       >
         {current?.dotClass && (

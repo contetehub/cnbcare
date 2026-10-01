@@ -1,15 +1,29 @@
 // ported from: web/src/pages/agent-create-page.tsx
 "use client";
 
-import { useCallback, useState } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { api, ApiError } from "@/lib/api/UNPORTED";
+// Deviations: the draft comes from sessionStorage (react-router location state does not exist, see
+// agent-draft.ts); no draft = back to the list; the typed client replaces `api.agentsAdmin`; the create
+// body carries the new `policy_profile`; a half-done create hands the error to the edit page through
+// sessionStorage (`luuLoiSauKhiTao`).
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
 import { PageHeader } from "@/components/admin/layout/page-header";
 import { useConfirmDialog } from "@/components/admin/shared/confirm-dialog";
 import { IconBot } from "@/components/admin/shared/dashboard-icons";
 import { useUnsavedChangesPrompt } from "@/lib/admin/shared/use-unsaved-changes-prompt";
 import { kiemForm, thanhPatch, type AgentDetailForm } from "@/lib/admin/agents/agent-detail-form";
-import { canPatchSauKhiTao, tuBanNhap, type BanNhapAgent } from "@/lib/admin/agents/agent-draft";
+import {
+  DUONG_DAN_DANH_SACH,
+  canPatchSauKhiTao,
+  docBanNhap,
+  khoTamCuaTab,
+  luuLoiSauKhiTao,
+  tuBanNhap,
+  xoaBanNhap,
+  type BanNhapAgent,
+} from "@/lib/admin/agents/agent-draft";
 import { AgentFormLayout } from "@/components/admin/agents/agent-form-layout";
 import { kiemDinhDangId } from "@/components/admin/agents/agent-id-field";
 import { AgentIdentitySection } from "@/components/admin/agents/agent-identity-section";
@@ -23,23 +37,37 @@ import { AgentIdentitySection } from "@/components/admin/agents/agent-identity-s
  * F5 giữa chừng là mất bản nhập - nên vào thẳng đường dẫn này mà không có bản
  * nhập thì đá về danh sách thay vì hiện một form rỗng không rõ đang tạo cái gì.
  */
-export function AgentCreatePage() {
-  const navigate = useNavigate();
-  const banNhap = useLocation().state as BanNhapAgent | null;
-  if (!banNhap?.id) return <Navigate to="/agents" replace />;
+export default function AgentCreatePage() {
+  const router = useRouter();
+  const [banNhap, setBanNhap] = useState<BanNhapAgent | null | undefined>(undefined);
+
+  // sessionStorage chỉ có ở trình duyệt: đọc sau khi mount
+  useEffect(() => {
+    const doc = docBanNhap(khoTamCuaTab());
+    if (!doc) {
+      router.replace(DUONG_DAN_DANH_SACH);
+      return;
+    }
+    setBanNhap(doc);
+  }, [router]);
+
+  if (!banNhap) return null;
   return (
     <ManTao
       banNhap={banNhap}
       // Tạo xong về thẳng danh sách: mọi thứ đã lưu rồi, đứng lại ở trang sửa
       // chỉ tổ mời người ta bấm "Lưu thay đổi" một lần nữa cho cùng nội dung.
       // `replace` để nút Back không quay lại màn tạo của agent vừa tạo xong.
-      onXong={() => navigate("/agents", { replace: true })}
+      onXong={() => {
+        xoaBanNhap(khoTamCuaTab());
+        router.replace(DUONG_DAN_DANH_SACH);
+      }}
     />
   );
 }
 
 function ManTao({ banNhap, onXong }: { banNhap: BanNhapAgent; onXong: () => void }) {
-  const navigate = useNavigate();
+  const router = useRouter();
   const [id, setId] = useState(banNhap.id);
   const [form, setForm] = useState<AgentDetailForm>(() => tuBanNhap(banNhap));
   const [loi, setLoi] = useState("");
@@ -72,7 +100,8 @@ function ManTao({ banNhap, onXong }: { banNhap: BanNhapAgent; onXong: () => void
 
   async function huy() {
     if (!(await hoiRoiTrang())) return;
-    navigate("/agents");
+    xoaBanNhap(khoTamCuaTab());
+    router.push(DUONG_DAN_DANH_SACH);
   }
 
   async function tao() {
@@ -84,30 +113,39 @@ function ManTao({ banNhap, onXong }: { banNhap: BanNhapAgent; onXong: () => void
     setBusy(true);
     setLoi("");
     try {
-      const { agent } = await api.agentsAdmin.create({
-        id,
-        name: form.name.trim(),
-        icon: form.icon,
-        persona: form.persona,
-      });
+      const agent = await unwrap(
+        http.POST("/api/v1/admin/agents", {
+          body: {
+            id,
+            name: form.name.trim(),
+            icon: form.icon,
+            persona: form.persona,
+            policy_profile: form.policyProfile,
+          },
+        }),
+      );
       // POST không nhận model override lẫn tool tắt - xem `canPatchSauKhiTao`.
       // PATCH hỏng ở đây (vd trần context phạm ràng buộc chéo) thì agent ĐÃ tồn
       // tại: đẩy người dùng sang trang sửa kèm câu lỗi, chứ đứng lại đây thì
       // bấm Tạo lần nữa chỉ nhận 409 và không còn đường ra.
       if (canPatchSauKhiTao(form)) {
         try {
-          await api.agentsAdmin.update(agent.id, thanhPatch(form));
+          await unwrap(
+            http.PATCH("/api/v1/admin/agents/{agent_id}", {
+              params: { path: { agent_id: agent.id } },
+              body: thanhPatch(form),
+            }),
+          );
         } catch (err) {
-          navigate(`/agents/${encodeURIComponent(agent.id)}`, {
-            replace: true,
-            state: { loiSauKhiTao: err instanceof ApiError ? err.message : "Lưu phần model thất bại" },
-          });
+          luuLoiSauKhiTao(khoTamCuaTab(), errorMessage(err));
+          xoaBanNhap(khoTamCuaTab());
+          router.replace(`/admin/agents/${encodeURIComponent(agent.id)}`);
           return;
         }
       }
       onXong();
     } catch (err) {
-      setLoi(err instanceof ApiError ? err.message : "Tạo agent thất bại");
+      setLoi(errorMessage(err));
       setBusy(false);
     }
   }

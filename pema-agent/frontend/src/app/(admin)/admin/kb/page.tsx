@@ -204,7 +204,7 @@ export function KnowledgePage() {
         </TableShell>
         {dangKeoFile && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-2xl border-2 border-dashed border-brand-500 bg-brand-50/80 dark:bg-brand-50/60">
-            <span className="text-[15px] font-medium text-brand-700 dark:text-zalo-300">Thả file để thêm nguồn</span>
+            <span className="text-[15px] font-medium text-brand-700 dark:text-brand-700">Thả file để thêm nguồn</span>
           </div>
         )}
       </div>

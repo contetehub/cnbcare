@@ -1,6 +1,8 @@
 // ported from: web/src/pages/agent-id-field.tsx
 "use client";
 
+import { laIdDanhRieng } from "@/lib/admin/agents/agent-draft";
+
 /**
  * Ô ID của màn tạo agent - hai trạng thái, tách riêng vì logic "bám theo tên
  * cho tới khi người dùng giành quyền" là một mối quan tâm độc lập với phần
@@ -20,6 +22,8 @@ const ID_HOP_LE = /^[a-z0-9][a-z0-9-]*$/;
 
 export function kiemDinhDangId(id: string): string {
   if (id === "") return "";
+  // Route tĩnh của trang tạo đứng cạnh `[id]` nên id này sẽ không còn đường vào sửa
+  if (laIdDanhRieng(id)) return "ID này dành riêng cho hệ thống, hãy đặt id khác";
   if (!ID_HOP_LE.test(id)) {
     return "Chỉ dùng chữ thường không dấu, số và dấu gạch ngang; phải bắt đầu bằng chữ hoặc số";
   }
@@ -81,7 +85,9 @@ export function AgentIdField({
             placeholder="cham-soc-khach-hang"
             autoFocus
           />
-          {loiDinhDang && <p className="mt-1.5 text-[12px] text-red-600 dark:text-red-400">{loiDinhDang}</p>}
+          {loiDinhDang && (
+            <p className="mt-1.5 text-[12px] text-red-600 dark:text-red-400">{loiDinhDang}</p>
+          )}
         </>
       )}
 
@@ -90,7 +96,7 @@ export function AgentIdField({
       {/* Tên toàn ký tự lạ (vd "日本語") cho ra slug rỗng - phải nói rõ cách thoát */}
       {idTrong && idTuGo === null && !tenTrong && (
         <p className="mt-1.5 text-[12px] text-amber-600 dark:text-amber-400">
-          Tên không tạo được ID chữ thường - bấm "sửa" để tự đặt.
+          Tên không tạo được ID chữ thường - bấm &quot;sửa&quot; để tự đặt.
         </p>
       )}
     </div>

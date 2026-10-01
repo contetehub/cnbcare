@@ -71,7 +71,13 @@ export function AgentFormLayout({
         refreshSignal={kb?.refreshSignal}
       />
       {/* Chỉ trang SỬA có kb - agent chưa tạo thì chưa có id để gán nguồn */}
-      {kb && <AgentKbSourcesSection agentId={kb.agentId} onDirtyChange={kb.onDirtyChange} onSaved={kb.onSaved} />}
+      {kb && (
+        <AgentKbSourcesSection
+          agentId={kb.agentId}
+          onDirtyChange={kb.onDirtyChange}
+          onSaved={kb.onSaved}
+        />
+      )}
     </div>
   );
 }

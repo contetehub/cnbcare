@@ -2,17 +2,18 @@
 "use client";
 
 import { useState } from "react";
-import type { ReasoningEffort } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
 import { kiemSoBuoc, kiemTranContext } from "@/lib/admin/agents/agent-field-validators";
 import { SelectMenu } from "@/components/admin/shared/select-menu";
-import { AgentFormField, AgentFormRow, AgentFormSection } from "@/components/admin/agents/agent-form-field";
-// Cùng danh sách mốc với trang Cấu hình. Trang này KHÔNG gọi `/api/tuning` nên
-// không nhận được `presets` qua JSON như bên kia - nhập thẳng từ nguồn chung.
-// File đó cố ý không import gì nên trình duyệt nạp được, không kéo module Node.
 import {
-  dangNhapTayCuaSo,
-  MOC_CUA_SO_NGU_CANH,
-} from "../../../src/config/tuning-number-presets.js";
+  AgentFormField,
+  AgentFormRow,
+  AgentFormSection,
+} from "@/components/admin/agents/agent-form-field";
+// Cùng danh sách mốc với trang Cấu hình (bản sao FE của tuning-number-presets, xem file đó).
+import { dangNhapTayCuaSo, MOC_CUA_SO_NGU_CANH } from "@/lib/admin/tuning/tuning-number-presets";
+
+type ReasoningEffort = Schemas["ReasoningEffort"];
 
 /** Mục cuối của menu cửa sổ ngữ cảnh - chọn nó thì hiện ô nhập số */
 const TUY_CHINH_CTX = "custom";
@@ -104,10 +105,12 @@ export function AgentModelSection({
               placeholder="theo Cấu hình"
               aria-invalid={loiSoBuoc !== ""}
             />
-            <span className="whitespace-nowrap text-[13px] text-ink-soft">bước</span>
+            <span className="text-[13px] whitespace-nowrap text-ink-soft">bước</span>
           </div>
-          <div className="mt-1 whitespace-nowrap text-[11px] text-ink-soft/70">(1 - 30)</div>
-          {loiSoBuoc && <p className="mt-2 text-[12px] text-red-600 dark:text-red-400">{loiSoBuoc}</p>}
+          <div className="mt-1 text-[11px] whitespace-nowrap text-ink-soft/70">(1 - 30)</div>
+          {loiSoBuoc && (
+            <p className="mt-2 text-[12px] text-red-600 dark:text-red-400">{loiSoBuoc}</p>
+          )}
         </AgentFormField>
       </AgentFormRow>
 
@@ -159,9 +162,11 @@ export function AgentModelSection({
                   placeholder="theo Cấu hình"
                   aria-invalid={loiTran !== ""}
                 />
-                <span className="whitespace-nowrap text-[13px] text-ink-soft">token</span>
+                <span className="text-[13px] whitespace-nowrap text-ink-soft">token</span>
               </div>
-              <div className="mt-1 whitespace-nowrap text-[11px] text-ink-soft/70">(4.000 - 2.000.000)</div>
+              <div className="mt-1 text-[11px] whitespace-nowrap text-ink-soft/70">
+                (4.000 - 2.000.000)
+              </div>
             </>
           )}
           {loiTran && <p className="mt-2 text-[12px] text-red-600 dark:text-red-400">{loiTran}</p>}
@@ -181,7 +186,9 @@ export function AgentModelSection({
               size="md"
               value={form.reasoningEffort}
               options={MUC_SUY_NGHI.map((m) => ({ value: m.value, label: m.label }))}
-              onChange={(v) => onChange({ reasoningEffort: v as AgentModelForm["reasoningEffort"] })}
+              onChange={(v) =>
+                onChange({ reasoningEffort: v as AgentModelForm["reasoningEffort"] })
+              }
             />
           </div>
         </AgentFormField>

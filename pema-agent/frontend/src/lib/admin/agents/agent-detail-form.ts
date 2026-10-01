@@ -1,6 +1,15 @@
 // ported from: web/src/pages/agent-detail-form.ts
+//
+// Deviations: DTOs are the contract's snake_case `AgentOut` / `AgentUpdate`; the form and the PATCH body
+// carry the new `policy_profile`. The original sent `modelProvider/modelName: null` on every save to clear
+// old overrides; the contract has the explicit `clear_model_override` flag for that, sent instead.
 
-import type { ManagedAgent, ReasoningEffort } from "@/lib/api/UNPORTED";
+type AgentOut = Schemas["AgentOut"];
+type AgentUpdate = Schemas["AgentUpdate"];
+type ReasoningEffort = Schemas["ReasoningEffort"];
+
+import type { Schemas } from "@/lib/api";
+import { HO_SO_MAC_DINH } from "@/lib/admin/agents/agent-policy-profile";
 import type { AgentIdentityForm } from "@/components/admin/agents/agent-identity-section";
 import { kiemSoBuoc, kiemTranContext } from "@/lib/admin/agents/agent-field-validators";
 import type { AgentModelForm } from "@/components/admin/agents/agent-model-section";
@@ -20,38 +29,38 @@ export type AgentDetailForm = AgentIdentityForm &
  * chỉ `list()` mới cộng cột đó) - hàm này không đụng tới trường đó, bắt buộc nó
  * chỉ tổ ép caller bịa ra một con số.
  */
-export function tuAgent(a: Omit<ManagedAgent, "accountCount">): AgentDetailForm {
+export function tuAgent(a: Omit<AgentOut, "account_count">): AgentDetailForm {
   return {
     icon: a.icon,
     name: a.name,
-    persona: a.persona,
+    persona: a.persona ?? "",
+    policyProfile: a.policy_profile ?? HO_SO_MAC_DINH,
     // Chuỗi rỗng = "theo cấu hình chung"; gửi lên thành null
-    maxSteps: a.maxSteps == null ? "" : String(a.maxSteps),
-    reasoningEffort: a.reasoningEffort ?? "",
+    maxSteps: a.max_steps == null ? "" : String(a.max_steps),
+    reasoningEffort: a.reasoning_effort ?? "",
     // Sắp xếp để so sánh dirty bằng JSON.stringify không phụ thuộc thứ tự tick
-    disabledTools: [...a.disabledTools].sort(),
-    contextWindow: a.contextWindow == null ? "" : String(a.contextWindow),
+    disabledTools: [...(a.disabled_tools ?? [])].sort(),
+    contextWindow: a.context_window == null ? "" : String(a.context_window),
   };
 }
 
 /** Form -> body PATCH. Chuỗi rỗng thành `null` = bỏ override, theo cấu hình chung. */
-export function thanhPatch(form: AgentDetailForm) {
+export function thanhPatch(form: AgentDetailForm): AgentUpdate {
   const soBuoc = form.maxSteps.trim();
   return {
     icon: form.icon,
     name: form.name.trim(),
     persona: form.persona,
-    // LUÔN null: hai ô này đã gỡ khỏi giao diện (xem agent-model-section.tsx),
-    // agent luôn dùng nhà cung cấp và model của cấu hình chung. Gửi null thay
-    // vì bỏ qua trường, để bản ghi cũ còn giá trị được dọn ngay lần Lưu kế
-    // tiếp - bỏ qua thì nó nằm lại trong DB, vẫn tác động bot mà không còn ô
-    // nào sửa được.
-    modelProvider: null,
-    modelName: null,
-    maxSteps: soBuoc === "" ? null : Number(soBuoc),
-    reasoningEffort: form.reasoningEffort === "" ? null : (form.reasoningEffort as ReasoningEffort),
-    disabledTools: form.disabledTools,
-    contextWindow: form.contextWindow.trim() === "" ? null : Number(form.contextWindow.trim()),
+    policy_profile: form.policyProfile,
+    // LUÔN xóa override: hai ô nhà cung cấp và model đã gỡ khỏi giao diện (xem agent-model-section.tsx),
+    // agent luôn dùng cấu hình chung. Cờ này dọn ngay lần Lưu kế tiếp bản ghi cũ còn giá trị - bỏ qua thì
+    // nó nằm lại trong DB, vẫn tác động bot mà không còn ô nào sửa được.
+    clear_model_override: true,
+    max_steps: soBuoc === "" ? null : Number(soBuoc),
+    reasoning_effort:
+      form.reasoningEffort === "" ? null : (form.reasoningEffort as ReasoningEffort),
+    disabled_tools: form.disabledTools,
+    context_window: form.contextWindow.trim() === "" ? null : Number(form.contextWindow.trim()),
   };
 }
 

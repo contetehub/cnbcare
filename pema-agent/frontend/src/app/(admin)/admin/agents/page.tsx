@@ -1,16 +1,19 @@
 // ported from: web/src/pages/agents-page.tsx
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import type { ManagedAgent } from "@/lib/api/UNPORTED";
-import { api, ApiError } from "@/lib/api/UNPORTED";
+// Deviations: react-router `useNavigate` is `useRouter().push`; the create draft travels in
+// sessionStorage (see agent-draft.ts); the edit route is `/admin/agents/[id]`; DTOs are `AgentOut`.
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { Schemas } from "@/lib/api";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
 import { PageHeader } from "@/components/admin/layout/page-header";
 import { useConfirmDialog } from "@/components/admin/shared/confirm-dialog";
 import { IconBot, IconPlus } from "@/components/admin/shared/dashboard-icons";
 import { AgentCard } from "@/components/admin/agents/agent-card";
 import { AgentCreateModal } from "@/components/admin/agents/agent-create-modal";
-import { DUONG_DAN_TAO } from "@/lib/admin/agents/agent-draft";
+import { DUONG_DAN_TAO, khoTamCuaTab, luuBanNhap } from "@/lib/admin/agents/agent-draft";
 import {
   DaiSoLieu,
   ThanhCongCu,
@@ -21,13 +24,15 @@ import {
 } from "@/components/admin/agents/agents-toolbar";
 
 /**
- * Danh sách agent. Tạo mở modal 2 ô (nhanh), sửa mở trang riêng `/agents/:id`
+ * Danh sách agent. Tạo mở modal 2 ô (nhanh), sửa mở trang riêng `/admin/agents/[id]`
  * (đủ chỗ cho model, công cụ, ngân sách token) - xem
  * `plans/260802-1348-agent-chuan-production/phase-01-*`.
  */
 
 /** Nhớ kiểu xem qua các lần vào trang - đổi bố cục xong mà lần sau vào lại từ đầu thì bực */
-const KHOA_KIEU_XEM = "zalo-agent:agents-kieu-xem";
+const KHOA_KIEU_XEM = "pema-agent:agents-kieu-xem";
+
+type ManagedAgent = Schemas["AgentOut"];
 
 function kieuXemDaLuu(): KieuXem {
   try {
@@ -38,8 +43,8 @@ function kieuXemDaLuu(): KieuXem {
   }
 }
 
-export function AgentsPage() {
-  const navigate = useNavigate();
+export default function AgentsPage() {
+  const router = useRouter();
   const [agents, setAgents] = useState<ManagedAgent[]>([]);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
@@ -47,23 +52,26 @@ export function AgentsPage() {
   const [providerChung, setProviderChung] = useState<string | null>(null);
   const [tim, setTim] = useState("");
   const [sapXep, setSapXep] = useState<KieuSapXep>("mac-dinh");
-  const [kieuXem, setKieuXem] = useState<KieuXem>(kieuXemDaLuu);
+  const [kieuXem, setKieuXem] = useState<KieuXem>("luoi");
   const { confirm, confirmDialog } = useConfirmDialog();
 
-  const reload = () =>
-    api.agentsAdmin
-      .list()
-      .then((d) => setAgents(d.items))
-      .catch(() => setAgents([]));
+  const reload = useCallback(
+    () =>
+      unwrap(http.GET("/api/v1/admin/agents"))
+        .then((items) => setAgents(items))
+        .catch(() => setAgents([])),
+    [],
+  );
 
   useEffect(() => {
     void reload();
     // Lỗi thì bỏ qua: đây chỉ để hiện cảnh báo, không được làm chết trang
-    void api
-      .provider()
+    void unwrap(http.GET("/api/v1/admin/model/provider"))
       .then((p) => setProviderChung(p.provider))
       .catch(() => undefined);
-  }, []);
+    // Kiểu xem đã lưu chỉ đọc được ở trình duyệt (SSR không có localStorage)
+    setKieuXem(kieuXemDaLuu());
+  }, [reload]);
 
   function doiKieuXem(v: KieuXem) {
     setKieuXem(v);
@@ -82,22 +90,26 @@ export function AgentsPage() {
     if (!ok) return;
     setError("");
     try {
-      await api.agentsAdmin.remove(agent.id);
+      await unwrap(
+        http.DELETE("/api/v1/admin/agents/{agent_id}", {
+          params: { path: { agent_id: agent.id } },
+        }),
+      );
       await reload();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Xóa thất bại");
+      setError(errorMessage(err));
     }
   }
 
   const hienThi = useMemo(() => sapXepAgent(locAgent(agents, tim), sapXep), [agents, tim, sapXep]);
-  const tongAccount = agents.reduce((n, a) => n + a.accountCount, 0);
+  const tongAccount = agents.reduce((n, a) => n + (a.account_count ?? 0), 0);
 
   return (
     <div>
       <PageHeader
         icon={IconBot}
         title="Agents"
-        subtitle="Mỗi agent là một bộ não: persona + model riêng, gắn vào tài khoản Zalo ở trang Accounts"
+        subtitle="Mỗi agent là một bộ não: persona + model riêng + hồ sơ chính sách, gắn vào tài khoản Zalo ở trang Tài khoản Zalo"
         aside={
           <button
             onClick={() => setCreating(true)}
@@ -141,7 +153,7 @@ export function AgentsPage() {
                 agent={agent}
                 providerChung={providerChung}
                 danhSach
-                onSua={() => navigate(`/agents/${encodeURIComponent(agent.id)}`)}
+                onSua={() => router.push(`/admin/agents/${encodeURIComponent(agent.id)}`)}
                 onXoa={() => void remove(agent)}
               />
             ))}
@@ -154,7 +166,7 @@ export function AgentsPage() {
                 agent={agent}
                 providerChung={providerChung}
                 danhSach={false}
-                onSua={() => navigate(`/agents/${encodeURIComponent(agent.id)}`)}
+                onSua={() => router.push(`/admin/agents/${encodeURIComponent(agent.id)}`)}
                 onXoa={() => void remove(agent)}
               />
             ))}
@@ -166,7 +178,10 @@ export function AgentsPage() {
           onClose={() => setCreating(false)}
           idDangCo={agents.map((a) => a.id)}
           // Modal chỉ thu thập; agent sinh ra khi bấm Tạo ở trang kia
-          onTiepTuc={(banNhap) => navigate(DUONG_DAN_TAO, { state: banNhap })}
+          onTiepTuc={(banNhap) => {
+            luuBanNhap(khoTamCuaTab(), banNhap);
+            router.push(DUONG_DAN_TAO);
+          }}
         />
       )}
 

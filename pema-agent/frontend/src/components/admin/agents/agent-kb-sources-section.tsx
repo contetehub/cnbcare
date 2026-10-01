@@ -1,8 +1,12 @@
 // ported from: web/src/pages/agent-kb-sources-section.tsx
 "use client";
 
+// Deviations: DTOs are the contract's `KbSource` (English fields) and `IdList {ids}`; the unapproved
+// state of a source (doctor sign-off) is shown because patient_channel answers only from approved sources.
+
 import { useEffect, useState } from "react";
-import { api, ApiError, type KbSourceListItem } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
 import { ToggleKnob } from "@/components/admin/shared/ui-bits";
 import { AgentFormSection } from "@/components/admin/agents/agent-form-field";
 import { laCoDoiNguon } from "@/lib/admin/kb/kb-agent-sources-dirty";
@@ -19,6 +23,15 @@ import { laCoDoiNguon } from "@/lib/admin/kb/kb-agent-sources-dirty";
  * `onDirtyChange`/`onSaved` (I17/I18) báo state riêng của khối này lên trang
  * cha - xem `agent-kb-refresh-bridge.ts` cho lý do đầy đủ.
  */
+type KbSourceListItem = Schemas["KbSource"];
+
+const TRANG_THAI_NGAN: Record<KbSourceListItem["status"], string> = {
+  cho_xu_ly: "chờ xử lý",
+  dang_xu_ly: "đang xử lý",
+  san_sang: "sẵn sàng",
+  hong: "hỏng",
+};
+
 export function AgentKbSourcesSection({
   agentId,
   onDirtyChange,
@@ -37,17 +50,24 @@ export function AgentKbSourcesSection({
 
   useEffect(() => {
     let huy = false;
-    Promise.all([api.kb.sources(), api.kb.agentSources(agentId)])
+    Promise.all([
+      unwrap(http.GET("/api/v1/admin/kb/sources")),
+      unwrap(
+        http.GET("/api/v1/admin/kb/agents/{agent_id}/sources", {
+          params: { path: { agent_id: agentId } },
+        }),
+      ),
+    ])
       .then(([s, b]) => {
         if (huy) return;
-        setSources(s.items);
-        setChecked(new Set(b.sourceIds));
-        setBanDau(new Set(b.sourceIds));
+        setSources(s);
+        setChecked(new Set(b.ids));
+        setBanDau(new Set(b.ids));
       })
       .catch((err: unknown) => {
         if (huy) return;
         setSources([]);
-        setLoi(err instanceof ApiError ? err.message : "Không tải được danh sách nguồn");
+        setLoi(errorMessage(err));
       });
     return () => {
       huy = true;
@@ -77,15 +97,20 @@ export function AgentKbSourcesSection({
     setBusy(true);
     setLoi("");
     try {
-      const { sourceIds } = await api.kb.setAgentSources(agentId, [...checked]);
-      setBanDau(new Set(sourceIds));
-      setChecked(new Set(sourceIds));
+      const { ids } = await unwrap(
+        http.PUT("/api/v1/admin/kb/agents/{agent_id}/sources", {
+          params: { path: { agent_id: agentId } },
+          body: { ids: [...checked] },
+        }),
+      );
+      setBanDau(new Set(ids));
+      setChecked(new Set(ids));
       setDaLuu(true);
       // I18: badge kb_search phải đổi ngay, không đợi F5 - báo trang cha tải
       // lại catalog tool SAU KHI lưu thành công.
       onSaved?.();
     } catch (err) {
-      setLoi(err instanceof ApiError ? err.message : "Lưu thất bại");
+      setLoi(errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -94,7 +119,7 @@ export function AgentKbSourcesSection({
   if (sources === null) {
     return (
       <AgentFormSection title="Kho tri thức">
-        <div className="py-5 first:pt-0 text-[13px] text-ink-soft">Đang tải danh sách nguồn...</div>
+        <div className="py-5 text-[13px] text-ink-soft first:pt-0">Đang tải danh sách nguồn...</div>
       </AgentFormSection>
     );
   }
@@ -107,27 +132,35 @@ export function AgentKbSourcesSection({
       {loi && <p className="mb-3 text-[13px] text-red-600 dark:text-red-400">{loi}</p>}
 
       {sources.length === 0 ? (
-        <p className="py-5 first:pt-0 text-[13px] text-ink-soft">
+        <p className="py-5 text-[13px] text-ink-soft first:pt-0">
           Chưa có nguồn nào trong Kho tri thức - nạp tài liệu ở trang Kho tri thức trước.
         </p>
       ) : (
         <>
           <div className="max-h-72 divide-y divide-line overflow-y-auto">
             {sources.map((s) => (
-              <div key={s.id} className="flex w-full items-center justify-between gap-4 py-3 first:pt-0">
+              <div
+                key={s.id}
+                className="flex w-full items-center justify-between gap-4 py-3 first:pt-0"
+              >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-[14px] font-medium text-ink">{s.ten}</span>
-                    {s.trangThai !== "san_sang" && (
+                    <span className="truncate text-[14px] font-medium text-ink">{s.name}</span>
+                    {s.status !== "san_sang" && (
                       <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
-                        {s.trangThai === "hong" ? "hỏng" : s.trangThai === "dang_xu_ly" ? "đang xử lý" : "chờ xử lý"}
+                        {TRANG_THAI_NGAN[s.status]}
+                      </span>
+                    )}
+                    {!s.approved_by_clinical_owner && (
+                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
+                        chưa được bác sĩ duyệt
                       </span>
                     )}
                   </div>
                 </div>
                 <button
                   type="button"
-                  aria-label={`Bật tắt nguồn ${s.ten}`}
+                  aria-label={`Bật tắt nguồn ${s.name}`}
                   aria-pressed={checked.has(s.id)}
                   onClick={() => toggle(s.id)}
                   className="shrink-0 cursor-pointer"

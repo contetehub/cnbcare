@@ -1,13 +1,21 @@
 // ported from: web/src/pages/agent-identity-section.tsx
 "use client";
 
-import { AgentFormField, AgentFormRow, AgentFormSection } from "@/components/admin/agents/agent-form-field";
+import {
+  AgentFormField,
+  AgentFormRow,
+  AgentFormSection,
+} from "@/components/admin/agents/agent-form-field";
 import { kiemDinhDangId } from "@/components/admin/agents/agent-id-field";
+import { AgentPolicyField } from "@/components/admin/agents/agent-policy-field";
+import type { PolicyProfileKey } from "@/lib/admin/agents/agent-policy-profile";
 
 export type AgentIdentityForm = {
   icon: string;
   name: string;
   persona: string;
+  /** New (no original): policy profile, `patient_channel` by default */
+  policyProfile: PolicyProfileKey;
 };
 
 /**
@@ -101,6 +109,13 @@ export function AgentIdentitySection({
             </div>
           )}
         </AgentFormField>
+      </AgentFormRow>
+
+      <AgentFormRow>
+        <AgentPolicyField
+          value={form.policyProfile}
+          onChange={(policyProfile) => onChange({ policyProfile })}
+        />
       </AgentFormRow>
 
       <AgentFormRow>

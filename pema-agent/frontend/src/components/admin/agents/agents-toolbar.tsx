@@ -1,8 +1,14 @@
 // ported from: web/src/pages/agents-toolbar.tsx
 "use client";
 
-import type { ManagedAgent } from "@/lib/api/UNPORTED";
-import { IconBot, IconGrid, IconList, IconSearch, IconUsers } from "@/components/admin/shared/dashboard-icons";
+import type { Schemas } from "@/lib/api";
+import {
+  IconBot,
+  IconGrid,
+  IconList,
+  IconSearch,
+  IconUsers,
+} from "@/components/admin/shared/dashboard-icons";
 import { SelectMenu } from "@/components/admin/shared/select-menu";
 
 /**
@@ -11,6 +17,8 @@ import { SelectMenu } from "@/components/admin/shared/select-menu";
  * Tách khỏi `agents-page.tsx` để file kia còn đúng phần nạp dữ liệu và ghép
  * mảnh.
  */
+
+type ManagedAgent = Schemas["AgentOut"];
 
 export type KieuSapXep = "mac-dinh" | "ten" | "nhieu-account";
 export type KieuXem = "luoi" | "danh-sach";
@@ -30,23 +38,32 @@ export function sapXepAgent(ds: ManagedAgent[], kieu: KieuSapXep): ManagedAgent[
   if (kieu === "nhieu-account") {
     // Bằng nhau thì xếp theo tên - không có nhánh này thì hai agent cùng 0
     // account đổi chỗ nhau mỗi lần render, nhìn như trang tự nhảy
-    return ra.sort((a, b) => b.accountCount - a.accountCount || a.name.localeCompare(b.name, "vi"));
+    return ra.sort(
+      (a, b) =>
+        (b.account_count ?? 0) - (a.account_count ?? 0) || a.name.localeCompare(b.name, "vi"),
+    );
   }
-  return ra.sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.id.localeCompare(b.id));
+  return ra.sort(
+    (a, b) =>
+      Number(b.is_default ?? false) - Number(a.is_default ?? false) || a.id.localeCompare(b.id),
+  );
 }
 
 export function locAgent(ds: ManagedAgent[], tuKhoa: string): ManagedAgent[] {
   const q = tuKhoa.trim().toLowerCase();
   if (!q) return ds;
-  return ds.filter((a) =>
-    `${a.name} ${a.id} ${a.persona}`.toLowerCase().includes(q),
-  );
+  return ds.filter((a) => `${a.name} ${a.id} ${a.persona ?? ""}`.toLowerCase().includes(q));
 }
 
 export function DaiSoLieu({ soAgent, soAccount }: { soAgent: number; soAccount: number }) {
   return (
     <div className="mb-5 grid grid-cols-1 divide-y divide-line rounded-2xl border border-line bg-surface sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-      <O icon={IconBot} nhan="Tổng số agent" so={soAgent} mau="bg-brand-50 text-brand-600 dark:bg-brand-50/50 dark:text-zalo-300" />
+      <O
+        icon={IconBot}
+        nhan="Tổng số agent"
+        so={soAgent}
+        mau="bg-brand-50 text-brand-600 dark:bg-brand-50/50 dark:text-brand-700"
+      />
       <O
         icon={IconUsers}
         nhan="Tổng account đang dùng"
@@ -103,7 +120,7 @@ export function ThanhCongCu({
       <div className="relative min-w-0 flex-1 sm:max-w-md">
         <IconSearch
           size={16}
-          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-soft/60"
+          className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-soft/60"
         />
         <input
           type="search"
@@ -129,8 +146,20 @@ export function ThanhCongCu({
         {/* `h-10` khớp đúng chiều cao `.gc-input` của ô tìm bên trái - hai nút
             bên trong cao hết khung để icon nhìn đầy đặn chứ không lọt thỏm */}
         <div className="flex h-10 shrink-0 items-center gap-1 rounded-lg border border-line bg-surface p-1">
-          <NutKieuXem dang="luoi" hienTai={kieuXem} onChon={onKieuXem} icon={IconGrid} nhan="Xem dạng lưới" />
-          <NutKieuXem dang="danh-sach" hienTai={kieuXem} onChon={onKieuXem} icon={IconList} nhan="Xem dạng danh sách" />
+          <NutKieuXem
+            dang="luoi"
+            hienTai={kieuXem}
+            onChon={onKieuXem}
+            icon={IconGrid}
+            nhan="Xem dạng lưới"
+          />
+          <NutKieuXem
+            dang="danh-sach"
+            hienTai={kieuXem}
+            onChon={onKieuXem}
+            icon={IconList}
+            nhan="Xem dạng danh sách"
+          />
         </div>
       </div>
     </div>
@@ -159,7 +188,9 @@ function NutKieuXem({
       title={nhan}
       onClick={() => onChon(dang)}
       className={`flex h-full w-9 items-center justify-center rounded-md transition-colors ${
-        dangChon ? "bg-brand-50 text-brand-600 dark:bg-brand-50/50 dark:text-zalo-300" : "text-ink-soft hover:bg-tile hover:text-ink"
+        dangChon
+          ? "bg-brand-50 text-brand-600 dark:bg-brand-50/50 dark:text-brand-700"
+          : "text-ink-soft hover:bg-tile hover:text-ink"
       }`}
     >
       <Icon size={20} />

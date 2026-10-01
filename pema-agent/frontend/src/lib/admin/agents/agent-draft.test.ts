@@ -3,9 +3,21 @@
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
 import type { AgentDetailForm } from "@/lib/admin/agents/agent-detail-form";
-import { DUONG_DAN_TAO, canPatchSauKhiTao, idDaCoRoi, tuBanNhap } from "@/lib/admin/agents/agent-draft";
+import {
+  DUONG_DAN_TAO,
+  canPatchSauKhiTao,
+  idDaCoRoi,
+  laIdDanhRieng,
+  tuBanNhap,
+} from "@/lib/admin/agents/agent-draft";
 
-const BAN_NHAP = { id: "cham-soc", name: "Chăm Sóc", icon: "💼", persona: "Xưng em với khách" };
+const BAN_NHAP = {
+  id: "cham-soc",
+  name: "Chăm Sóc",
+  icon: "💼",
+  persona: "Xưng em với khách",
+  policyProfile: "patient_channel" as const,
+};
 
 function form(patch: Partial<AgentDetailForm> = {}): AgentDetailForm {
   return { ...tuBanNhap(BAN_NHAP), ...patch };
@@ -66,8 +78,9 @@ describe("idDaCoRoi", () => {
 
 describe("DUONG_DAN_TAO", () => {
   it("không thể là id agent hợp lệ, nên không route nào che nhau", () => {
-    // Cùng regex với `createSchema` ở src/server/routes/agent-routes.ts
-    const doanCuoi = DUONG_DAN_TAO.split("/").pop()!;
-    assert.equal(/^[a-z0-9][a-z0-9-]*$/.test(doanCuoi), false);
+    // Deviation: Next.js folders starting with `_` are private, so the segment is "new", a VALID id by the
+    // BE regex. The invariant is kept another way: that id is reserved and refused as an agent id.
+    const doanCuoi = DUONG_DAN_TAO.split("/").pop() ?? "";
+    assert.equal(laIdDanhRieng(doanCuoi), true);
   });
 });

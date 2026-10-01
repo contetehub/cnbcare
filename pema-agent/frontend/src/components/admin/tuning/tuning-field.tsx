@@ -114,7 +114,7 @@ export function TuningField({
           // 46/46 tham số của trang này đều KHÔNG có mặt trong file đó (đếm
           // thật) - giá trị đến từ `.default()` của schema. Chip cũ khiến người
           // dùng mở .env đi tìm một dòng không tồn tại.
-          <span className="rounded-full bg-brand-50 dark:bg-brand-50/40 px-2 py-0.5 text-[11px] font-medium text-brand-600 dark:text-zalo-300">
+          <span className="rounded-full bg-brand-50 dark:bg-brand-50/40 px-2 py-0.5 text-[11px] font-medium text-brand-600 dark:text-brand-700">
             mặc định
           </span>
         ) : (
