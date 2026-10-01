@@ -24,7 +24,13 @@ pytestmark = pytest.mark.db
 
 
 def cai_dat(**ghi_de: int) -> CaiDatIngest:
-    mac_dinh = {"tran_lan_thu": 2, "co_doan_toi_da": 1200, "chong_lan": 10, "han_ms": 60_000, "tran_ram_mb": 192}
+    mac_dinh = {
+        "tran_lan_thu": 2,
+        "co_doan_toi_da": 1200,
+        "chong_lan": 10,
+        "han_ms": 60_000,
+        "tran_ram_mb": 192,
+    }
     return CaiDatIngest(**{**mac_dinh, **ghi_de})
 
 
@@ -151,8 +157,10 @@ async def test_kb_ingest_worker_orphan_race_the_worker_does_not_write_chunks_for
         )
     chay = asyncio.create_task(tao_worker(kb, tmp_path).xu_ly_mot_vong(kb.clinic_id))
     await doi_cho_den_khi(
-        lambda: kb.kb_database.scalar("SELECT status FROM agent.kb_document WHERE id = :id", {"id": n.id})
-        == "dang_xu_ly",
+        lambda: (
+            kb.kb_database.scalar("SELECT status FROM agent.kb_document WHERE id = :id", {"id": n.id})
+            == "dang_xu_ly"
+        ),
         WaitOptions(mo_ta="nguồn được giành"),
     )
     async with kb.session() as s:
@@ -221,8 +229,10 @@ async def test_kb_ingest_worker_overlapping_rounds_a_round_with_an_old_snapshot_
 
     luot_a = asyncio.create_task(tao_worker(kb, tmp_path).xu_ly_mot_vong(kb.clinic_id))
     await doi_cho_den_khi(
-        lambda: kb.kb_database.scalar("SELECT status FROM agent.kb_document WHERE id = :id", {"id": x.id})
-        == "dang_xu_ly",
+        lambda: (
+            kb.kb_database.scalar("SELECT status FROM agent.kb_document WHERE id = :id", {"id": x.id})
+            == "dang_xu_ly"
+        ),
         WaitOptions(mo_ta="x được giành"),
     )
 
@@ -251,14 +261,23 @@ async def test_kb_ingest_worker_source_name_enters_the_index_through_the_real_pr
     ten = "Chính sách vận hành xưởng ABC"
     async with kb.session() as s:
         n = await tao_nguon(
-            s, kb.clinic_id, ten=ten, loai="text", noi_dung_goc="Điều khoản riêng tư không liên quan chuyện khác."
+            s,
+            kb.clinic_id,
+            ten=ten,
+            loai="text",
+            noi_dung_goc="Điều khoản riêng tư không liên quan chuyện khác.",
         )
 
     await tao_worker(kb, tmp_path).xu_ly_mot_vong(kb.clinic_id)
 
     assert (await lay(kb, n.id)).trang_thai == "san_sang"
     with kb.kb_database.admin_engine.connect() as conn:
-        rows = [r[0] for r in conn.execute(text("SELECT folded FROM agent.kb_chunk WHERE source_id = :s"), {"s": n.id})]
+        rows = [
+            r[0]
+            for r in conn.execute(text("SELECT folded FROM agent.kb_chunk WHERE source_id = :s"), {"s": n.id})
+        ]
     assert rows, "phải có ít nhất một đoạn được ghi"
     ten_da_bo_dau = bo_dau_tieng_viet(ten)
-    assert all(ten_da_bo_dau in r for r in rows), f'folded phải chứa tên nguồn đã bỏ dấu "{ten_da_bo_dau}": {rows}'
+    assert all(ten_da_bo_dau in r for r in rows), (
+        f'folded phải chứa tên nguồn đã bỏ dấu "{ten_da_bo_dau}": {rows}'
+    )

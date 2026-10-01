@@ -10,7 +10,7 @@ import pytest
 from pema.knowledge.chunk_text import DoanMoi
 from pema.knowledge.kb_agent_binding import dat_nguon_cho_agent
 from pema.knowledge.kb_chunk_store import dem_doan, luu_doan
-from pema.knowledge.kb_source_store import dat_trang_thai, danh_sach_nguon, lay_nguon, tao_nguon, xoa_nguon
+from pema.knowledge.kb_source_store import danh_sach_nguon, dat_trang_thai, lay_nguon, tao_nguon, xoa_nguon
 from pema.knowledge.kb_test_support import KbHarness
 
 pytestmark = pytest.mark.db
@@ -21,7 +21,9 @@ async def test_kb_source_store_create_and_read_create_a_source_then_read_it_back
 ) -> None:
     """tạo nguồn rồi đọc lại thấy đúng, trạng thái mặc định là chờ xử lý"""
     async with kb.session() as s:
-        n = await tao_nguon(s, kb.clinic_id, ten="Chính sách đổi trả", loai="text", noi_dung_goc="Đổi trả trong 7 ngày.")
+        n = await tao_nguon(
+            s, kb.clinic_id, ten="Chính sách đổi trả", loai="text", noi_dung_goc="Đổi trả trong 7 ngày."
+        )
     async with kb.session() as s:
         doc = await lay_nguon(s, kb.clinic_id, n.id)
     assert doc is not None
@@ -113,7 +115,9 @@ async def test_kb_source_store_delete_does_not_touch_another_source(kb: KbHarnes
         assert await dem_doan(s, kb.clinic_id, b.id) == 1
 
 
-async def test_kb_source_store_clinic_isolation_another_clinic_sees_and_deletes_nothing(kb: KbHarness) -> None:
+async def test_kb_source_store_clinic_isolation_another_clinic_sees_and_deletes_nothing(
+    kb: KbHarness,
+) -> None:
     """(thêm, RLS) phòng khám khác không thấy và không xóa được nguồn"""
     async with kb.session() as s:
         n = await tao_nguon(s, kb.clinic_id, ten="của phòng khám A", loai="text", noi_dung_goc="x")

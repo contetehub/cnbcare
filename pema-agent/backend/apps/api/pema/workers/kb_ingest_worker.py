@@ -42,7 +42,7 @@ async def chay_mot_luot_tat_ca_phong_kham(worker: KbIngestWorker, db: ClinicData
     for clinic_id in clinic_ids:
         try:
             await worker.chay_mot_vong_an_toan(clinic_id)
-        except Exception as err:  # noqa: BLE001 - one clinic must not stop the loop of the others
+        except Exception as err:
             log.error("vòng xử lý kho tri thức thất bại", err=err, clinic_id=str(clinic_id))
     return len(clinic_ids)
 

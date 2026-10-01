@@ -1,7 +1,8 @@
 """Test support of the knowledge-base route tests (``tests/api/routers``). NOT used by running code.
 
 ``KbApi`` bundles an ASGI client on a FastAPI app that holds ONLY the knowledge router, the throwaway Postgres
-and the store behind it. ``build_kb_api_app`` installs a stand-in for the session authentication of package B1:
+and the store behind it. ``build_kb_api_app`` installs a stand-in for the session authentication of
+package B1:
 a middleware that puts ``clinic_id`` / ``user_id`` / ``role`` / ``permissions`` into ``request.state`` from
 ``x-test-*`` headers, which is exactly the context ``lay_ngu_canh_kb`` expects.
 """
@@ -56,7 +57,9 @@ def build_kb_api_app(store: PostgresKnowledgeStore) -> FastAPI:
     app.state.knowledge_store = store
 
     @app.middleware("http")
-    async def gia_lap_xac_thuc(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+    async def gia_lap_xac_thuc(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
         h = request.headers
         if "x-test-clinic" in h:
             request.state.clinic_id = uuid.UUID(h["x-test-clinic"])

@@ -37,7 +37,9 @@ async def test_tai_lieu_trich_ra_rong_typed_text_with_only_a_heading_and_no_body
 ) -> None:
     """nội dung gõ tay CHỈ có heading, không thân bài ("# Chính sách bảo hành") -> hong"""
     async with kb.session() as s:
-        n = await tao_nguon(s, kb.clinic_id, ten="chỉ tiêu đề", loai="text", noi_dung_goc="# Chính sách bảo hành")
+        n = await tao_nguon(
+            s, kb.clinic_id, ten="chỉ tiêu đề", loai="text", noi_dung_goc="# Chính sách bảo hành"
+        )
     sau = await xu_ly(kb, tmp_path, n.id)
     assert sau.trang_thai == "hong", "chữ trích ra KHÔNG rỗng nhưng cắt đoạn ra 0 - phải bị chặn"
     assert "không có nội dung để cắt đoạn" in sau.loi.lower()
@@ -61,10 +63,14 @@ async def test_tai_lieu_trich_ra_rong_an_empty_txt_file_is_hong_not_ready_with_0
     assert "không có nội dung để cắt đoạn" in sau.loi.lower()
 
 
-async def test_tai_lieu_trich_ra_rong_typed_text_of_headings_only_is_hong(kb: KbHarness, tmp_path: Path) -> None:
+async def test_tai_lieu_trich_ra_rong_typed_text_of_headings_only_is_hong(
+    kb: KbHarness, tmp_path: Path
+) -> None:
     """nội dung gõ tay TOÀN heading, không mục nào có thân ("# A\\n\\n## B\\n\\n### C") -> hong"""
     async with kb.session() as s:
-        n = await tao_nguon(s, kb.clinic_id, ten="toàn tiêu đề", loai="text", noi_dung_goc="# A\n\n## B\n\n### C")
+        n = await tao_nguon(
+            s, kb.clinic_id, ten="toàn tiêu đề", loai="text", noi_dung_goc="# A\n\n## B\n\n### C"
+        )
     sau = await xu_ly(kb, tmp_path, n.id)
     assert sau.trang_thai == "hong"
     assert "không có nội dung để cắt đoạn" in sau.loi.lower()
@@ -76,7 +82,11 @@ async def test_tai_lieu_trich_ra_rong_content_with_a_real_body_is_still_ready_th
     """nội dung CÓ thân bài thật thì vẫn san_sang bình thường - phép chặn không quá tay"""
     async with kb.session() as s:
         n = await tao_nguon(
-            s, kb.clinic_id, ten="có thân bài", loai="text", noi_dung_goc="# Bảo hành\n\n12 tháng kể từ ngày mua"
+            s,
+            kb.clinic_id,
+            ten="có thân bài",
+            loai="text",
+            noi_dung_goc="# Bảo hành\n\n12 tháng kể từ ngày mua",
         )
     sau = await xu_ly(kb, tmp_path, n.id)
     assert sau.trang_thai == "san_sang"

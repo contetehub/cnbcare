@@ -36,7 +36,9 @@ async def nap_qua_worker(kb: KbHarness, ten: str, chu: str) -> KbSource:
 
 async def tim(kb: KbHarness, cau_hoi: str, so_luong: int | None = None) -> list[KetQuaKb]:
     async with kb.session() as s:
-        return await tim_trong_kho_tri_thuc(s, kb.clinic_id, cau_hoi=cau_hoi, agent_id=AGENT, so_luong=so_luong)
+        return await tim_trong_kho_tri_thuc(
+            s, kb.clinic_id, cau_hoi=cau_hoi, agent_id=AGENT, so_luong=so_luong
+        )
 
 
 async def test_tra_bang_ten_tai_lieu_the_document_h1_title_finds_the_right_chunk(kb: KbHarness) -> None:

@@ -1,4 +1,4 @@
-﻿# ported from: src/knowledge/kb-source-queries.test.ts
+# ported from: src/knowledge/kb-source-queries.test.ts
 from __future__ import annotations
 
 import asyncio
@@ -95,7 +95,9 @@ async def test_lay_nguon_theo_trang_thai_waiting_list_does_not_pull_the_full_tex
     async with kb.session() as s:
         ds = await lay_nguon_theo_trang_thai(s, kb.clinic_id, "cho_xu_ly")
     assert len(ds) == 1
-    assert "noi_dung_goc" not in {f.name for f in fields(ds[0])}, "kÃ©o toÃ n vÄƒn má»i nguá»“n chá» vÃ o RAM cÃ¹ng lÃºc"
+    assert "noi_dung_goc" not in {f.name for f in fields(ds[0])}, (
+        "kÃ©o toÃ n vÄƒn má»i nguá»“n chá» vÃ o RAM cÃ¹ng lÃºc"
+    )
 
 
 async def test_lay_nguon_theo_trang_thai_still_returns_the_other_metadata_fields(kb: KbHarness) -> None:

@@ -10,7 +10,8 @@ Forced deviations:
   inside the receive channel could do this job. The ceiling is read again at every request
   (``KB_MAX_FILE_MB``): changing it on the dashboard takes effect at once;
 * the Zod schemas (``tenNguonSchema``, ``textSourceSchema``, ``putAgentSourcesSchema``,
-  ``putSourceAgentsSchema``, ``chunksQuerySchema``) are the pydantic DTOs of ``pema_contracts`` plus the checks
+  ``putSourceAgentsSchema``, ``chunksQuerySchema``) are the pydantic DTOs of ``pema_contracts`` plus the
+  checks
   of ``postgres_knowledge_store`` (name length, 500 ids x 64 characters, 200 agents) - the contract DTOs
   cannot carry the original's list bounds without a contract change, so the store enforces them;
 * new: ``KbRequestContext`` / ``cap_quyen`` - the original had one dashboard password and no tenants. The
@@ -20,9 +21,9 @@ Forced deviations:
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Callable, Collection, Coroutine
 from dataclasses import dataclass
-from typing import Final
+from typing import Any, Final
 from uuid import UUID
 
 from fastapi import Request, Response
@@ -76,16 +77,14 @@ def gioi_han_body(method: str, path_template: str) -> GioiHanBody | None:
         max_mb = get_tuning_int("KB_MAX_FILE_MB")
         return GioiHanBody(max_mb * 1024 * 1024, f"Nội dung vượt quá {max_mb}MB")
     if method == "PUT":
-        return GioiHanBody(
-            TRAN_BODY_GAN_NGUON_KB * 1024, f"Danh sách vượt quá {TRAN_BODY_GAN_NGUON_KB}KB"
-        )
+        return GioiHanBody(TRAN_BODY_GAN_NGUON_KB * 1024, f"Danh sách vượt quá {TRAN_BODY_GAN_NGUON_KB}KB")
     return GioiHanBody(TRAN_BODY_NHO_KB * 1024, f"Nội dung vượt quá {TRAN_BODY_NHO_KB}KB")
 
 
 class KbBodyLimitRoute(APIRoute):
     """Cut an over-ceiling body at the reading layer, before FastAPI parses it (see the module docstring)."""
 
-    def get_route_handler(self) -> Callable[[Request], Awaitable[Response]]:
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         original = super().get_route_handler()
 
         async def handler(request: Request) -> Response:
@@ -154,7 +153,8 @@ def cap_quyen(ctx: KbRequestContext, permission: Permission) -> None:
 
 
 def lay_store(request: Request) -> PostgresKnowledgeStore:
-    """The knowledge store of the application, put on ``app.state.knowledge_store`` by the composition root."""
+    """The knowledge store of the application, put on ``app.state.knowledge_store`` by the composition
+    root."""
     store = getattr(request.app.state, "knowledge_store", None)
     if not isinstance(store, PostgresKnowledgeStore):
         raise DomainError(ErrorCode.INTERNAL, "Kho tri thức chưa được khởi tạo.")

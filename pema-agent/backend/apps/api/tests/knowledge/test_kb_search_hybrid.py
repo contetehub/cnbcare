@@ -80,7 +80,9 @@ async def gan(kb: KbHarness, source_ids: list[str]) -> None:
 async def test_hybrid_vector_side_finds_a_paraphrase_the_keyword_side_cannot(kb: KbHarness) -> None:
     """vector tìm ra đoạn đồng nghĩa mà từ khóa không thể (không chung từ nào)"""
     embedder = ConceptEmbedder()
-    id_kieng = await nap(kb, "Hướng dẫn sau thủ thuật", "Hạn chế tiếp xúc ánh sáng mặt trời trong một tuần.", embedder)
+    id_kieng = await nap(
+        kb, "Hướng dẫn sau thủ thuật", "Hạn chế tiếp xúc ánh sáng mặt trời trong một tuần.", embedder
+    )
     id_khac = await nap(kb, "Giờ làm việc", "Phòng khám mở cửa từ tám giờ sáng.", embedder)
     await gan(kb, [id_kieng, id_khac])
 
@@ -88,7 +90,9 @@ async def test_hybrid_vector_side_finds_a_paraphrase_the_keyword_side_cannot(kb:
     async with kb.session() as s:
         chi_tu_khoa = await tim_trong_kho_tri_thuc(s, kb.clinic_id, cau_hoi=cau_hoi, agent_id=AGENT)
         vector = (await embedder.embed([cau_hoi]))[0]
-        lai = await tim_trong_kho_tri_thuc(s, kb.clinic_id, cau_hoi=cau_hoi, agent_id=AGENT, vector_cau_hoi=vector)
+        lai = await tim_trong_kho_tri_thuc(
+            s, kb.clinic_id, cau_hoi=cau_hoi, agent_id=AGENT, vector_cau_hoi=vector
+        )
     assert chi_tu_khoa == [], "tiền đề: câu hỏi không chung từ nào với tài liệu"
     assert [k.source_id for k in lai] == [id_kieng]
 
@@ -103,13 +107,17 @@ async def test_hybrid_an_item_found_by_both_sides_outranks_an_item_found_by_one(
     cau_hoi = "sau laser tránh gì"
     async with kb.session() as s:
         vector = (await embedder.embed([cau_hoi]))[0]
-        kq = await tim_trong_kho_tri_thuc(s, kb.clinic_id, cau_hoi=cau_hoi, agent_id=AGENT, vector_cau_hoi=vector)
+        kq = await tim_trong_kho_tri_thuc(
+            s, kb.clinic_id, cau_hoi=cau_hoi, agent_id=AGENT, vector_cau_hoi=vector
+        )
     assert kq[0].source_id == ca_hai
     assert {k.source_id for k in kq} == {ca_hai, chi_tu_khoa}
     assert kq[0].diem > kq[1].diem
 
 
-async def test_hybrid_vector_search_is_confined_to_the_sources_of_the_agent_default_deny(kb: KbHarness) -> None:
+async def test_hybrid_vector_search_is_confined_to_the_sources_of_the_agent_default_deny(
+    kb: KbHarness,
+) -> None:
     """vector cũng chỉ tìm trong nguồn được gán cho agent (mặc định đóng)"""
     embedder = ConceptEmbedder()
     cua_agent = await nap(kb, "Của agent", "Thoa kem dưỡng ẩm hai lần mỗi ngày.", embedder)
@@ -118,13 +126,19 @@ async def test_hybrid_vector_search_is_confined_to_the_sources_of_the_agent_defa
     await gan(kb, [cua_agent])
     async with kb.session() as s:
         vector = (await embedder.embed(["loại thuốc bôi nào"]))[0]
-        kq = await tim_trong_kho_tri_thuc(s, kb.clinic_id, cau_hoi="loại thuốc bôi nào", agent_id=AGENT, vector_cau_hoi=vector)
+        kq = await tim_trong_kho_tri_thuc(
+            s, kb.clinic_id, cau_hoi="loại thuốc bôi nào", agent_id=AGENT, vector_cau_hoi=vector
+        )
     assert [k.source_id for k in kq] == [cua_agent]
     kb.kb_database.add_agent("agent-chua-gan")
     async with kb.session() as s:
         assert (
             await tim_trong_kho_tri_thuc(
-                s, kb.clinic_id, cau_hoi="loại thuốc bôi nào", agent_id="agent-chua-gan", vector_cau_hoi=vector
+                s,
+                kb.clinic_id,
+                cau_hoi="loại thuốc bôi nào",
+                agent_id="agent-chua-gan",
+                vector_cau_hoi=vector,
             )
             == []
         )
@@ -137,7 +151,9 @@ async def test_hybrid_chunks_without_a_vector_are_still_found_by_the_keyword_sid
     await gan(kb, [khong_vector])
     async with kb.session() as s:
         vector = (await embedder.embed(["hẹn tái khám"]))[0]
-        kq = await tim_trong_kho_tri_thuc(s, kb.clinic_id, cau_hoi="hẹn tái khám", agent_id=AGENT, vector_cau_hoi=vector)
+        kq = await tim_trong_kho_tri_thuc(
+            s, kb.clinic_id, cau_hoi="hẹn tái khám", agent_id=AGENT, vector_cau_hoi=vector
+        )
     assert [k.source_id for k in kq] == [khong_vector]
 
 

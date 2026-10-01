@@ -56,6 +56,7 @@ ROLE_DUYET_NGUON = frozenset({"doctor", "owner"})
 """Roles that may sign a source off for the ``patient_channel`` profile (the doctor of the team, or the
 clinic owner)."""
 
+
 def _ngu_canh(request: Request, permission: Permission) -> KbRequestContext:
     ctx = lay_ngu_canh_kb(request)
     cap_quyen(ctx, permission)
@@ -140,11 +141,14 @@ async def delete_kb_source(request: Request, source_id: str) -> None:
 
 
 @router.get("/sources/{source_id}/chunks", response_model=list[KbChunk], summary="Chunks of a source")
-async def list_kb_chunks(request: Request, source_id: str, limit: Limit = 50, offset: Offset = 0) -> list[KbChunk]:
+async def list_kb_chunks(
+    request: Request, source_id: str, limit: Limit = 50, offset: Offset = 0
+) -> list[KbChunk]:
     ctx = _ngu_canh(request, Permission.KB_READ)
     if limit > SO_DOAN_TOI_DA_MOI_TRANG:
         raise DomainError(
-            ErrorCode.VALIDATION_FAILED, f"Tham số phân trang không hợp lệ (limit tối đa {SO_DOAN_TOI_DA_MOI_TRANG})"
+            ErrorCode.VALIDATION_FAILED,
+            f"Tham số phân trang không hợp lệ (limit tối đa {SO_DOAN_TOI_DA_MOI_TRANG})",
         )
     return await lay_store(request).list_chunks(ctx.clinic_id, source_id, offset=offset, limit=limit)
 

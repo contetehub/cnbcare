@@ -1,4 +1,4 @@
-# ported from: src/config/kb-extract-timeout-boot-guard.test.ts (and the guard at the end of src/config/env.ts)
+# ported from: src/config/kb-extract-timeout-boot-guard.test.ts (guard at the end of src/config/env.ts)
 """Boot guard for ``KB_EXTRACT_TIMEOUT_MS`` in the environment.
 
 Why it exists (original): the schema floor of this variable was lowered (100 ms) ONLY so a test can reach a
@@ -44,7 +44,9 @@ def kiem_tra_kb_extract_timeout(environ: Mapping[str, str] | None = None) -> Non
     try:
         gia_tri = int(raw)
     except ValueError:
-        raise CauHinhKhongHopLeError(f"{CHIA_KHOA} phải là số nguyên (mili giây), nhận được {raw!r}") from None
+        raise CauHinhKhongHopLeError(
+            f"{CHIA_KHOA} phải là số nguyên (mili giây), nhận được {raw!r}"
+        ) from None
     if gia_tri < san or gia_tri > tran:
         raise CauHinhKhongHopLeError(
             f"{CHIA_KHOA}={gia_tri} nằm ngoài khoảng cho phép {san}-{tran} mili giây "

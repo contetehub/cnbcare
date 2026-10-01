@@ -33,14 +33,24 @@ async def test_the_worker_stores_one_vector_per_chunk_when_an_embedder_is_config
     """có embedder thì mỗi đoạn có đúng một vector 1024 chiều"""
     async with kb.session() as s:
         n = await tao_nguon(
-            s, kb.clinic_id, ten="Sau laser", loai="text", noi_dung_goc="# Da\n\nTránh nắng.\n\n# Thuốc\n\nThoa kem."
+            s,
+            kb.clinic_id,
+            ten="Sau laser",
+            loai="text",
+            noi_dung_goc="# Da\n\nTránh nắng.\n\n# Thuốc\n\nThoa kem.",
         )
-    await KbIngestWorker(kb.db, data_dir=tmp_path, embedder=HashingEmbeddingClient(), cai_dat=CAI_DAT).xu_ly_mot_vong(
-        kb.clinic_id
+    await KbIngestWorker(
+        kb.db, data_dir=tmp_path, embedder=HashingEmbeddingClient(), cai_dat=CAI_DAT
+    ).xu_ly_mot_vong(kb.clinic_id)
+    assert (
+        kb.kb_database.scalar("SELECT status FROM agent.kb_document WHERE id = :id", {"id": n.id})
+        == "san_sang"
     )
-    assert kb.kb_database.scalar("SELECT status FROM agent.kb_document WHERE id = :id", {"id": n.id}) == "san_sang"
     assert kb.kb_database.scalar("SELECT count(*) FROM agent.kb_chunk WHERE embedding IS NOT NULL") == 2
-    assert kb.kb_database.scalar("SELECT vector_dims(embedding) FROM agent.kb_chunk LIMIT 1") == KB_EMBEDDING_DIMENSIONS
+    assert (
+        kb.kb_database.scalar("SELECT vector_dims(embedding) FROM agent.kb_chunk LIMIT 1")
+        == KB_EMBEDDING_DIMENSIONS
+    )
 
 
 async def test_a_down_embedding_service_does_not_fail_the_source_chunks_are_stored_without_vectors(

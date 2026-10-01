@@ -70,7 +70,17 @@ async def test_embed_refuses_a_wrong_dimension_a_wrong_count_and_a_server_error(
 
 def test_only_clinic_internal_addresses_are_accepted_by_default() -> None:
     """chỉ nhận địa chỉ trong mạng nội bộ: loopback, riêng tư, Tailscale, tên không chấm; chặn địa chỉ công cộng"""
-    for host in ("localhost", "127.0.0.1", "192.168.1.20", "10.0.0.5", "100.101.102.103", "ollama", "gpu.ts.net", "pc.local", "::1"):
+    for host in (
+        "localhost",
+        "127.0.0.1",
+        "192.168.1.20",
+        "10.0.0.5",
+        "100.101.102.103",
+        "ollama",
+        "gpu.ts.net",
+        "pc.local",
+        "::1",
+    ):
         assert la_dia_chi_noi_bo(host), host
     for host in ("api.openai.com", "8.8.8.8", "embeddings.example.com", ""):
         assert not la_dia_chi_noi_bo(host), host

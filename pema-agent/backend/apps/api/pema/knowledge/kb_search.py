@@ -96,7 +96,13 @@ async def tim_theo_vector(
                 "AND (c.embedding <=> CAST(:v AS vector)) <= :max_d "
                 "ORDER BY (c.embedding <=> CAST(:v AS vector)) + 0, c.id LIMIT :n"
             ),
-            {"c": clinic_id, "ids": source_ids, "v": vector_literal(vector_cau_hoi), "n": so_luong, "max_d": khoang_cach_toi_da},
+            {
+                "c": clinic_id,
+                "ids": source_ids,
+                "v": vector_literal(vector_cau_hoi),
+                "n": so_luong,
+                "max_d": khoang_cach_toi_da,
+            },
         )
     ).all()
     return [KetQuaFts(chunk_id=int(r[0])) for r in rows]

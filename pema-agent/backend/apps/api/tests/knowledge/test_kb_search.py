@@ -34,7 +34,10 @@ async def nap_nguon(kb: KbHarness, ten: str, noi_dungs: list[str], agent: str = 
     async with kb.session() as s:
         nguon = await tao_nguon(s, kb.clinic_id, ten=ten, loai="text", noi_dung_goc="\n\n".join(noi_dungs))
         await luu_doan(
-            s, kb.clinic_id, nguon.id, [DoanMoi(thu_tu=i, tieu_de="", noi_dung=nd) for i, nd in enumerate(noi_dungs)]
+            s,
+            kb.clinic_id,
+            nguon.id,
+            [DoanMoi(thu_tu=i, tieu_de="", noi_dung=nd) for i, nd in enumerate(noi_dungs)],
         )
     return nguon
 
@@ -47,7 +50,9 @@ async def gan(kb: KbHarness, agent: str, source_ids: list[str]) -> None:
 
 async def tim(kb: KbHarness, cau_hoi: str, agent: str = AGENT, so_luong: int | None = None) -> list[KetQuaKb]:
     async with kb.session() as s:
-        return await tim_trong_kho_tri_thuc(s, kb.clinic_id, cau_hoi=cau_hoi, agent_id=agent, so_luong=so_luong)
+        return await tim_trong_kho_tri_thuc(
+            s, kb.clinic_id, cau_hoi=cau_hoi, agent_id=agent, so_luong=so_luong
+        )
 
 
 async def test_tim_trong_kho_tri_thuc_keyword_three_customer_style_questions_rank_the_right_chunk_first(
@@ -73,9 +78,7 @@ async def test_tim_trong_kho_tri_thuc_keyword_opening_hours_question_ranks_the_r
     nguon = await nap_nguon(kb, "chăm sóc khách hàng", TAI_LIEU)
     await gan(kb, AGENT, [nguon.id])
     kq = await tim(kb, "mấy giờ đóng cửa", so_luong=2)
-    assert re.search("Giờ làm việc", kq[0].noi_dung), (
-        f"top 2 thực tế: {[x.noi_dung[:30] for x in kq]}"
-    )
+    assert re.search("Giờ làm việc", kq[0].noi_dung), f"top 2 thực tế: {[x.noi_dung[:30] for x in kq]}"
 
 
 async def test_tim_trong_kho_tri_thuc_keyword_a_question_of_words_with_d_stroke_still_finds_the_right_chunk(
@@ -120,7 +123,9 @@ async def test_tim_trong_kho_tri_thuc_isolation_the_source_filter_is_in_the_sql_
     # LONGER chunk in the enabled one. Filtering after taking the top-5 would push the right chunk out.
     await nap_nguon(kb, "nguồn nhiễu", ["Bảo hành."] * 30)
     nguon_dung = await nap_nguon(
-        kb, "nguồn đúng", ["Bảo hành 12 tháng cho mọi sản phẩm, đổi mới trong 30 ngày đầu nếu lỗi nhà sản xuất."]
+        kb,
+        "nguồn đúng",
+        ["Bảo hành 12 tháng cho mọi sản phẩm, đổi mới trong 30 ngày đầu nếu lỗi nhà sản xuất."],
     )
     await gan(kb, AGENT, [nguon_dung.id])
 

@@ -38,7 +38,9 @@ async def test_kb_chunk_store_save_twice_leaves_no_stale_full_text_entry(kb: KbH
         await luu_doan(s, kb.clinic_id, id_, [DoanMoi(0, "", "bản mới")])
     # The full-text vector is a generated column of the chunk row: the old text cannot still be searchable.
     cu = kb.kb_database.scalar("SELECT count(*) FROM agent.kb_chunk WHERE tsv @@ to_tsquery('simple', 'cu')")
-    moi = kb.kb_database.scalar("SELECT count(*) FROM agent.kb_chunk WHERE tsv @@ to_tsquery('simple', 'moi')")
+    moi = kb.kb_database.scalar(
+        "SELECT count(*) FROM agent.kb_chunk WHERE tsv @@ to_tsquery('simple', 'moi')"
+    )
     assert (cu, moi) == (0, 1), "chỉ mục toàn văn của lần lưu đầu phải biến mất khi lưu đè lần hai"
 
 
@@ -61,7 +63,9 @@ async def test_kb_chunk_store_the_heading_also_enters_the_folded_column(kb: KbHa
     assert "Chinh sach doi tra" in folded
 
 
-async def test_kb_chunk_store_folded_column_is_tokenised_punctuation_never_glues_numbers(kb: KbHarness) -> None:
+async def test_kb_chunk_store_folded_column_is_tokenised_punctuation_never_glues_numbers(
+    kb: KbHarness,
+) -> None:
     """(thêm) cột phang tách từ như unicode61: '20.000đ' ra hai từ '20' và '000d'"""
     id_ = await _nguon(kb)
     async with kb.session() as s:
@@ -98,12 +102,17 @@ async def test_kb_chunk_store_embeddings_must_match_the_chunk_count(kb: KbHarnes
     assert co_vector is True
 
 
-async def test_lay_doan_theo_id_returns_in_the_order_of_the_ids_passed_not_the_sql_order(kb: KbHarness) -> None:
+async def test_lay_doan_theo_id_returns_in_the_order_of_the_ids_passed_not_the_sql_order(
+    kb: KbHarness,
+) -> None:
     """trả về đúng thứ tự của ids truyền vào, không theo thứ tự SQL"""
     id_ = await _nguon(kb)
     async with kb.session() as s:
         await luu_doan(
-            s, kb.clinic_id, id_, [DoanMoi(0, "", "đoạn A"), DoanMoi(1, "", "đoạn B"), DoanMoi(2, "", "đoạn C")]
+            s,
+            kb.clinic_id,
+            id_,
+            [DoanMoi(0, "", "đoạn A"), DoanMoi(1, "", "đoạn B"), DoanMoi(2, "", "đoạn C")],
         )
         ids = [r[0] for r in (await s.execute(text("SELECT id FROM agent.kb_chunk ORDER BY id"))).all()]
         a, b, c = ids

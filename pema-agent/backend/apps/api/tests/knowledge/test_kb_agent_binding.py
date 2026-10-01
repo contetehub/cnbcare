@@ -106,7 +106,9 @@ async def test_agent_cua_nguon_returns_only_agents_bound_to_exactly_this_source(
         assert await agent_cua_nguon(s, kb.clinic_id, n1.id) == ["a1"]
 
 
-async def test_dat_agent_cho_nguon_reverse_direction_replaces_and_only_touches_this_source(kb: KbHarness) -> None:
+async def test_dat_agent_cho_nguon_reverse_direction_replaces_and_only_touches_this_source(
+    kb: KbHarness,
+) -> None:
     """(từ kb-routes.test) gán ngược THAY THẾ và chỉ đụng nguồn đang gán, không xóa gán của nguồn khác"""
     n1, n2 = await _hai_nguon(kb)
     kb.kb_database.add_agent("ban-hang")
@@ -117,7 +119,9 @@ async def test_dat_agent_cho_nguon_reverse_direction_replaces_and_only_touches_t
         assert await agent_cua_nguon(s, kb.clinic_id, n1.id) == ["ban-hang", "ho-tro"]
         assert sorted(await nguon_cua_agent(s, kb.clinic_id, "ban-hang")) == sorted([n1.id, n2.id])
         await dat_agent_cho_nguon(s, kb.clinic_id, n1.id, [])
-        assert await agent_cua_nguon(s, kb.clinic_id, n1.id) == [], "cộng dồn thì gỡ quyền không bao giờ có tác dụng"
+        assert await agent_cua_nguon(s, kb.clinic_id, n1.id) == [], (
+            "cộng dồn thì gỡ quyền không bao giờ có tác dụng"
+        )
 
 
 async def test_dem_agent_theo_nguon_counts_per_source_and_an_unbound_source_has_no_key(kb: KbHarness) -> None:

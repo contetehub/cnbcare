@@ -90,7 +90,7 @@ class CaiDatIngest:
         )
 
 
-def _khoa_advisory(clinic_id: UUID) -> int:
+def khoa_advisory(clinic_id: UUID) -> int:
     digest = hashlib.blake2b(f"kb-ingest:{clinic_id}".encode(), digest_size=8).digest()
     return int.from_bytes(digest, "big", signed=True)
 
@@ -263,7 +263,7 @@ class KbIngestWorker:
         """A Postgres advisory lock for the pass of ONE clinic, on a dedicated connection held for the whole
         pass; yields ``False`` when another process already holds it."""
         async with self._db.engine.connect() as conn:
-            khoa = _khoa_advisory(clinic_id)
+            khoa = khoa_advisory(clinic_id)
             lay_duoc = bool(
                 (await conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": khoa})).scalar()
             )

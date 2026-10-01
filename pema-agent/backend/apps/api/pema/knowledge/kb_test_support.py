@@ -30,8 +30,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pema.core.db import ClinicDatabase
 
 API_DIR = Path(__file__).resolve().parents[2]
-BE_PASSWORD = "be-app-test-secret"
-WORKER_PASSWORD = "agent-worker-test-secret"
+BE_PASSWORD = "be-app-test-secret"  # noqa: S105 - throwaway test database
+WORKER_PASSWORD = "agent-worker-test-secret"  # noqa: S105 - throwaway test database
 
 
 def database_url_for_tests() -> str | None:
@@ -66,7 +66,11 @@ class KbTestDatabase:
 
     def role_url(self, role: str) -> str:
         password = BE_PASSWORD if role == "be_app" else WORKER_PASSWORD
-        return make_url(self.admin_url).set(username=role, password=password).render_as_string(hide_password=False)
+        return (
+            make_url(self.admin_url)
+            .set(username=role, password=password)
+            .render_as_string(hide_password=False)
+        )
 
     @property
     def worker_url(self) -> str:
@@ -103,7 +107,12 @@ class KbTestDatabase:
         self.execute(
             "INSERT INTO agent.agents (clinic_id, id, name, policy_profile) "
             "VALUES (:c, :id, :name, :p) ON CONFLICT DO NOTHING",
-            {"c": clinic_id or self.clinic_id, "id": agent_id, "name": f"Agent {agent_id}", "p": policy_profile},
+            {
+                "c": clinic_id or self.clinic_id,
+                "id": agent_id,
+                "name": f"Agent {agent_id}",
+                "p": policy_profile,
+            },
         )
 
     def delete_agent(self, agent_id: str) -> None:

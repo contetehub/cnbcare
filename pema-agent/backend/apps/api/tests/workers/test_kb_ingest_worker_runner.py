@@ -23,12 +23,16 @@ def trang_thai(kb: KbHarness, id_: str) -> object:
     return kb.kb_database.scalar("SELECT status FROM agent.kb_document WHERE id = :id", {"id": id_})
 
 
-async def test_the_loop_processes_a_source_of_each_clinic_then_stops_on_the_event(kb: KbHarness, tmp_path: Path) -> None:
+async def test_the_loop_processes_a_source_of_each_clinic_then_stops_on_the_event(
+    kb: KbHarness, tmp_path: Path
+) -> None:
     """vòng lặp xử lý nguồn của MỖI phòng khám rồi dừng khi có tín hiệu"""
     async with kb.session() as s:
         a = await tao_nguon(s, kb.clinic_id, ten="a", loai="text", noi_dung_goc="# A\n\nthân bài của phòng A")
     async with kb.session(kb.other_clinic_id) as s:
-        b = await tao_nguon(s, kb.other_clinic_id, ten="b", loai="text", noi_dung_goc="# B\n\nthân bài của phòng B")
+        b = await tao_nguon(
+            s, kb.other_clinic_id, ten="b", loai="text", noi_dung_goc="# B\n\nthân bài của phòng B"
+        )
     worker = KbIngestWorker(kb.db, data_dir=tmp_path, cai_dat=CAI_DAT)
     stop = asyncio.Event()
     chay = asyncio.create_task(chay_mai_mai(worker, kb.db, stop, tick_s=0.05))
@@ -39,7 +43,9 @@ async def test_the_loop_processes_a_source_of_each_clinic_then_stops_on_the_even
     # A source added AFTER boot is picked up by a later tick, not only by the first pass.
     async with kb.session() as s:
         c = await tao_nguon(s, kb.clinic_id, ten="c", loai="text", noi_dung_goc="# C\n\nthân bài thêm sau")
-    await doi_cho_den_khi(lambda: trang_thai(kb, c.id) == "san_sang", WaitOptions(mo_ta="nguồn thêm sau", tran_ms=60_000))
+    await doi_cho_den_khi(
+        lambda: trang_thai(kb, c.id) == "san_sang", WaitOptions(mo_ta="nguồn thêm sau", tran_ms=60_000)
+    )
     stop.set()
     await asyncio.wait_for(chay, timeout=30)
 

@@ -13,11 +13,16 @@ proof the ceilings work, not a hole of the test.
 from __future__ import annotations
 
 import re
+from collections.abc import Generator
 from pathlib import Path
 
 import pytest
 
-from pema.config.runtime_tuning_settings import StaticTuningProvider, install_tuning_provider, reset_tuning_provider
+from pema.config.runtime_tuning_settings import (
+    StaticTuningProvider,
+    install_tuning_provider,
+    reset_tuning_provider,
+)
 from pema.knowledge.kb_ingest_worker import CaiDatIngest, KbIngestWorker
 from pema.knowledge.kb_source_queries import gianh_nguon_cho_xu_ly
 from pema.knowledge.kb_source_store import KbSource, lay_nguon, tao_nguon
@@ -27,9 +32,9 @@ pytestmark = pytest.mark.db
 
 
 @pytest.fixture(autouse=True)
-def _tuning_sach() -> None:
+def _tuning_sach() -> Generator[None]:
     reset_tuning_provider()
-    yield  # type: ignore[misc]
+    yield
     reset_tuning_provider()
 
 
@@ -114,9 +119,13 @@ async def test_go_nguon_ket_dau_tick_runs_every_tick_through_chay_mot_vong_an_to
     # The stick happens BETWEEN two ticks - the real case: a worker killed by its deadline, the catch leaves
     # dang_xu_ly and waits for the next tick to judge.
     async with kb.session() as s:
-        n = await tao_nguon(s, kb.clinic_id, ten="kẹt giữa hai tick", loai="text", noi_dung_goc="# Giờ mở cửa\n\n8h - 21h")
+        n = await tao_nguon(
+            s, kb.clinic_id, ten="kẹt giữa hai tick", loai="text", noi_dung_goc="# Giờ mở cửa\n\n8h - 21h"
+        )
     assert await gianh(kb, n.id) is True
-    assert (await lay(kb, n.id)).trang_thai == "dang_xu_ly", "tiền đề: nguồn phải đang kẹt dang_xu_ly trước tick 2"
+    assert (await lay(kb, n.id)).trang_thai == "dang_xu_ly", (
+        "tiền đề: nguồn phải đang kẹt dang_xu_ly trước tick 2"
+    )
 
     await worker.chay_mot_vong_an_toan(kb.clinic_id)  # tick 2 (periodic, not boot)
 
@@ -131,22 +140,22 @@ async def test_chay_mot_vong_an_toan_a_second_process_holding_the_clinic_lock_ma
     kb: KbHarness, tmp_path: Path
 ) -> None:
     """(thêm) khóa advisory theo phòng khám: tiến trình khác đang chạy vòng thì vòng này bỏ qua, không đụng nguồn"""
-    from sqlalchemy import text  # noqa: PLC0415
+    from sqlalchemy import text
 
-    from pema.knowledge.kb_ingest_worker import _khoa_advisory  # noqa: PLC0415
+    from pema.knowledge.kb_ingest_worker import khoa_advisory
 
     async with kb.session() as s:
         n = await tao_nguon(s, kb.clinic_id, ten="x", loai="text", noi_dung_goc="# A\n\nthân bài")
         await s.execute(text("SELECT 1"))
     with kb.kb_database.admin_engine.connect() as giu:
-        giu.execute(text("SELECT pg_advisory_lock(:k)"), {"k": _khoa_advisory(kb.clinic_id)})
+        giu.execute(text("SELECT pg_advisory_lock(:k)"), {"k": khoa_advisory(kb.clinic_id)})
         try:
-            await KbIngestWorker(kb.db, data_dir=tmp_path, cai_dat=CaiDatIngest.tu_tuning()).chay_mot_vong_an_toan(
-                kb.clinic_id
-            )
+            await KbIngestWorker(
+                kb.db, data_dir=tmp_path, cai_dat=CaiDatIngest.tu_tuning()
+            ).chay_mot_vong_an_toan(kb.clinic_id)
             assert (await lay(kb, n.id)).trang_thai == "cho_xu_ly", "vòng bị khóa thì không được đụng nguồn"
         finally:
-            giu.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": _khoa_advisory(kb.clinic_id)})
+            giu.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": khoa_advisory(kb.clinic_id)})
     await KbIngestWorker(kb.db, data_dir=tmp_path, cai_dat=CaiDatIngest.tu_tuning()).chay_mot_vong_an_toan(
         kb.clinic_id
     )

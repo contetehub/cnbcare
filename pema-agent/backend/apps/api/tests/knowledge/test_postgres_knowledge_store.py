@@ -24,7 +24,9 @@ def tao_store(kb: KbHarness, tmp_path: Path) -> PostgresKnowledgeStore:
     return PostgresKnowledgeStore(kb.db, data_dir=tmp_path)
 
 
-async def test_store_text_source_never_returns_its_raw_text_and_starts_pending(kb: KbHarness, tmp_path: Path) -> None:
+async def test_store_text_source_never_returns_its_raw_text_and_starts_pending(
+    kb: KbHarness, tmp_path: Path
+) -> None:
     """nguồn gõ tay: không bao giờ trả lại toàn văn, trạng thái đầu là cho_xu_ly"""
     store = tao_store(kb, tmp_path)
     nguon = await store.create_text_source(kb.clinic_id, name="Giờ làm việc", text="8h - 21h mỗi ngày")
@@ -143,7 +145,9 @@ async def test_store_bindings_validate_both_sides_and_replace(kb: KbHarness, tmp
     assert e5.value.code is ErrorCode.VALIDATION_FAILED
 
 
-async def test_store_patient_channel_agent_cites_only_doctor_approved_sources(kb: KbHarness, tmp_path: Path) -> None:
+async def test_store_patient_channel_agent_cites_only_doctor_approved_sources(
+    kb: KbHarness, tmp_path: Path
+) -> None:
     """agent patient_channel chỉ trích nguồn đã được bác sĩ duyệt; staff_assistant thì không bị chặn"""
     store = tao_store(kb, tmp_path)
     nguon = await store.create_text_source(
@@ -165,16 +169,31 @@ async def test_store_patient_channel_agent_cites_only_doctor_approved_sources(kb
     duyet = await store.get_source(kb.clinic_id, nguon.id)
     assert duyet is not None
     assert duyet.approved_by_clinical_owner is True
-    assert kb.kb_database.scalar("SELECT approved_by FROM agent.kb_document WHERE id = :id", {"id": nguon.id}) == bac_si
+    assert (
+        kb.kb_database.scalar("SELECT approved_by FROM agent.kb_document WHERE id = :id", {"id": nguon.id})
+        == bac_si
+    )
 
     # a caller that knows the effective profile can force the strict rule on a staff agent too
-    assert len(await store.search(kb.clinic_id, question="tránh nắng", agent_id="tro-ly-nhan-vien", chi_da_duyet=True)) == 1
+    assert (
+        len(
+            await store.search(
+                kb.clinic_id, question="tránh nắng", agent_id="tro-ly-nhan-vien", chi_da_duyet=True
+            )
+        )
+        == 1
+    )
     await store.set_approved(kb.clinic_id, nguon.id, False, by_user=bac_si)
     assert await store.search(kb.clinic_id, question="tránh nắng", agent_id="bot-benh-nhan") == []
-    assert kb.kb_database.scalar("SELECT approved_by FROM agent.kb_document WHERE id = :id", {"id": nguon.id}) is None
+    assert (
+        kb.kb_database.scalar("SELECT approved_by FROM agent.kb_document WHERE id = :id", {"id": nguon.id})
+        is None
+    )
 
 
-async def test_store_clinic_boundary_another_clinic_sees_nothing_and_cannot_search(kb: KbHarness, tmp_path: Path) -> None:
+async def test_store_clinic_boundary_another_clinic_sees_nothing_and_cannot_search(
+    kb: KbHarness, tmp_path: Path
+) -> None:
     """ranh giới phòng khám (RLS): phòng khác không thấy, không tìm ra, không sửa được"""
     store = tao_store(kb, tmp_path)
     nguon = await store.create_text_source(kb.clinic_id, name="Của phòng khám A", text="Tránh nắng.")
