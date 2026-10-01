@@ -22,7 +22,7 @@ from pema_contracts.channel import (
 )
 from pema_contracts.errors import ErrorCode
 
-SECRET = "s3cret-token-for-tests"  # noqa: S105
+SECRET = "s3cret-token-for-tests"
 
 
 def channel(client: BotApiClient | None = None) -> tuple[ZaloBotChannel, FakeBotClient]:
@@ -32,8 +32,8 @@ def channel(client: BotApiClient | None = None) -> tuple[ZaloBotChannel, FakeBot
 
 async def test_khong_xin_server_dung_markdown_chu_toi_day_da_het_markdown_roi() -> None:
     """KHÔNG xin server dựng markdown - chữ tới đây đã hết markdown rồi"""
-    # The reply path strips the marks into a ``Style[]``; asking the server to build markdown here could only REMOVE
-    # characters (``_`` in file names, ``[`` in source labels), never add anything.
+    # The reply path strips the marks into a ``Style[]``; asking the server to build markdown here could only
+    # REMOVE characters (``_`` in file names, ``[`` in source labels), never add anything.
     kenh, client = channel()
     result = await kenh.send_text("c1", "file bao_gia_2026.pdf")
     assert result.status is SendStatus.SENT
@@ -56,8 +56,9 @@ async def test_vut_styles_va_quote_bot_api_khong_hieu_hai_truong_do() -> None:
 
 async def test_khai_tran_2000_ky_tu_cua_bot_api_khong_dung_chung_tran_zca_js() -> None:
     """khai trần 2000 ký tự của Bot API, không dùng chung trần zca-js"""
-    # ``ZALO_MAX_MESSAGE_CHARS`` goes up to 4000 on the dashboard. Sharing it would make a widening for the personal
-    # channel lose whole bot replies (the server refuses the entire message, measured: 2001 characters rejected).
+    # ``ZALO_MAX_MESSAGE_CHARS`` goes up to 4000 on the dashboard. Sharing it would make a widening for the
+    # personal channel lose whole bot replies (the server refuses the entire message, measured: 2001
+    # characters rejected).
     kenh, client = channel()
     assert kenh.capabilities().max_text_length == 2000
     assert kenh.capabilities().supports_formatting is False
@@ -96,8 +97,8 @@ async def test_dau_dang_nhap_ban_ngay_roi_lap_va_dung_that_su_dung() -> None:
 
 async def test_send_chat_action_nem_dong_bo_cung_khong_lam_vo_vong() -> None:
     """sendChatAction NÉM ĐỒNG BỘ cũng không làm vỡ vòng"""
-    # A ``.catch`` only covers a promise. A raise before the coroutine is returned escapes the timer callback and
-    # becomes an uncaught error.
+    # A ``.catch`` only covers a promise. A raise before the coroutine is returned escapes the timer callback
+    # and becomes an uncaught error.
     calls = 0
 
     class SyncRaises:
@@ -123,7 +124,8 @@ async def test_loi_api_tra_ket_qua_bi_tu_choi_khong_nem_va_khong_chua_noi_dung_t
 
 
 async def test_verify_webhook_so_sanh_hang_so_khong_phan_biet_hoa_thuong_ten_header_va_fail_closed() -> None:
-    """(mới) verify_webhook: header không phân biệt hoa thường; sai/thiếu secret thì False; chưa cấu hình secret thì False"""
+    """(mới) verify_webhook: header không phân biệt hoa thường; sai/thiếu secret thì False; chưa cấu hình
+    secret thì False"""
     kenh, _ = channel()
     assert kenh.verify_webhook({"X-Bot-Api-Secret-Token": SECRET}, b"{}") is True
     assert kenh.verify_webhook({"x-bot-api-secret-token": SECRET}, b"{}") is True
@@ -134,12 +136,15 @@ async def test_verify_webhook_so_sanh_hang_so_khong_phan_biet_hoa_thuong_ten_hea
     assert no_secret.verify_webhook({"x-bot-api-secret-token": ""}, b"{}") is False
 
 
-async def test_parse_inbound_nhan_ca_dang_boc_result_cua_webhook_va_bo_qua_tin_khong_phai_nguoi_dung() -> None:
+async def test_parse_inbound_nhan_ca_dang_boc_result_cua_webhook_va_bo_qua_tin_khong_phai_nguoi_dung() -> (
+    None
+):
     """(mới) parse_inbound nhận cả {ok,result} của webhook lẫn update trần; tin của bot khác -> None"""
     kenh, _ = channel()
     bare = kenh.parse_inbound(SYNTHETIC_UPDATE)
     wrapped = kenh.parse_inbound({"ok": True, "result": SYNTHETIC_UPDATE})
-    assert bare is not None and wrapped is not None
+    assert bare is not None
+    assert wrapped is not None
     assert bare.text == wrapped.text == "Xin chào"
     assert bare.kind is InboundKind.TEXT
     assert kenh.parse_inbound({"event_name": "x"}) is None

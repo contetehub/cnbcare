@@ -1,4 +1,5 @@
-"""``reply_target_tu_kenh`` and the ``oa_api`` stub (``src/zalo/reply-target-tu-kenh.ts`` had no test upstream)."""
+"""``reply_target_tu_kenh`` and the ``oa_api`` stub (``src/zalo/reply-target-tu-kenh.ts`` had no test
+upstream)."""
 
 from __future__ import annotations
 
@@ -27,7 +28,10 @@ async def test_reply_target_mang_tran_ky_tu_va_co_dinh_dang_cua_kenh() -> None:
     # A missing ``tran_ky_tu_mot_tin`` loses the whole reply on the bot channel (the server refuses the entire
     # message); a missing ``mang_dinh_dang`` budgets bytes for styles about to be dropped.
     target = reply_target_tu_kenh(
-        kenh=ZaloBotChannel(FakeBotClient(), "bot-1"), thread_id="t1", thread_kind=ThreadKind.USER, thread_key="k"
+        kenh=ZaloBotChannel(FakeBotClient(), "bot-1"),
+        thread_id="t1",
+        thread_kind=ThreadKind.USER,
+        thread_key="k",
     )
     assert target.tran_ky_tu_mot_tin == 2000
     assert target.mang_dinh_dang is False
@@ -37,7 +41,9 @@ async def test_reply_target_mang_tran_ky_tu_va_co_dinh_dang_cua_kenh() -> None:
 
 async def test_gui_mot_doan_chuyen_text_styles_quote_va_proactive_xuong_kenh() -> None:
     """gui_mot_doan chuyển đủ text/styles/quote/proactive xuống ChannelPort.send_text"""
-    channel = FakeChannel(caps=ChannelCapabilities(channel=ChannelKind.ZALO_PERSONAL, can_send_proactive=True))
+    channel = FakeChannel(
+        caps=ChannelCapabilities(channel=ChannelKind.ZALO_PERSONAL, can_send_proactive=True)
+    )
     target = reply_target_tu_kenh(
         kenh=channel, thread_id="t1", thread_kind=ThreadKind.GROUP, thread_key="k", proactive=True
     )
@@ -45,7 +51,12 @@ async def test_gui_mot_doan_chuyen_text_styles_quote_va_proactive_xuong_kenh() -
     quote = QuoteRef(msg_id="m", cli_msg_id="c", sender_id="u")
     await target.gui_mot_doan(DoanCanGui("xin chào", styles=[style], quote=quote))
     sent = channel.sent[0]
-    assert (sent.thread_id, sent.text, sent.thread_kind, sent.proactive) == ("t1", "xin chào", ThreadKind.GROUP, True)
+    assert (sent.thread_id, sent.text, sent.thread_kind, sent.proactive) == (
+        "t1",
+        "xin chào",
+        ThreadKind.GROUP,
+        True,
+    )
     assert list(sent.styles) == [style]
     assert sent.quote == quote
 

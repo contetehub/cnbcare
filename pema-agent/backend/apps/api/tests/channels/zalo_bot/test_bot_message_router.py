@@ -2,12 +2,12 @@
 """Entry point of the BOT ACCOUNT channel.
 
 The most important invariant here is heavier than on the personal channel: ``getUpdates`` has NO ``offset`` to
-acknowledge a read, so a message taken is GONE from Zalo's queue. If it is not written to history AT ONCE, a process
-dying in between loses the message for good.
+acknowledge a read, so a message taken is GONE from Zalo's queue. If it is not written to history AT ONCE, a
+process dying in between loses the message for good.
 
-Differences from the original test: everything is in memory (``make_router_stack``), the turn does not run here (the
-batcher enqueues a ``TurnJob``), and the cases about the Inbox of record, the busy-wait notice per policy profile and
-the merge into one ``TurnJob`` are new.
+Differences from the original test: everything is in memory (``make_router_stack``), the turn does not run
+here (the batcher enqueues a ``TurnJob``), and the cases about the Inbox of record, the busy-wait notice per
+policy profile and the merge into one ``TurnJob`` are new.
 """
 
 from __future__ import annotations
@@ -21,10 +21,9 @@ from pema.channels.record_incoming_message import InboxRecordError
 from pema.channels.reply_target_tu_kenh import DoanCanGui, ReplyTarget
 from pema.channels.zalo_bot.bot_message_router import RouteOutcome
 from pema.channels.zalo_bot.nang_luc_kenh_bot import ZALO_BOT_CAPABILITIES
-from pema.channels.zalo_bot.testing import RouterStack, make_router_stack, make_update
+from pema.channels.zalo_bot.testing import RouterStack, make_router_stack, make_update, next_turn_job
 from pema.config.runtime_tuning_settings import StaticTuningProvider, install_tuning_provider
 from pema.middleware.message_batcher import TRAN_TIN_DON
-from pema.shared.doi_cho_den_khi import WaitOptions, doi_cho_den_khi
 from pema_contracts.agents import Allowlist, AllowlistMode
 from pema_contracts.channel import ChannelKind, ThreadKind
 from pema_contracts.policy import PolicyProfileKey
@@ -42,7 +41,12 @@ def kenh() -> FakeChannel:
 async def stack() -> RouterStack:
     install_tuning_provider(
         StaticTuningProvider(
-            {"SEND_DELAY_MIN_MS": 0, "SEND_DELAY_MAX_MS": 0, "MESSAGE_BATCH_DEBOUNCE_MS": 20, "BUSY_ACK_AFTER_MS": 0}
+            {
+                "SEND_DELAY_MIN_MS": 0,
+                "SEND_DELAY_MAX_MS": 0,
+                "MESSAGE_BATCH_DEBOUNCE_MS": 20,
+                "BUSY_ACK_AFTER_MS": 0,
+            }
         )
     )
     return make_router_stack()
@@ -52,7 +56,9 @@ def contents(s: RouterStack, thread_id: str) -> list[str]:
     return s.conversation.contents(s.clinic_id, ACC, thread_id)
 
 
-async def test_ghi_vao_history_ngay_get_updates_khong_co_offset_nen_mat_la_mat_han(stack: RouterStack) -> None:
+async def test_ghi_vao_history_ngay_get_updates_khong_co_offset_nen_mat_la_mat_han(
+    stack: RouterStack,
+) -> None:
     """ghi vào history NGAY - `getUpdates` không có offset nên mất là mất hẳn"""
     outcome = await stack.router.route_bot_update(
         stack.clinic_id, ACC, kenh(), make_update("chào bot", thread_id="t-ghi-ngay")
@@ -83,7 +89,9 @@ async def test_bo_tin_cua_bot_khac_chong_hai_bot_noi_chuyen_vo_tan(stack: Router
 
 async def test_ghi_nhan_ca_nguoi_nhan_khong_chi_thread(stack: RouterStack) -> None:
     """ghi nhận CẢ người nhắn, không chỉ thread"""
-    await stack.router.route_bot_update(stack.clinic_id, ACC, kenh(), make_update("chào", thread_id="t-contact"))
+    await stack.router.route_bot_update(
+        stack.clinic_id, ACC, kenh(), make_update("chào", thread_id="t-contact")
+    )
     assert any(user == "u-synthetic-1" for _, user, _ in stack.conversation.contacts), (
         "người nhắn không được ghi nhận - dashboard sẽ không thấy ai"
     )
@@ -102,8 +110,8 @@ async def test_update_khong_co_message_thi_bo_qua_em_khong_nem(stack: RouterStac
 
 async def test_tin_thieu_thread_id_bi_bo_khong_ghi_rac_vao_bang_threads(stack: RouterStack) -> None:
     """tin THIẾU threadId bị bỏ, không ghi rác vào bảng threads"""
-    # The parser leaves the thread id empty when the payload has neither ``chat.id`` nor ``from.id``. Without the guard
-    # an empty thread id row is written and the queue key would be garbage nobody can trace.
+    # The parser leaves the thread id empty when the payload has neither ``chat.id`` nor ``from.id``. Without
+    # the guard an empty thread id row is written and the queue key would be garbage nobody can trace.
     update = make_update("tin hong", thread_id="", sender_id="")
     outcome = await stack.router.route_bot_update(stack.clinic_id, ACC, kenh(), update)
     assert outcome is RouteOutcome.NO_THREAD
@@ -121,15 +129,19 @@ async def test_account_khong_ton_tai_thi_bo_qua_em(stack: RouterStack) -> None:
 
 async def test_ghi_nhan_thread_va_nguoi_nhan_de_dashboard_thay(stack: RouterStack) -> None:
     """ghi nhận thread và người nhắn để dashboard thấy"""
-    await stack.router.route_bot_update(stack.clinic_id, ACC, kenh(), make_update("chào", thread_id="t-ghi-nhan"))
+    await stack.router.route_bot_update(
+        stack.clinic_id, ACC, kenh(), make_update("chào", thread_id="t-ghi-nhan")
+    )
     assert stack.conversation.threads[(ACC, "t-ghi-nhan")]["display_name"] == "Người Thử"
     await stack.batcher.clear_pending_batches()
 
 
-async def test_tin_nhom_ten_nhom_de_trong_vi_bot_api_khong_doc_duoc_thong_tin_nhom(stack: RouterStack) -> None:
+async def test_tin_nhom_ten_nhom_de_trong_vi_bot_api_khong_doc_duoc_thong_tin_nhom(
+    stack: RouterStack,
+) -> None:
     """tin NHÓM: tên nhóm để TRỐNG vì Bot API không đọc được thông tin nhóm"""
-    # ``getChat``/``getChatMember`` answer 404 (measured). Using the sender name as the group name would show a member's
-    # name on the dashboard as if it were the group.
+    # ``getChat``/``getChatMember`` answer 404 (measured). Using the sender name as the group name would show
+    # a member's name on the dashboard as if it were the group.
     await stack.router.route_bot_update(
         stack.clinic_id, ACC, kenh(), make_update("@bot ơi", thread_id="t-nhom", group=True)
     )
@@ -164,8 +176,9 @@ async def test_tin_bi_bo_vi_hang_cho_cham_tran_van_vao_history(stack: RouterStac
     da_ghi = contents(stack, thread_id)
     assert len(da_ghi) == tong, f"mong {tong} dòng, nhận {len(da_ghi)}"
 
-    # The assertion above is necessary but not enough: the record happens unconditionally BEFORE ``enqueue_message``,
-    # so it is green even when the queue cap does not exist. Point at the messages that were DROPPED.
+    # The assertion above is necessary but not enough: the record happens unconditionally BEFORE
+    # ``enqueue_message``, so it is green even when the queue cap does not exist. Point at the messages that
+    # were DROPPED.
     assert outcomes[TRAN_TIN_DON:] == [RouteOutcome.DROPPED_AT_CAP] * so_thua
     for i in range(so_thua):
         text = f"tin-{TRAN_TIN_DON + i}"
@@ -188,21 +201,16 @@ async def test_batch_chot_thanh_mot_turn_job_gop_cac_tin_cua_mot_nguoi(stack: Ro
             stack.clinic_id, ACC, kenh(), make_update(text, thread_id="t-job", message_id=f"mj-{i}")
         )
 
-    job = None
-    async def got_job() -> bool:
-        nonlocal job
-        job = await stack.queue.claim(0)
-        return job is not None
-
-    await doi_cho_den_khi(got_job, WaitOptions(mo_ta="TurnJob trên hàng đợi"))
-    assert job is not None
+    job = await next_turn_job(stack.queue)
     assert [m.text for m in job.messages] == ["ảnh", "cái này là gì?"]
     assert [m.history_row_id for m in job.messages] == [1, 2], "tin phải mang id dòng history đã ghi lúc nhận"
     assert (job.clinic_id, job.account_id, job.thread_id) == (stack.clinic_id, ACC, "t-job")
     assert await stack.queue.claim(0) is None, "đúng MỘT job, không phải hai"
 
 
-async def test_ghi_inbox_truoc_roi_history_va_tin_trung_update_id_khong_ghi_lan_hai(stack: RouterStack) -> None:
+async def test_ghi_inbox_truoc_roi_history_va_tin_trung_update_id_khong_ghi_lan_hai(
+    stack: RouterStack,
+) -> None:
     """(mới) Inbox ghi theo update_id; cùng update_id lần hai -> DUPLICATE, không ghi history, không xếp hàng"""
     update = make_update("chào", thread_id="t-inbox", message_id="m-inbox")
     first = await stack.router.route_bot_update(stack.clinic_id, ACC, kenh(), update)
@@ -255,7 +263,9 @@ async def test_sender_ngoai_allowlist_khong_ghi_gi_ca_inbox(stack: RouterStack) 
         allowlist=Allowlist(mode=AllowlistMode.LIST, user_ids=["u-khac"]),
     )
     s = make_router_stack(account=account)
-    outcome = await s.router.route_bot_update(s.clinic_id, ACC, kenh(), make_update("alo", thread_id="t-ngoai"))
+    outcome = await s.router.route_bot_update(
+        s.clinic_id, ACC, kenh(), make_update("alo", thread_id="t-ngoai")
+    )
     assert outcome is RouteOutcome.SKIPPED
     assert s.conversation.contents(s.clinic_id, ACC, "t-ngoai") == []
     assert s.inbox.recorded == []
@@ -264,7 +274,9 @@ async def test_sender_ngoai_allowlist_khong_ghi_gi_ca_inbox(stack: RouterStack) 
 async def test_thread_tat_bot_chi_ghi_khong_xep_hang(stack: RouterStack) -> None:
     """(mới) thread tắt bot: ghi history + Inbox nhưng không có lượt agent"""
     stack.conversation.disabled_threads.add((ACC, "t-tat"))
-    outcome = await stack.router.route_bot_update(stack.clinic_id, ACC, kenh(), make_update("alo", thread_id="t-tat"))
+    outcome = await stack.router.route_bot_update(
+        stack.clinic_id, ACC, kenh(), make_update("alo", thread_id="t-tat")
+    )
     assert outcome is RouteOutcome.RECORDED_ONLY
     assert contents(stack, "t-tat") == ["alo"]
     assert len(stack.inbox.recorded) == 1
@@ -283,7 +295,12 @@ class _Outcome:
 async def _busy_stack_and_send(profile: PolicyProfileKey) -> list[str]:
     install_tuning_provider(
         StaticTuningProvider(
-            {"SEND_DELAY_MIN_MS": 0, "SEND_DELAY_MAX_MS": 0, "MESSAGE_BATCH_DEBOUNCE_MS": 5_000, "BUSY_ACK_AFTER_MS": 20}
+            {
+                "SEND_DELAY_MIN_MS": 0,
+                "SEND_DELAY_MAX_MS": 0,
+                "MESSAGE_BATCH_DEBOUNCE_MS": 5_000,
+                "BUSY_ACK_AFTER_MS": 20,
+            }
         )
     )
     sent: list[str] = []
@@ -330,13 +347,5 @@ async def test_thread_kind_cua_tin_nhom_duoc_ghi_la_group(stack: RouterStack) ->
     await stack.router.route_bot_update(
         stack.clinic_id, ACC, kenh(), make_update("@bot", thread_id="g1", group=True, message_id="mg1")
     )
-    job = None
-
-    async def got_job() -> bool:
-        nonlocal job
-        job = await stack.queue.claim(0)
-        return job is not None
-
-    await doi_cho_den_khi(got_job, WaitOptions(mo_ta="TurnJob của nhóm"))
-    assert job is not None
+    job = await next_turn_job(stack.queue)
     assert job.messages[0].thread_kind is ThreadKind.GROUP

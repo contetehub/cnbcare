@@ -1,7 +1,7 @@
 """Webhook receiver of the Zalo Bot API (no TypeScript original: zalo-agent only long polled).
 
-Goes through the real FastAPI router and the real ``ZaloBotWebhookService`` with in-memory stores: no network, no
-database (the Postgres de-duplication has its own test, ``test_update_dedupe_db``).
+Goes through the real FastAPI router and the real ``ZaloBotWebhookService`` with in-memory stores: no network,
+no database (the Postgres de-duplication has its own test, ``test_update_dedupe_db``).
 """
 
 from __future__ import annotations
@@ -19,10 +19,15 @@ from pema.api.deps import API_PREFIX
 from pema.api.errors import install_error_handlers
 from pema.api.routers import webhooks_zalo_bot
 from pema.channels.zalo_bot.kenh_bot import ZaloBotChannel
-from pema.channels.zalo_bot.testing import SYNTHETIC_UPDATE, FakeBotClient, RouterStack, make_router_stack
+from pema.channels.zalo_bot.testing import (
+    SYNTHETIC_UPDATE,
+    FakeBotClient,
+    RouterStack,
+    make_router_stack,
+    next_turn_job,
+)
 from pema.channels.zalo_bot.webhook import InMemoryUpdateDedupe, ZaloBotWebhookService
 from pema.config.runtime_tuning_settings import StaticTuningProvider, install_tuning_provider
-from pema.shared.doi_cho_den_khi import WaitOptions, doi_cho_den_khi
 
 SECRET = "w" * 32
 SLUG = "demo-clinic"
@@ -74,15 +79,7 @@ async def test_webhook_hop_le_ghi_tin_va_xep_mot_turn_job_khong_chay_turn_trong_
     assert stack.conversation.contents(stack.clinic_id, "acc-bot", "u-synthetic-1") == ["Xin chào"]
     assert len(stack.inbox.recorded) == 1
 
-    job = None
-
-    async def got_job() -> bool:
-        nonlocal job
-        job = await stack.queue.claim(0)
-        return job is not None
-
-    await doi_cho_den_khi(got_job, WaitOptions(mo_ta="TurnJob từ webhook"))
-    assert job is not None
+    job = await next_turn_job(stack.queue)
     assert job.messages[0].text == "Xin chào"
 
 
@@ -92,7 +89,9 @@ async def test_webhook_nhan_ca_update_tran_khong_boc_result(client: httpx.AsyncC
     assert res.status_code == 200
 
 
-async def test_sai_secret_bi_tu_choi_401_va_khong_ghi_gi(stack: RouterStack, client: httpx.AsyncClient) -> None:
+async def test_sai_secret_bi_tu_choi_401_va_khong_ghi_gi(
+    stack: RouterStack, client: httpx.AsyncClient
+) -> None:
     """sai secret -> 401 channel_webhook_rejected, không ghi gì"""
     res = await client.post(URL, json=WRAPPED, headers={"X-Bot-Api-Secret-Token": "sai"})
     assert res.status_code == 401
@@ -111,8 +110,12 @@ async def test_clinic_hay_account_khong_ton_tai_tra_cung_mot_loi_khong_lo_thong_
 ) -> None:
     """clinic/account không tồn tại -> CÙNG 401 và cùng thân như sai secret (endpoint công khai, không lộ gì)"""
     wrong_secret = await client.post(URL, json=WRAPPED, headers={"X-Bot-Api-Secret-Token": "sai"})
-    unknown_clinic = await client.post(f"{API_PREFIX}/webhooks/zalo-bot/khong-co/acc-bot", json=WRAPPED, headers=HEADERS)
-    unknown_account = await client.post(f"{API_PREFIX}/webhooks/zalo-bot/{SLUG}/khong-co", json=WRAPPED, headers=HEADERS)
+    unknown_clinic = await client.post(
+        f"{API_PREFIX}/webhooks/zalo-bot/khong-co/acc-bot", json=WRAPPED, headers=HEADERS
+    )
+    unknown_account = await client.post(
+        f"{API_PREFIX}/webhooks/zalo-bot/{SLUG}/khong-co", json=WRAPPED, headers=HEADERS
+    )
     for res in (unknown_clinic, unknown_account):
         assert res.status_code == 401
         assert res.json() == wrong_secret.json()
@@ -162,9 +165,14 @@ async def test_tin_cua_bot_khac_hoac_than_khong_doc_duoc_thi_ack_2xx_de_zalo_kho
     """tin của bot khác / thân đã xác thực nhưng không đọc được -> 200, không ghi gì"""
     bot_update = {
         "event_name": "message.text.received",
-        "message": {**SYNTHETIC_UPDATE["message"], "from": {"id": "b2", "display_name": "Bot", "is_bot": True}},
+        "message": {
+            **SYNTHETIC_UPDATE["message"],
+            "from": {"id": "b2", "display_name": "Bot", "is_bot": True},
+        },
     }
-    assert (await client.post(URL, json={"ok": True, "result": bot_update}, headers=HEADERS)).status_code == 200
+    assert (
+        await client.post(URL, json={"ok": True, "result": bot_update}, headers=HEADERS)
+    ).status_code == 200
     unreadable = {"event_name": "message.text.received", "message": "không phải object"}
     assert (await client.post(URL, json=unreadable, headers=HEADERS)).status_code == 200
     assert stack.inbox.recorded == []

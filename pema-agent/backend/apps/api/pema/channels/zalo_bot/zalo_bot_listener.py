@@ -55,8 +55,8 @@ class PollHandle:
         self._stop_event.set()
 
     async def ngu_that(self, ms: float) -> None:
-        """The default backoff sleep: it ends early on ``dung()``, so a stopped account does not leave a task asleep
-        for up to a minute. (A poll call already in flight is still not aborted, as in the original.)"""
+        """The default backoff sleep: it ends early on ``dung()``, so a stopped account does not leave a task
+        asleep for up to a minute. (A poll call in flight is still not aborted, as in the original.)"""
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(self._stop_event.wait(), ms / 1000)
 

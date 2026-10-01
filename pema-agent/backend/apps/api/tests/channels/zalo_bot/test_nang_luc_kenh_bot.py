@@ -14,16 +14,16 @@ from pema_contracts.tools import BUILTIN_TOOL_KEYS
 
 def test_moi_key_trong_danh_sach_chan_phai_la_tool_co_that() -> None:
     """mọi key trong danh sách chặn PHẢI là tool có thật"""
-    # A guard against typos and against a tool whose key was renamed without fixing it here: a typo leaves the tool
-    # running on the bot channel and failing in front of the user, with nothing to flag it.
+    # A guard against typos and against a tool whose key was renamed without fixing it here: a typo leaves the
+    # tool running on the bot channel and failing in front of the user, with nothing to flag it.
     for key in TOOL_KHONG_CHAY_TREN_BOT:
         assert key in BUILTIN_TOOL_KEYS, f'"{key}" không phải tool có thật trong catalog'
 
 
 def test_them_tool_moi_phai_quyet_dinh_no_chay_duoc_tren_bot_hay_khong() -> None:
     """THÊM TOOL MỚI phải quyết định nó chạy được trên bot hay không"""
-    # Written BY HAND on purpose: a new tool whose bot behaviour nobody considered defaults to "runs", silently wrong.
-    # A red test here forces whoever adds a tool to read the capability table and pick a side.
+    # Written BY HAND on purpose: a new tool whose bot behaviour nobody considered defaults to "runs",
+    # silently wrong. A red test here forces whoever adds a tool to read the capability table and pick a side.
     da_xet = {
         *TOOL_KHONG_CHAY_TREN_BOT,
         # Tools that RUN: listed explicitly so this list cannot grow by itself.
@@ -33,8 +33,8 @@ def test_them_tool_moi_phai_quyet_dinh_no_chay_duoc_tren_bot_hay_khong() -> None
         "read_image",
         "kb_search",
         "save_memory",
-        # Wired to the scheduler at V3.19: the scheduler builds the send path per CHANNEL instead of hard wiring
-        # zca-js. The Bot API can message proactively (measured: 10 messages/416 ms).
+        # Wired to the scheduler at V3.19: the scheduler builds the send path per CHANNEL instead of hard
+        # wiring zca-js. The Bot API can message proactively (measured: 10 messages/416 ms).
         "schedule_task",
     }
     chua_xet = [k for k in BUILTIN_TOOL_KEYS if k not in da_xet]
@@ -51,15 +51,15 @@ def test_8_tool_dung_nang_luc_bot_api_khong_co_thi_bi_chan_tool_thuan_thi_khong(
         "add_reaction",
         "tag_member",
         "get_group_info",
-        # Added at V3.21 with video download: no method that sends video, and the tool is built on ``sendVideo`` of
-        # the personal-account library, which the bot channel does not have.
+        # Added at V3.21 with video download: no method that sends video, and the tool is built on
+        # ``sendVideo`` of the personal-account library, which the bot channel does not have.
         "tai_video",
     ):
         assert tool_chay_duoc_tren_bot(key) is False, key
     assert len(TOOL_KHONG_CHAY_TREN_BOT) == 8
 
-    # ``schedule_task`` USED to be blocked and was the ONLY entry with no 404 measurement; the real reason was that the
-    # scheduler was hard wired to zca-js, fixed at V3.19.
+    # ``schedule_task`` USED to be blocked and was the ONLY entry with no 404 measurement; the real reason was
+    # that the scheduler was hard wired to zca-js, fixed at V3.19.
     assert tool_chay_duoc_tren_bot("schedule_task") is True
 
     assert tool_chay_duoc_tren_bot("kb_search") is True
@@ -75,11 +75,12 @@ def test_moi_ly_do_phai_noi_duoc_gi_va_mat_gi_khong_chi_khong_ho_tro() -> None:
 
 def test_persona_neu_du_ca_tam_tool_bi_chan_khong_de_model_im_lang_ve_mot_gioi_han() -> None:
     """persona nêu ĐỦ CẢ TÁM tool bị chặn - không để model im lặng về một giới hạn"""
-    # What has a test guarding it survives, what depends on someone remembering drifts. The table only SHRINKS over time
-    # (Zalo opens a method and one entry goes), it does not grow, so this does not make the prompt grow without limit.
+    # What has a test guarding it survives, what depends on someone remembering drifts. The table only SHRINKS
+    # over time (Zalo opens a method and one entry goes), it does not grow, so this does not make the prompt
+    # grow without limit.
     #
-    # Compare MATCH POSITIONS, not patterns: two different patterns can match the same stretch of text, and then the
-    # later key only rides on the earlier one.
+    # Compare MATCH POSITIONS, not patterns: two different patterns can match the same stretch of text, and
+    # then the later key only rides on the earlier one.
     chu_can_co = {
         "send_file": r"gửi được file",
         "create_word_document": r"tài liệu Word",
@@ -111,8 +112,8 @@ def test_persona_neu_du_ca_tam_tool_bi_chan_khong_de_model_im_lang_ve_mot_gioi_h
 
 def test_luat_persona_noi_ro_day_la_gioi_han_nen_tang_khong_phai_agent_hong() -> None:
     """luật persona nói RÕ đây là giới hạn nền tảng, không phải agent hỏng"""
-    # Hiding the tool is not enough: the model would say "I cannot" without saying why and the sender would think the
-    # agent is broken.
+    # Hiding the tool is not enough: the model would say "I cannot" without saying why and the sender would
+    # think the agent is broken.
     assert "KHÔNG phải bạn bị lỗi" in LUAT_PERSONA_KENH_BOT
     assert "tài khoản cá nhân" in LUAT_PERSONA_KENH_BOT
     assert re.search(r"file", LUAT_PERSONA_KENH_BOT, re.IGNORECASE)

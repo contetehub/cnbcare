@@ -21,7 +21,9 @@ from pema.channels.zalo_bot.zalo_bot_api_client import LoiZaloBotApi, ZaloBotCli
 from pema.channels.zalo_bot.zalo_bot_api_types import KetQuaGuiTin, ZaloBotUpdate
 from pema.middleware.message_batcher import InMemoryPendingBatchStore, MessageBatcher
 from pema.middleware.thread_run_chain import InProcessThreadRunChain
+from pema.shared.doi_cho_den_khi import WaitOptions, doi_cho_den_khi
 from pema_contracts.actions import ActionContext
+from pema_contracts.agent_turn import TurnJob
 from pema_contracts.agents import AccountConfig
 from pema_contracts.channel import ChannelKind, InboundMessage
 from pema_contracts.clinic_actions import InboxRef
@@ -245,7 +247,8 @@ def make_router_stack(
     persist_images: ImagePersister | None = None,
     send_in_parts: ReplySender | None = None,
 ) -> RouterStack:
-    """A synthetic clinic with one bot account (``staff_assistant`` and an allowlist open to all unless given)."""
+    """A synthetic clinic with one bot account (``staff_assistant`` and an allowlist open to all unless
+    given)."""
     config = account or fake_account_config(id="acc-bot", channel=ChannelKind.ZALO_BOT)
     accounts = InMemoryAccountStore(config)
     conversation = FakeConversation()
@@ -265,5 +268,27 @@ def make_router_stack(
         )
     )
     return RouterStack(
-        config.clinic_id, accounts, conversation, inbox, chain, batcher, queue, router, InMemoryChannelRegistry()
+        config.clinic_id,
+        accounts,
+        conversation,
+        inbox,
+        chain,
+        batcher,
+        queue,
+        router,
+        InMemoryChannelRegistry(),
     )
+
+
+async def next_turn_job(queue: InMemoryTurnQueue) -> TurnJob:
+    """Wait until a ``TurnJob`` is on the queue and claim it (the batcher closes it after the debounce)."""
+    found: list[TurnJob] = []
+
+    async def got_job() -> bool:
+        job = await queue.claim(0)
+        if job is not None:
+            found.append(job)
+        return job is not None
+
+    await doi_cho_den_khi(got_job, WaitOptions(mo_ta="TurnJob trên hàng đợi"))
+    return found[0]

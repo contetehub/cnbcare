@@ -1,15 +1,16 @@
 # ported from: src/zalo-bot/api-ca-nhan-guard.test.ts
-"""The invariant that made it SAFE for the personal-account handle to be nullable: on the bot channel, NO tool that is
-granted may need a personal-channel ability.
+"""The invariant that made it SAFE for the personal-account handle to be nullable: on the bot channel, NO tool
+that is granted may need a personal-channel ability.
 
-In Python there is no ``ToolContext.api`` handle: a tool reaches the channel through ``ToolContext.channel`` and tests
-``isinstance(ctx.channel, MediaChannel)`` (``GroupChannel``, ``ReactionChannel``) for an optional ability. The original
-guard therefore becomes: every tool that needs an ability ``ZaloBotChannel`` does NOT implement is in the block table,
-and the other way round.
+In Python there is no ``ToolContext.api`` handle: a tool reaches the channel through ``ToolContext.channel``
+and tests ``isinstance(ctx.channel, MediaChannel)`` (``GroupChannel``, ``ReactionChannel``) for an optional
+ability. The original guard therefore becomes: every tool that needs an ability ``ZaloBotChannel`` does NOT
+implement is in the block table, and the other way round.
 
-The original compared two HAND WRITTEN lists (one of them a copy of what it checks) and then moved to measuring by BUILDING
-the real tool set and reading the source. The real tool set is package D4's, so the ability each tool needs is declared
-here once as DATA; D4's tool tests must keep it true (open item in the C1 report).
+The original compared two HAND WRITTEN lists (one of them a copy of what it checks) and then moved to
+measuring by BUILDING the real tool set and reading the source. The real tool set is package D4's, so the
+ability each tool needs is declared here once as DATA; D4's tool tests must keep it true (open item in the C1
+report).
 """
 
 from __future__ import annotations
@@ -46,7 +47,9 @@ def test_kenh_bot_khong_cai_dat_nang_luc_nao_cua_kenh_ca_nhan(bot_channel: ZaloB
         assert not isinstance(bot_channel, ability), ability.__name__
 
 
-def test_moi_tool_can_nang_luc_ma_kenh_bot_khong_co_deu_nam_trong_bang_chan(bot_channel: ZaloBotChannel) -> None:
+def test_moi_tool_can_nang_luc_ma_kenh_bot_khong_co_deu_nam_trong_bang_chan(
+    bot_channel: ZaloBotChannel,
+) -> None:
     """MỌI tool cần năng lực kênh bot không có đều nằm trong bảng chặn - và ngược lại"""
     can_nang_luc_vang = {k for k, ability in NEEDS_ABILITY.items() if not isinstance(bot_channel, ability)}
     assert can_nang_luc_vang == set(TOOL_KHONG_CHAY_TREN_BOT), (

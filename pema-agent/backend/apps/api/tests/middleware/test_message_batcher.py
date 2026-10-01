@@ -161,12 +161,14 @@ async def test_clear_pending_batches_huy_tin_dang_cho_handler_khong_chay(batcher
 
 
 # --------------------------------------------------------------------- tin đến trong lúc thread đang bận
-# This group locks condition (b): a batch closes only when NO turn is running on the thread. It is the cure for the
-# real case of 2026-08-04: a document turn that ran 249 s, two messages sent meanwhile became two agent turns and
-# each redid the whole job from scratch.
+# This group locks condition (b): a batch closes only when NO turn is running on the thread. It is the cure
+# for the real case of 2026-08-04: a document turn that ran 249 s, two messages sent meanwhile became two
+# agent turns and each redid the whole job from scratch.
 
 
-def chiem_thread(chain: InProcessThreadRunChain, thread_key: str, events: list[str] | None = None) -> Callable[[], None]:
+def chiem_thread(
+    chain: InProcessThreadRunChain, thread_key: str, events: list[str] | None = None
+) -> Callable[[], None]:
     """Build a long run that holds the thread; returns the function that releases it."""
     release = asyncio.Event()
 
@@ -251,7 +253,8 @@ async def test_cham_tran_thi_bo_tin_moi_phan_da_don_van_chay_tron(
 
     assert len(batches) == 1
     assert len(batches[0]) == TRAN_TIN_DON, "phải dừng đúng ở trần, không phình theo số tin gửi"
-    # Drop the NEW messages, not push old ones out: the old ones were sent first and the turn answers in order.
+    # Drop the NEW messages, not push old ones out: the old ones were sent first and the turn answers in
+    # order.
     assert batches[0][0] == "t0"
 
 
@@ -378,7 +381,8 @@ async def test_goi_truc_tiep_khong_qua_enqueue_message_van_xau_chuoi_dung_thread
 async def test_tin_nhan_va_job_goi_truc_tiep_tren_cung_thread_key_khong_chong_lan_nhau(
     batcher: MessageBatcher, chain: InProcessThreadRunChain
 ) -> None:
-    """tin nhắn (enqueueMessage) và job gọi trực tiếp runOnThreadChain trên CÙNG threadKey không chồng lấn nhau"""
+    """tin nhắn (enqueueMessage) và job gọi trực tiếp runOnThreadChain trên CÙNG threadKey không chồng lấn
+    nhau"""
     events: list[str] = []
     release_job = asyncio.Event()
 
@@ -431,8 +435,8 @@ async def test_khoa_nha_ca_khi_fn_nem_loi_thread_khong_bi_ket_ban(chain: InProce
 
 
 # ------------------------------------------------------------------------------------------- huyBatchCuaThread
-# Cancel the queue of a thread, used when that thread's context is wiped. Without it the parked batch would still
-# run and write the old message back into the history that was just cleaned.
+# Cancel the queue of a thread, used when that thread's context is wiped. Without it the parked batch would
+# still run and write the old message back into the history that was just cleaned.
 
 
 async def test_huy_tin_dang_cho_bi_huy_handler_khong_bao_gio_chay(batcher: MessageBatcher) -> None:
@@ -498,9 +502,9 @@ async def test_huy_xong_khong_de_lai_timer_song_process_phai_thoat_duoc_ngay(bat
 
 
 # ------------------------------------------------------------------------------------ gộp theo từng người gửi
-# The merge queue is keyed by ``(thread, SENDER)``. Merging is for ONE person's messages (Zalo splits an image from
-# its caption, people type a clarifying line). Merging by thread would make two people who @mention the bot in one
-# beat share a turn and get ONE answer, with nobody knowing who it was for.
+# The merge queue is keyed by ``(thread, SENDER)``. Merging is for ONE person's messages (Zalo splits an image
+# from its caption, people type a clarifying line). Merging by thread would make two people who @mention the
+# bot in one beat share a turn and get ONE answer, with nobody knowing who it was for.
 
 
 async def test_hai_nguoi_nhan_cung_nhip_hai_luot_rieng_moi_luot_mot_nguoi(batcher: MessageBatcher) -> None:
@@ -538,8 +542,8 @@ async def test_ba_nguoi_nhan_luc_bot_ban_khi_ranh_chay_du_ba_luot_khong_bo_sot_a
     batcher: MessageBatcher, chain: InProcessThreadRunChain
 ) -> None:
     """ba người nhắn lúc bot BẬN: khi rảnh chạy đủ ba lượt, không bỏ sót ai"""
-    # The case most likely to break in the key change: the wake receives the THREAD key, and the queue is now keyed by
-    # person; looking up one key would miss two people and they would never be answered.
+    # The case most likely to break in the key change: the wake receives the THREAD key, and the queue is now
+    # keyed by person; looking up one key would miss two people and they would never be answered.
     batches: list[list[str]] = []
     handler = collecting(batches)
 
@@ -569,8 +573,8 @@ async def test_lay_tin_dang_do_chi_keo_tin_cua_chinh_nguoi_dang_duoc_tra_loi(
     await batcher.enqueue_message("k-chen-rieng", make_message("Nam hỏi riêng", "u-nam"), noop, 20)
     await sleep(60)
 
-    # Ask in REVERSE insertion order. Asking forward makes the assertion empty: the function removes the entry after
-    # taking it, so a version that ignores ``sender_id`` would still give the right result.
+    # Ask in REVERSE insertion order. Asking forward makes the assertion empty: the function removes the entry
+    # after taking it, so a version that ignores ``sender_id`` would still give the right result.
     cua_nam = await batcher.lay_tin_dang_do("k-chen-rieng", "u-nam")
     assert [m.text for m in cua_nam] == ["Nam hỏi riêng"]
 

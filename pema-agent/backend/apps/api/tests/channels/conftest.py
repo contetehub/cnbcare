@@ -6,7 +6,11 @@ import pytest
 
 from pema.channels.busy_wait_notice import reset_tran_an
 from pema.channels.payload_anomaly_watch import reset_anomaly_throttle
-from pema.config.runtime_tuning_settings import StaticTuningProvider, install_tuning_provider, reset_tuning_provider
+from pema.config.runtime_tuning_settings import (
+    StaticTuningProvider,
+    install_tuning_provider,
+    reset_tuning_provider,
+)
 
 
 @pytest.fixture(autouse=True)

@@ -4,7 +4,11 @@ from collections.abc import Iterator
 
 import pytest
 
-from pema.config.runtime_tuning_settings import StaticTuningProvider, install_tuning_provider, reset_tuning_provider
+from pema.config.runtime_tuning_settings import (
+    StaticTuningProvider,
+    install_tuning_provider,
+    reset_tuning_provider,
+)
 
 
 @pytest.fixture(autouse=True)

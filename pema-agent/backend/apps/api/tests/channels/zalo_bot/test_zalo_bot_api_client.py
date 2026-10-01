@@ -31,9 +31,7 @@ class Fake:
         return handle
 
     def client(self, token: str = TOKEN) -> ZaloBotClient:
-        return ZaloBotClient(
-            token, goc_api="https://x.test", transport=httpx.MockTransport(self.handler())
-        )
+        return ZaloBotClient(token, goc_api="https://x.test", transport=httpx.MockTransport(self.handler()))
 
 
 async def capture(awaitable_factory: Callable[[], Any]) -> BaseException | None:
@@ -53,8 +51,9 @@ async def test_goi_dung_duong_dan_kieu_telegram_bot_token_method() -> None:
 
 async def test_token_khong_duoc_lot_vao_thong_diep_loi() -> None:
     """TOKEN không được lọt vào thông điệp lỗi"""
-    # The token is in the URL PATH, so every error message that pastes the URL leaks a secret into the log. That is
-    # why the client wraps the transport error instead of raising the original.
+
+    # The token is in the URL PATH, so every error message that pastes the URL leaks a secret into the log.
+    # That is why the client wraps the transport error instead of raising the original.
     def boom(request: httpx.Request) -> httpx.Response:
         raise RuntimeError(f"request to https://x.test/bot{TOKEN}/getMe failed")
 
@@ -188,7 +187,9 @@ async def test_429_cua_nginx_la_html_khong_phai_json_van_nem_ra_duoc() -> None:
 
 async def test_get_updates_tra_mot_update_khong_phai_mang() -> None:
     """getUpdates trả MỘT update, không phải mảng"""
-    fake = Fake(body={"ok": True, "result": {"event_name": "message.text.received", "message": {"text": "hi"}}})
+    fake = Fake(
+        body={"ok": True, "result": {"event_name": "message.text.received", "message": {"text": "hi"}}}
+    )
     kq = await fake.client().get_updates(1)
     assert kq is not None
     assert kq.event_name == "message.text.received"

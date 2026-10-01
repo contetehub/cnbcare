@@ -23,7 +23,7 @@ UPDATE_THAT: dict[str, Any] = {
 }
 
 
-def update(**message_patch: Any) -> ZaloBotUpdate:  # noqa: ANN401
+def update(**message_patch: Any) -> ZaloBotUpdate:
     data = deepcopy(UPDATE_THAT)
     for key, value in message_patch.items():
         if value is None:
@@ -71,7 +71,8 @@ def test_nhom_ra_dung_thread_type_va_is_group() -> None:
 
 def test_tin_nhom_luon_mentions_me_zalo_chi_day_khi_bot_duoc_nhac_toi() -> None:
     """tin nhóm luôn mentionsMe - Zalo chỉ đẩy khi bot được nhắc tới"""
-    # Unlike the personal channel, where the bot receives EVERY group message and must filter the @mention itself.
+    # Unlike the personal channel, where the bot receives EVERY group message and must filter the @mention
+    # itself.
     m = doi_update_sang_parsed_message("bot-1", update(chat={"id": "g1", "chat_type": "GROUP"}))
     assert m is not None
     assert m.mentions_me is True
@@ -82,7 +83,12 @@ def test_anh_doc_duoc_ca_photo_lan_photo_url_va_caption_thanh_text() -> None:
     u = ZaloBotUpdate.model_validate(
         {
             "event_name": "message.image.received",
-            "message": {**UPDATE_THAT["message"], "text": None, "photo": "https://a.test/1.jpg", "caption": "cái bảng"},
+            "message": {
+                **UPDATE_THAT["message"],
+                "text": None,
+                "photo": "https://a.test/1.jpg",
+                "caption": "cái bảng",
+            },
         }
     )
     m = doi_update_sang_parsed_message("bot-1", u)
@@ -102,7 +108,7 @@ def test_anh_doc_duoc_ca_photo_lan_photo_url_va_caption_thanh_text() -> None:
     assert [i.url for i in m2.images] == ["https://a.test/2.jpg"]
 
 
-def _label(event_name: str, **extra: Any) -> str | None:  # noqa: ANN401
+def _label(event_name: str, **extra: Any) -> str | None:
     u = ZaloBotUpdate.model_validate(
         {"event_name": event_name, "message": {**UPDATE_THAT["message"], "text": None, **extra}}
     )
@@ -120,9 +126,12 @@ def test_sticker_tin_thoai_loai_la_ra_nhan_khong_phai_tin_rong() -> None:
 
 def test_anh_khong_moi_duoc_url_thi_co_nhan_khong_de_tin_bien_mat_im_lang() -> None:
     """ảnh KHÔNG moi được URL thì có NHÃN - không để tin biến mất im lặng"""
-    # A patch for a message-loss bug: Zalo renames the image field -> empty text and empty images -> ``should_respond``
-    # skips with ``record: False`` -> the message never enters history. The channel has no ``offset``, so it is lost.
-    u = ZaloBotUpdate.model_validate({"event_name": "message.image.received", "message": {**UPDATE_THAT["message"], "text": None}})
+    # A patch for a message-loss bug: Zalo renames the image field -> empty text and empty images ->
+    # ``should_respond`` skips with ``record: False`` -> the message never enters history. The channel has no
+    # ``offset``, so it is lost.
+    u = ZaloBotUpdate.model_validate(
+        {"event_name": "message.image.received", "message": {**UPDATE_THAT["message"], "text": None}}
+    )
     m = doi_update_sang_parsed_message("bot-1", u)
     assert m is not None
     assert "ảnh" in m.text, f"ảnh không moi được URL mà không có nhãn: {m.text!r}"
@@ -145,7 +154,10 @@ def test_anh_khong_bi_gan_nhan_no_co_duong_rieng_qua_images() -> None:
 
 def test_update_khong_co_message_thi_tra_none_khong_nem() -> None:
     """update không có message thì trả null, không ném"""
-    assert doi_update_sang_parsed_message("bot-1", ZaloBotUpdate.model_validate({"event_name": "gì đó lạ"})) is None
+    assert (
+        doi_update_sang_parsed_message("bot-1", ZaloBotUpdate.model_validate({"event_name": "gì đó lạ"}))
+        is None
+    )
 
 
 def test_date_hong_thi_lay_gio_hien_tai_chu_khong_ra_invalid_date() -> None:
@@ -167,9 +179,11 @@ def test_date_qua_lon_khong_lam_vo_parser() -> None:
 
 def test_tin_nhom_cua_kenh_bot_khong_sinh_trich_dan_raw_khong_co_msg_type() -> None:
     """tin NHÓM của kênh bot KHÔNG sinh trích dẫn - lưới chắn phải tường minh"""
-    # ``quote`` of the original comes from ``rawData.msgType``; the bot payload has no such field, and ``ChannelCapabilities
-    # .supports_quote`` is False. This makes the accidental net a guarded one.
-    m = doi_update_sang_parsed_message("bot-1", update(chat={"id": "g1", "chat_type": "GROUP"}, text="cho hỏi bảng giá"))
+    # ``quote`` of the original comes from ``rawData.msgType``; the bot payload has no such field, and
+    # ``ChannelCapabilities .supports_quote`` is False. This makes the accidental net a guarded one.
+    m = doi_update_sang_parsed_message(
+        "bot-1", update(chat={"id": "g1", "chat_type": "GROUP"}, text="cho hỏi bảng giá")
+    )
     assert m is not None
     assert m.is_group is True, "fixture phải là tin NHÓM - chat riêng vốn không trích"
     assert "msgType" not in m.raw
@@ -179,7 +193,8 @@ def test_thieu_message_id_thi_khoa_chong_trung_la_hash_on_dinh_cua_payload() -> 
     """(thêm) thiếu message_id: update_id là hash ổn định, hai lần parse ra cùng một khóa"""
     a = doi_update_sang_parsed_message("bot-1", update(message_id=None))
     b = doi_update_sang_parsed_message("bot-1", update(message_id=None))
-    assert a is not None and b is not None
+    assert a is not None
+    assert b is not None
     assert a.update_id.startswith("h:")
     assert a.update_id == b.update_id
 

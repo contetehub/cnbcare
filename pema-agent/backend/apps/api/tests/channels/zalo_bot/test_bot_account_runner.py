@@ -3,14 +3,14 @@
 
 Two cases must be kept APART, and the first version merged them:
 
-* TOKEN ERROR: no amount of waiting fixes it, someone must enter it again -> RAISE so the account is not marked
-  running.
+* TOKEN ERROR: no amount of waiting fixes it, someone must enter it again -> RAISE so the account is not
+  marked running.
 * NETWORK ERROR: heals by itself -> open the polling loop anyway, the backoff does the rest.
 
-The first version computed ``err.http_status ?? int(err.ma_loi)`` and the ``??`` branch was dead code: ``_goi`` always
-sets ``http_status = res.status`` and Zalo returns errors in the BODY with HTTP 200. Nothing exercised it: the route
-test raised a bare ``Error``, not ``LoiZaloBotApi``. These tests therefore use the REAL client over a fake transport,
-so they go through the exact error-building path of ``_goi``.
+The first version computed ``err.http_status ?? int(err.ma_loi)`` and the ``??`` branch was dead code:
+``_goi`` always sets ``http_status = res.status`` and Zalo returns errors in the BODY with HTTP 200. Nothing
+exercised it: the route test raised a bare ``Error``, not ``LoiZaloBotApi``. These tests therefore use the
+REAL client over a fake transport, so they go through the exact error-building path of ``_goi``.
 
 The webhook-mode cases are new (the original only long polled).
 """
@@ -39,7 +39,7 @@ def envelope_client(body: object, status: int = 200) -> ZaloBotClient:
     return mock_client(handle, token="123:abc")
 
 
-async def start(s: RouterStack, client: BotApiClient, webhook: WebhookRegistration | None = None):  # noqa: ANN202
+async def start(s: RouterStack, client: BotApiClient, webhook: WebhookRegistration | None = None):
     return await chay_tai_khoan_bot(
         clinic_id=s.clinic_id,
         account_id=ACC,
@@ -53,8 +53,8 @@ async def start(s: RouterStack, client: BotApiClient, webhook: WebhookRegistrati
 
 async def test_token_sai_ok_false_error_code_401_kem_http_200_thi_nem_khong_mo_vong_poll() -> None:
     """TOKEN SAI (ok:false + error_code 401 kèm HTTP 200) thì NÉM, không mở vòng poll"""
-    # The REAL shape of Zalo's error. Without raising, the account is marked running, the dashboard shows a green
-    # "Running", the polling loop errors every round and the bot is silent forever.
+    # The REAL shape of Zalo's error. Without raising, the account is marked running, the dashboard shows a
+    # green "Running", the polling loop errors every round and the bot is silent forever.
     s = make_router_stack()
     client = envelope_client({"ok": False, "description": "Invalid token", "error_code": 401})
     with pytest.raises(LoiZaloBotApi):
@@ -72,8 +72,8 @@ async def test_403_trong_than_cung_la_loi_token() -> None:
 
 async def test_loi_mang_thi_van_mo_vong_poll_backoff_tu_lo_khong_giet_account_vinh_vien() -> None:
     """LỖI MẠNG thì VẪN mở vòng poll - backoff tự lo, không giết account vĩnh viễn"""
-    # A container coming up before DNS is ready is very common. Raising here makes ``start_all`` only log and skip,
-    # and nobody schedules a retry.
+    # A container coming up before DNS is ready is very common. Raising here makes ``start_all`` only log and
+    # skip, and nobody schedules a retry.
     s = make_router_stack()
 
     def boom(request: httpx.Request) -> httpx.Response:
@@ -88,7 +88,8 @@ async def test_loi_mang_thi_van_mo_vong_poll_backoff_tu_lo_khong_giet_account_vi
 
 async def test_404_method_khong_ton_tai_khong_bi_coi_la_loi_token() -> None:
     """404 (method không tồn tại) KHÔNG bị coi là lỗi token"""
-    # 13 of 17 methods answer 404 when measured. Blocking here kills every bot account at boot if Zalo drops a side method.
+    # 13 of 17 methods answer 404 when measured. Blocking here kills every bot account at boot if Zalo drops a
+    # side method.
     s = make_router_stack()
     client = envelope_client({"ok": False, "description": "Not Found", "error_code": 404})
     running = await start(s, client)
@@ -119,7 +120,9 @@ async def test_che_do_webhook_dang_ky_url_va_secret_va_khong_poll() -> None:
     """(mới) webhook: setWebhook(url, secret), không mở vòng poll, channel verify đúng secret"""
     s = make_router_stack()
     fake = FakeBotClient()
-    hook = WebhookRegistration(url="https://cskh.example.test/api/v1/webhooks/zalo-bot/demo/acc-bot", secret="x" * 32)
+    hook = WebhookRegistration(
+        url="https://cskh.example.test/api/v1/webhooks/zalo-bot/demo/acc-bot", secret="x" * 32
+    )
     running = await start(s, fake, hook)
 
     assert fake.set_webhooks == [(hook.url, hook.secret)]
@@ -134,8 +137,8 @@ async def test_che_do_webhook_dang_ky_that_bai_thi_nem_va_khong_len_song() -> No
     """(mới) setWebhook bị Zalo từ chối thì ném, không lên sóng"""
     s = make_router_stack()
     client = envelope_client({"ok": False, "description": "url must be https", "error_code": 400})
-    # getMe succeeds here? the same envelope answers every method, so getMe fails with 400 (not a token error) and the
-    # runner goes on to setWebhook, which fails the same way.
+    # getMe succeeds here? the same envelope answers every method, so getMe fails with 400 (not a token error)
+    # and the runner goes on to setWebhook, which fails the same way.
     with pytest.raises(LoiZaloBotApi):
         await start(s, client, WebhookRegistration(url="http://x.test/hook", secret="x" * 32))
     assert s.registry.get_running(s.clinic_id, ACC) is None

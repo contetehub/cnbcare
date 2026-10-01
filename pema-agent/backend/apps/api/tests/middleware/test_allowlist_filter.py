@@ -7,7 +7,7 @@ from pema_contracts.channel import InboundImage, ThreadKind
 from pema_contracts.testing import fake_account_config, make_inbound
 
 
-def _account(**patch: object):  # noqa: ANN202
+def _account(**patch: object):
     return fake_account_config(**patch)
 
 

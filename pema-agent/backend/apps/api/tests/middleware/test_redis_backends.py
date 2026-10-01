@@ -56,7 +56,9 @@ def ns() -> str:
 
 
 def msg(text: str, sender: str = "u-1", row: int | None = None) -> InboundMessage:
-    return make_inbound(text, thread_id="t-1", sender_id=sender, update_id=f"u-{text}", msg_id=f"m-{text}", history_row_id=row)
+    return make_inbound(
+        text, thread_id="t-1", sender_id=sender, update_id=f"u-{text}", msg_id=f"m-{text}", history_row_id=row
+    )
 
 
 @pytest.fixture(params=["memory", "redis"])
@@ -69,11 +71,14 @@ def store(request: pytest.FixtureRequest, ops: AsyncRedisOps, ns: str) -> Pendin
 # ------------------------------------------------------------------------------------------ the store contract
 
 
-async def test_store_append_get_pop_keeps_arrival_order_and_roundtrips_the_message(store: PendingBatchStore) -> None:
+async def test_store_append_get_pop_keeps_arrival_order_and_roundtrips_the_message(
+    store: PendingBatchStore,
+) -> None:
     """append/get/pop giữ thứ tự tới và trả lại đúng tin (cả hai bản cài đặt)"""
     first = await store.append("k", "u-1", msg("a", row=7), 1000.0, TRAN_TIN_DON)
     second = await store.append("k", "u-1", msg("b"), 2000.0, TRAN_TIN_DON)
-    assert first.accepted and second.accepted
+    assert first.accepted
+    assert second.accepted
 
     got = await store.get("k", "u-1")
     assert got is not None
@@ -224,7 +229,9 @@ def job(text: str = "a", thread: str = "t-1") -> TurnJob:
     )
 
 
-async def test_turn_queue_enqueue_claim_ack_and_the_thread_is_busy_until_ack(ops: AsyncRedisOps, ns: str) -> None:
+async def test_turn_queue_enqueue_claim_ack_and_the_thread_is_busy_until_ack(
+    ops: AsyncRedisOps, ns: str
+) -> None:
     """hàng đợi lượt: enqueue/claim/ack; thread bận từ lúc enqueue tới lúc ack"""
     chain = RedisThreadRunChain(ops, namespace=ns)
     queue: TurnQueue = RedisTurnQueue(ops, chain, namespace=ns)
@@ -234,7 +241,9 @@ async def test_turn_queue_enqueue_claim_ack_and_the_thread_is_busy_until_ack(ops
 
     j = job()
     await queue.enqueue(j)
-    assert await chain.is_busy(key) is True, "đã xếp hàng là phải đếm bận (không thì batch kế tiếp thành lượt thứ hai)"
+    assert await chain.is_busy(key) is True, (
+        "đã xếp hàng là phải đếm bận (không thì batch kế tiếp thành lượt thứ hai)"
+    )
 
     claimed = await queue.claim(1)
     assert claimed is not None
@@ -339,15 +348,20 @@ async def test_batcher_over_redis_parks_while_the_worker_holds_the_lock_and_disp
         assert batches == []
 
         await hold.__aexit__(None, None, None)
-        await doi_cho_so_luong(lambda: len(batches), 1, WaitOptions(mo_ta="lượt chốt sau khi worker nhả khóa"))
+        await doi_cho_so_luong(
+            lambda: len(batches), 1, WaitOptions(mo_ta="lượt chốt sau khi worker nhả khóa")
+        )
         assert batches == [["a", "b"]]
     finally:
         await batcher.clear_pending_batches()
 
 
-async def test_pending_inbox_and_thread_lock_satisfy_the_contract_protocols(ops: AsyncRedisOps, ns: str) -> None:
+async def test_pending_inbox_and_thread_lock_satisfy_the_contract_protocols(
+    ops: AsyncRedisOps, ns: str
+) -> None:
     """kiểm kiểu: các adapter khớp Protocol của pema_contracts"""
     chain = RedisThreadRunChain(ops, namespace=ns)
     lock: ThreadLock = ClinicThreadLock(chain, CLINIC)
     inbox: PendingInbox = StorePendingInbox(RedisPendingBatchStore(ops, namespace=ns), CLINIC)
-    assert lock is not None and inbox is not None
+    assert lock is not None
+    assert inbox is not None

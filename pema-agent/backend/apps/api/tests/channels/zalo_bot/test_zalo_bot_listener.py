@@ -11,6 +11,10 @@ from pema.channels.zalo_bot.zalo_bot_listener import bat_dau_vong_poll
 TIN = make_update("hi")
 
 
+def ignore(_: str, __: ZaloBotUpdate) -> None:
+    return None
+
+
 def ngu_gia() -> tuple[list[float], Callable[[float], Awaitable[None]]]:
     """A fake sleep: records the retreat periods instead of waiting."""
     quang: list[float] = []
@@ -27,11 +31,11 @@ async def doi_vong_chay() -> None:
 
 async def test_poll_rong_khong_phai_loi_khong_lui_poll_lai_ngay() -> None:
     """poll RỖNG không phải lỗi - không lùi, poll lại ngay"""
-    # Silence is the permanent state. Treating 408 as an error makes the bot retreat to the ceiling and answer slowly
-    # for minutes although the network is perfectly healthy.
+    # Silence is the permanent state. Treating 408 as an error makes the bot retreat to the ceiling and answer
+    # slowly for minutes although the network is perfectly healthy.
     client = FakeBotClient(updates=[None, None, None])
     quang, ngu = ngu_gia()
-    v = bat_dau_vong_poll(account_id="b1", client=client, on_update=lambda *_: None, ngu_ms=ngu)
+    v = bat_dau_vong_poll(account_id="b1", client=client, on_update=ignore, ngu_ms=ngu)
     await doi_vong_chay()
     v.dung()
     client.release()
@@ -45,7 +49,12 @@ async def test_loi_thi_lui_va_lui_nhan_doi_qua_tung_lan_lien_tiep() -> None:
     client = FakeBotClient(updates=[RuntimeError("429")] * 3)
     quang, ngu = ngu_gia()
     v = bat_dau_vong_poll(
-        account_id="b1", client=client, on_update=lambda *_: None, ngu_ms=ngu, lui_ban_dau_ms=100, lui_toi_da_ms=1000
+        account_id="b1",
+        client=client,
+        on_update=ignore,
+        ngu_ms=ngu,
+        lui_ban_dau_ms=100,
+        lui_toi_da_ms=1000,
     )
     await doi_vong_chay()
     v.dung()
@@ -58,7 +67,12 @@ async def test_lui_co_tran_khong_tang_vo_han() -> None:
     client = FakeBotClient(updates=[RuntimeError("x")] * 8)
     quang, ngu = ngu_gia()
     v = bat_dau_vong_poll(
-        account_id="b1", client=client, on_update=lambda *_: None, ngu_ms=ngu, lui_ban_dau_ms=100, lui_toi_da_ms=300
+        account_id="b1",
+        client=client,
+        on_update=ignore,
+        ngu_ms=ngu,
+        lui_ban_dau_ms=100,
+        lui_toi_da_ms=300,
     )
     await doi_vong_chay()
     v.dung()
@@ -68,12 +82,17 @@ async def test_lui_co_tran_khong_tang_vo_han() -> None:
 
 async def test_poll_thanh_cong_dat_lai_muc_lui() -> None:
     """poll thành công ĐẶT LẠI mức lùi"""
-    # Without it a passing network blip leaves the bot retreating at the maximum FOREVER: a silent failure that only
-    # shows as a bot that gets slower and slower.
+    # Without it a passing network blip leaves the bot retreating at the maximum FOREVER: a silent failure
+    # that only shows as a bot that gets slower and slower.
     client = FakeBotClient(updates=[RuntimeError("x"), RuntimeError("x"), None, RuntimeError("x")])
     quang, ngu = ngu_gia()
     v = bat_dau_vong_poll(
-        account_id="b1", client=client, on_update=lambda *_: None, ngu_ms=ngu, lui_ban_dau_ms=100, lui_toi_da_ms=1000
+        account_id="b1",
+        client=client,
+        on_update=ignore,
+        ngu_ms=ngu,
+        lui_ban_dau_ms=100,
+        lui_toi_da_ms=1000,
     )
     await doi_vong_chay()
     v.dung()
@@ -83,8 +102,8 @@ async def test_poll_thanh_cong_dat_lai_muc_lui() -> None:
 
 async def test_on_update_nem_thi_vong_van_chay_tiep_va_khong_bi_tinh_la_loi_mang() -> None:
     """onUpdate NÉM thì vòng vẫn chạy tiếp và KHÔNG bị tính là lỗi mạng"""
-    # A locked DB or a full disk makes ``on_update`` raise. Letting it fall into the network branch would make the bot
-    # retreat 60 seconds for a completely different cause.
+    # A locked DB or a full disk makes ``on_update`` raise. Letting it fall into the network branch would make
+    # the bot retreat 60 seconds for a completely different cause.
     client = FakeBotClient(updates=[TIN, TIN, TIN])
     quang, ngu = ngu_gia()
 
@@ -116,8 +135,8 @@ async def test_co_tin_thi_poll_lai_ngay_get_updates_chi_tra_mot_update_moi_lan()
 
 async def test_dung_giua_luc_poll_dang_bay_thi_bo_tin_do_khong_xu_ly() -> None:
     """dung() giữa lúc poll ĐANG BAY thì BỎ tin đó, không xử lý"""
-    # The ``except`` branch had the ``stopped`` guard; the SUCCESS branch did not. The fake holds the call until the test
-    # releases it: the shape of a call in flight when the operator switches the account off.
+    # The ``except`` branch had the ``stopped`` guard; the SUCCESS branch did not. The fake holds the call
+    # until the test releases it: the shape of a call in flight when the operator switches the account off.
     gate: asyncio.Future[ZaloBotUpdate] = asyncio.get_running_loop().create_future()
 
     class InFlight:
@@ -172,7 +191,7 @@ async def test_dung_thi_vong_dung_khong_poll_them() -> None:
     """dung() thì vòng dừng, không poll thêm"""
     client = FakeBotClient(updates=[TIN] * 6)
     _, ngu = ngu_gia()
-    v = bat_dau_vong_poll(account_id="b1", client=client, on_update=lambda *_: None, ngu_ms=ngu)
+    v = bat_dau_vong_poll(account_id="b1", client=client, on_update=ignore, ngu_ms=ngu)
     await doi_vong_chay()
     v.dung()
     client.release()

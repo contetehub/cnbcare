@@ -4,12 +4,12 @@
 The two most important invariants are about SECRETS and about FAILING CLOSED:
 
 * The token must not leak into any response.
-* A wrong token must NOT be stored: stored, the account looks configured but never runs and the only symptom is a
-  silent bot.
+* A wrong token must NOT be stored: stored, the account looks configured but never runs and the only symptom
+  is a silent bot.
 
-Account CREATION through the dashboard (``POST /api/accounts``, loai, allowlist defaults, PATCH not changing the kind)
-is package C2's / D2's route in Pema (``admin_accounts``), so those cases of the original file are not translated here;
-the open item is in the C1 report.
+Account CREATION through the dashboard (``POST /api/accounts``, loai, allowlist defaults, PATCH not changing
+the kind) is package C2's / D2's route in Pema (``admin_accounts``), so those cases of the original file are
+not translated here; the open item is in the C1 report.
 """
 
 from __future__ import annotations
@@ -45,12 +45,16 @@ async def staff_resolver(request: Request, permission: Permission) -> ActionCont
         raise DomainError(ErrorCode.UNAUTHENTICATED, "Chưa đăng nhập.")
     assert permission is Permission.ADMIN_ACCOUNTS
     return ActionContext(
-        clinic_id=UUID("00000000-0000-4000-8000-000000000001"), actor_type=ActorType.USER, actor_role=Role.OWNER
+        clinic_id=UUID("00000000-0000-4000-8000-000000000001"),
+        actor_type=ActorType.USER,
+        actor_role=Role.OWNER,
     )
 
 
 class Harness:
-    def __init__(self, stack: RouterStack, app: FastAPI, manager: BotAccountManager, probe: list[str]) -> None:
+    def __init__(
+        self, stack: RouterStack, app: FastAPI, manager: BotAccountManager, probe: list[str]
+    ) -> None:
         self.stack = stack
         self.app = app
         self.manager = manager
@@ -86,7 +90,9 @@ async def harness() -> AsyncIterator[Harness]:
     install_error_handlers(app)
     app.include_router(admin_bot_accounts.router, prefix=API_PREFIX)
     app.state.staff_context_resolver = staff_resolver
-    app.state.bot_account_admin = BotAccountAdminService(accounts=stack.accounts, manager=manager, client_factory=factory)
+    app.state.bot_account_admin = BotAccountAdminService(
+        accounts=stack.accounts, manager=manager, client_factory=factory
+    )
     h = Harness(stack, app, manager, probe)
     h.runner_clients = runner_clients
     yield h
@@ -121,8 +127,9 @@ async def test_token_sai_dinh_dang_bi_chan_truoc_khi_ra_mang(harness: Harness) -
 
 async def test_zalo_tu_choi_token_thi_khong_luu_fail_closed(harness: Harness) -> None:
     """Zalo TỪ CHỐI token thì KHÔNG lưu - fail closed"""
-    # The factory is injected, so this goes through no real network (the original measured a request to the Internet
-    # on every test run before it was injected).
+
+    # The factory is injected, so this goes through no real network (the original measured a request to the
+    # Internet on every test run before it was injected).
     def reject(token: str) -> BotApiClient:
         return FakeBotClient(me_error=LoiZaloBotApi("getMe thất bại: Unauthorized", "getMe", 200, 401))
 
@@ -139,6 +146,7 @@ async def test_zalo_tu_choi_token_thi_khong_luu_fail_closed(harness: Harness) ->
 
 async def test_mang_rot_luc_kiem_cung_khong_luu_nhanh_khac_han_zalo_tu_choi(harness: Harness) -> None:
     """MẠNG RỚT lúc kiểm cũng KHÔNG lưu - nhánh khác hẳn Zalo từ chối"""
+
     def offline(token: str) -> BotApiClient:
         return FakeBotClient(me_error=LoiZaloBotApi("Không gọi được getMe: ConnectError", "getMe"))
 
@@ -153,8 +161,8 @@ async def test_mang_rot_luc_kiem_cung_khong_luu_nhanh_khac_han_zalo_tu_choi(harn
 
 async def test_token_dung_thi_luu_khoi_dong_duoc_va_khong_lo_token_ra_response(harness: Harness) -> None:
     """token ĐÚNG thì lưu, KHỞI ĐỘNG được, và KHÔNG lộ token ra response"""
-    # The success branch must be run at least once, otherwise removing the store call from the route keeps the suite
-    # green. Also the restart: one of the decisions of the Accounts page.
+    # The success branch must be run at least once, otherwise removing the store call from the route keeps the
+    # suite green. Also the restart: one of the decisions of the Accounts page.
     async with http(harness) as client:
         res = await client.put(URL_B1, json={"token": TOKEN_THAT_DANG})
     assert res.status_code == 200
@@ -162,7 +170,9 @@ async def test_token_dung_thi_luu_khoi_dong_duoc_va_khong_lo_token_ra_response(h
     assert body["has_bot_token"] is True
     assert body["running"] is True, "lưu token xong mà account không lên sóng"
     assert TOKEN_THAT_DANG not in res.text, "token lọt vào response"
-    assert "token" not in {k for k in body if k not in {"has_bot_token"}}, "AccountOut không mang trường token"
+    assert "token" not in {k for k in body if k not in {"has_bot_token"}}, (
+        "AccountOut không mang trường token"
+    )
     assert stored(harness) == TOKEN_THAT_DANG
     assert harness.manager.is_running(harness.stack.clinic_id, "b1") is True
     assert harness.stack.registry.get_running(harness.stack.clinic_id, "b1") is not None
@@ -175,7 +185,8 @@ async def test_tai_khoan_ca_nhan_khong_nhan_token(harness: Harness) -> None:
     async with http(harness) as client:
         res = await client.put(f"{API_PREFIX}/admin/accounts/b2/bot-token", json={"token": TOKEN_THAT_DANG})
     assert res.status_code == 422
-    # Same reason as above: without the account-kind check the call falls to the network branch and also ends in 4xx.
+    # Same reason as above: without the account-kind check the call falls to the network branch and also ends
+    # in 4xx.
     assert "tài khoản loại bot" in res.json()["error"]["message"]
     assert stored(harness, "b2") is None
     assert harness.probe_tokens == []
@@ -184,7 +195,9 @@ async def test_tai_khoan_ca_nhan_khong_nhan_token(harness: Harness) -> None:
 async def test_account_khong_ton_tai_thi_404(harness: Harness) -> None:
     """account không tồn tại thì 404"""
     async with http(harness) as client:
-        res = await client.put(f"{API_PREFIX}/admin/accounts/khong-co/bot-token", json={"token": TOKEN_THAT_DANG})
+        res = await client.put(
+            f"{API_PREFIX}/admin/accounts/khong-co/bot-token", json={"token": TOKEN_THAT_DANG}
+        )
     assert res.status_code == 404
 
 
@@ -216,4 +229,3 @@ async def test_manager_start_all_bo_qua_tai_khoan_khong_token_va_khong_chet_vi_m
     assert harness.manager.is_running(harness.stack.clinic_id, "b1")
     await harness.manager.stop(harness.stack.clinic_id, "b1")
     assert harness.stack.registry.get_running(harness.stack.clinic_id, "b1") is None
-

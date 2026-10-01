@@ -1,11 +1,13 @@
 # ported from: src/zalo/busy-wait-notice.test.ts
 """Reassurance sentence when the bot has been busy for too long.
 
-The invariant that matters most is not "can it send" but "does NOT send when not yet worth it": the sender already has
-three signals (typing, seen, reaction), so sending early is noise and one wasted call to an unofficial API.
+The invariant that matters most is not "can it send" but "does NOT send when not yet worth it": the sender
+already has three signals (typing, seen, reaction), so sending early is noise and one wasted call to an
+unofficial API.
 
-The send path is injected (``send_in_parts``): the real ``send_reply_in_parts`` is package C2's. Here it is built from
-the SAME pieces the wiring uses (``reply_target_tu_kenh`` over a ``ChannelPort``), with a ``FakeChannel`` underneath.
+The send path is injected (``send_in_parts``): the real ``send_reply_in_parts`` is package C2's. Here it is
+built from the SAME pieces the wiring uses (``reply_target_tu_kenh`` over a ``ChannelPort``), with a
+``FakeChannel`` underneath.
 """
 
 from __future__ import annotations
@@ -70,7 +72,9 @@ async def test_khong_gui_khi_thread_dang_ranh_khong_co_ai_de_ma_tran_an() -> Non
     chain = InProcessThreadRunChain()
     channel = make_channel()
     set_threshold(10)
-    assert await maybe_notify_busy_wait(muc(channel, "k-ranh"), busy=chain, send_in_parts=send_in_parts) is False
+    assert (
+        await maybe_notify_busy_wait(muc(channel, "k-ranh"), busy=chain, send_in_parts=send_in_parts) is False
+    )
     assert channel.sent == []
 
 
@@ -84,7 +88,8 @@ async def test_khong_gui_khi_ban_chua_du_lau_luc_nay_dau_nhap_da_noi_thay_roi() 
     await sleep(20)
 
     assert (
-        await maybe_notify_busy_wait(muc(channel, "k-chua-lau"), busy=chain, send_in_parts=send_in_parts) is False
+        await maybe_notify_busy_wait(muc(channel, "k-chua-lau"), busy=chain, send_in_parts=send_in_parts)
+        is False
     )
     assert channel.sent == []
     nha()
@@ -103,7 +108,9 @@ async def test_gui_khi_da_ban_qua_nguong() -> None:
 
     await doi_cho_den_khi(busy_long_enough, WaitOptions(mo_ta="thread k-lau bận đủ 20ms"))
 
-    assert await maybe_notify_busy_wait(muc(channel, "k-lau"), busy=chain, send_in_parts=send_in_parts) is True
+    assert (
+        await maybe_notify_busy_wait(muc(channel, "k-lau"), busy=chain, send_in_parts=send_in_parts) is True
+    )
     assert [p.text for p in channel.sent] == [CAU_TRAN_AN]
     nha()
     await sleep(10)
@@ -130,7 +137,9 @@ async def test_khong_nhac_lai_trong_cung_quang_cho_noi_hai_lan_chi_lam_nguoi_ta_
     await sleep(10)
 
 
-async def test_im_khi_thread_dang_co_tin_di_ra_khong_chen_ngang_giua_cau_tra_loi_dang_cat_nhieu_doan() -> None:
+async def test_im_khi_thread_dang_co_tin_di_ra_khong_chen_ngang_giua_cau_tra_loi_dang_cat_nhieu_doan() -> (
+    None
+):
     """IM khi thread đang có tin đi ra - không chen ngang giữa câu trả lời đang cắt nhiều đoạn"""
     chain = InProcessThreadRunChain()
     channel = make_channel()
@@ -148,7 +157,8 @@ async def test_im_khi_thread_dang_co_tin_di_ra_khong_chen_ngang_giua_cau_tra_loi
     await sleep(10)
 
     assert (
-        await maybe_notify_busy_wait(muc(channel, "k-dang-gui"), busy=chain, send_in_parts=send_in_parts) is False
+        await maybe_notify_busy_wait(muc(channel, "k-dang-gui"), busy=chain, send_in_parts=send_in_parts)
+        is False
     ), "đang gửi dở thì phải im"
     assert channel.sent == []
 
@@ -166,7 +176,9 @@ async def test_dat_0_la_tat_han_ke_ca_khi_da_ban_rat_lau() -> None:
     nha = chiem_thread(chain, "k-tat")
     await sleep(60)
 
-    assert await maybe_notify_busy_wait(muc(channel, "k-tat"), busy=chain, send_in_parts=send_in_parts) is False
+    assert (
+        await maybe_notify_busy_wait(muc(channel, "k-tat"), busy=chain, send_in_parts=send_in_parts) is False
+    )
     assert channel.sent == []
     nha()
     await sleep(10)
@@ -174,8 +186,8 @@ async def test_dat_0_la_tat_han_ke_ca_khi_da_ban_rat_lau() -> None:
 
 async def test_dong_ho_cho_tinh_tu_luc_thread_bat_dau_ban_khong_dat_lai_theo_tung_luot() -> None:
     """đồng hồ chờ tính từ lúc thread BẮT ĐẦU bận, không đặt lại theo từng lượt"""
-    # Runs that follow each other in one wait must not refresh the clock, or the longest wait would never reach
-    # the threshold and would never be reassured.
+    # Runs that follow each other in one wait must not refresh the clock, or the longest wait would never
+    # reach the threshold and would never be reassured.
     chain = InProcessThreadRunChain()
     channel = make_channel()
     set_threshold(40)
@@ -185,7 +197,8 @@ async def test_dong_ho_cho_tinh_tu_luc_thread_bat_dau_ban_khong_dat_lai_theo_tun
     await sleep(30)
 
     assert (
-        await maybe_notify_busy_wait(muc(channel, "k-noi-tiep"), busy=chain, send_in_parts=send_in_parts) is True
+        await maybe_notify_busy_wait(muc(channel, "k-noi-tiep"), busy=chain, send_in_parts=send_in_parts)
+        is True
     ), "tổng thời gian chờ đã vượt ngưỡng nên phải trấn an"
     nha1()
     nha2()
@@ -207,7 +220,8 @@ async def test_thread_ranh_tro_lai_thi_dong_ho_ve_moc_moi_quang_cho_sau_dem_lai_
     nha2 = chiem_thread(chain, "k-doi-quang")
     await sleep(5)
     assert (
-        await maybe_notify_busy_wait(muc(channel, "k-doi-quang"), busy=chain, send_in_parts=send_in_parts) is False
+        await maybe_notify_busy_wait(muc(channel, "k-doi-quang"), busy=chain, send_in_parts=send_in_parts)
+        is False
     ), "quãng chờ MỚI phải đếm lại từ đầu, không kế thừa thời gian của quãng trước"
     nha2()
     await sleep(10)

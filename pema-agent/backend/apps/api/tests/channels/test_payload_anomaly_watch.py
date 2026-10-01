@@ -1,6 +1,8 @@
 # ported from: src/zalo/payload-anomaly-watch.test.ts
 from __future__ import annotations
 
+from typing import Any
+
 from pema.channels.payload_anomaly_watch import detect_payload_anomalies, report_payload_anomalies
 from pema.channels.zalo_bot.zalo_bot_api_types import ZaloBotUpdate
 from pema.channels.zalo_bot.zalo_bot_update_parser import doi_update_sang_parsed_message
@@ -8,7 +10,7 @@ from pema_contracts.channel import InboundImage, InboundMessage
 from pema_contracts.testing import make_inbound
 
 
-def make_message(**overrides: object) -> InboundMessage:
+def make_message(**overrides: Any) -> InboundMessage:
     return make_inbound("hi", account_id="acc-1", thread_id="thread-1", sender_id="user-1", **overrides)
 
 
@@ -65,7 +67,9 @@ def test_nhieu_bat_thuong_cung_luc_thi_bao_het() -> None:
 def test_bat_duoc_dung_ca_payload_rong_di_qua_parser_that() -> None:
     """bắt được đúng ca payload rỗng đi qua parser thật"""
     # The shape of a payload when Zalo changes its structure: the parser returns everything empty.
-    parsed = doi_update_sang_parsed_message("acc-1", ZaloBotUpdate.model_validate({"event_name": "x", "message": {}}))
+    parsed = doi_update_sang_parsed_message(
+        "acc-1", ZaloBotUpdate.model_validate({"event_name": "x", "message": {}})
+    )
     assert parsed is not None
     anomalies = detect_payload_anomalies(parsed)
     assert any("threadId" in a for a in anomalies)
@@ -83,7 +87,9 @@ def test_payload_hong_doi_lien_tuc_chi_log_1_lan_trong_cua_so_10_phut() -> None:
 
     assert len(report_payload_anomalies("acc-1", msg, T0)) == 1, "lần đầu phải log"
     for i in range(1, 50):
-        assert report_payload_anomalies("acc-1", msg, T0 + i * 1000) == [], "trong cửa sổ throttle không được log lại"
+        assert report_payload_anomalies("acc-1", msg, T0 + i * 1000) == [], (
+            "trong cửa sổ throttle không được log lại"
+        )
 
 
 def test_het_cua_so_thi_log_lai_de_biet_loi_van_con() -> None:
@@ -104,7 +110,8 @@ def test_account_khac_nhau_throttle_rieng_1_nick_hong_khong_che_loi_nick_kia() -
 
 def test_loai_bat_thuong_khac_nhau_throttle_rieng() -> None:
     """loại bất thường khác nhau throttle riêng"""
-    # An empty thread id is logged first, then an image error is added -> the image error must still be logged.
+    # An empty thread id is logged first, then an image error is added -> the image error must still be
+    # logged.
     report_payload_anomalies("acc-1", make_inbound("hi", thread_id=""), T0)
     logged = report_payload_anomalies(
         "acc-1", make_inbound("hi", thread_id="", raw={"msgType": "chat.photo"}), T0 + 1000

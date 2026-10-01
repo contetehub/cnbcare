@@ -12,7 +12,7 @@ async def test_gui_tuan_tu_trong_cung_thread_khong_chong_lan() -> None:
     """gửi tuần tự trong cùng thread, không chồng lấn"""
     events: list[str] = []
 
-    def task(name: str):  # noqa: ANN202
+    def task(name: str):
         async def run() -> str:
             events.append(f"start:{name}")
             await asyncio.sleep(0.02)
@@ -45,7 +45,7 @@ async def test_task_loi_van_nem_ve_caller_nhung_khong_lam_chet_queue_cua_thread(
 async def test_thread_gui_xong_thi_bo_khoi_map_khong_ro_ri_theo_so_thread_tung_gap() -> None:
     """thread gửi xong thì bỏ khỏi Map - không rò rỉ theo số thread từng gặp"""
 
-    def make(i: int):  # noqa: ANN202
+    def make(i: int):
         async def run() -> int:
             return i
 
