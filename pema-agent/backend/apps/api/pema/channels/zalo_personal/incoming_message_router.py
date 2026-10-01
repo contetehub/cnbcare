@@ -160,6 +160,10 @@ async def route_incoming_message(
     # cảnh báo
     # ở đây thì không còn chỗ nào biết
     deps.report_anomalies(config.id, msg)
+    if not msg.thread_id:
+        # A message without a thread has nowhere to be answered and nothing to be recorded against: it is
+        # reported above and dropped here, explicitly (the original relied on the allowlist filter to do it).
+        return
 
     if not msg.is_self and msg.thread_id:
         # "Đã nhận" cho MỌI tin về tới listener, kể cả tin sắp bị lọc - client Zalo thật cũng báo nhận tự

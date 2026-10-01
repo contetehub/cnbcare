@@ -2,18 +2,23 @@
 
 The ``AgentEngine``, the conversation stores, the clinic actions and the pending inbox are ports of other
 packages; here they are minimal in-memory fakes so the pipeline (``message_turn_processor``,
-``deliver_chat_reply``,
-``send_reply_in_parts``) is tested on its own, with synthetic data.
+``deliver_chat_reply``, ``send_reply_in_parts``) is tested on its own, with synthetic data.
 """
 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import cast
 from uuid import UUID, uuid4
 
-from pema.channels.message_turn_processor import TurnServices
+from pema.channels.message_turn_processor import TurnServices, drain_background, process_batch
+from pema.channels.registry import InMemoryChannelRegistry
+from pema.channels.zalo_personal.kenh_ca_nhan import ZaloPersonalChannel
+from pema.channels.zalo_personal.message_receipts import drain_pending_receipts
+from pema.channels.zalo_personal.testing import FakeZaloApi, make_personal_channel
+from pema.channels.zalo_personal.zalo_message_parser import describe_for_history
 from pema_contracts.actions import ActionContext
 from pema_contracts.agent_turn import (
     AgentTurnRequest,
@@ -23,18 +28,29 @@ from pema_contracts.agent_turn import (
     TokenUsage,
     TurnCallbacks,
 )
-from pema_contracts.channel import ChannelRegistry, InboundMessage
+from pema_contracts.agents import AccountConfig
+from pema_contracts.channel import (
+    ChannelKind,
+    ChannelRegistry,
+    InboundImage,
+    InboundKind,
+    InboundMessage,
+    ThreadKind,
+)
 from pema_contracts.clinic_actions import InboxRef
 from pema_contracts.common import now_vn
 from pema_contracts.conversation import StoredMessage
 from pema_contracts.conversations import MessageStatus
-from pema_contracts.policy import PermissivePolicyHooks, PolicyHooks
+from pema_contracts.policy import PermissivePolicyHooks, PolicyHooks, PolicyProfileKey
 from pema_contracts.review import ReviewItemCreate, ReviewItemOut, ReviewStatus
 from pema_contracts.testing import (
     FAKE_CLINIC_ID,
     InMemoryAccountStore,
     InMemoryAgentStore,
     InMemoryThreadLock,
+    fake_account_config,
+    fake_agent_profile,
+    make_inbound,
 )
 
 __all__ = [
@@ -43,6 +59,8 @@ __all__ = [
     "FakeConversation",
     "FakeEngine",
     "FakePending",
+    "TurnRig",
+    "answer",
     "immediate_enqueue_send",
     "make_services",
 ]
@@ -279,3 +297,132 @@ def make_services(
         enqueue_send=immediate_enqueue_send,
         **extra,  # type: ignore[arg-type]
     )
+
+
+@dataclass
+class TurnRig:
+    """Everything a turn test needs: a recording ``ZaloApi``, the personal channel over it, the fakes, and
+    ``receive`` which does what the router does at receipt (records, stamps ``history_row_id``)."""
+
+    api: FakeZaloApi
+    channel: ZaloPersonalChannel
+    conversation: FakeConversation
+    engine: FakeEngine
+    pending: FakePending
+    config: AccountConfig
+    services: TurnServices
+    actions: FakeActions | None = None
+    clinic_id: UUID = FAKE_CLINIC_ID
+
+    @staticmethod
+    def create(
+        *,
+        engine: FakeEngine | None = None,
+        profile: PolicyProfileKey = PolicyProfileKey.STAFF_ASSISTANT,
+        hooks: PolicyHooks | None = None,
+        actions: FakeActions | None = None,
+        **config_patch: object,
+    ) -> TurnRig:
+        api = FakeZaloApi()
+        config = fake_account_config(
+            channel=ChannelKind.ZALO_PERSONAL,
+            id=api.account_id,
+            agent_id="agent-test",
+            policy_profile=profile,
+            typing_indicator_enabled=False,
+            auto_react_enabled=False,
+            **config_patch,
+        )
+        agents = InMemoryAgentStore(fake_agent_profile(policy_profile=profile))
+        accounts = InMemoryAccountStore(config)
+        conversation = FakeConversation()
+        pending = FakePending()
+        the_engine = engine or FakeEngine()
+        channel = make_personal_channel(api, config=config)
+        registry = InMemoryChannelRegistry()
+        registry.register(FAKE_CLINIC_ID, channel)
+        services = make_services(
+            registry=registry,
+            engine=the_engine,
+            conversation=conversation,
+            pending=pending,
+            hooks=hooks,
+            actions=actions,
+            accounts=accounts,
+            agents=agents,
+        )
+        return TurnRig(
+            api=api,
+            channel=channel,
+            conversation=conversation,
+            engine=the_engine,
+            pending=pending,
+            config=config,
+            services=services,
+            actions=actions,
+        )
+
+    async def receive(
+        self,
+        text: str,
+        msg_id: str,
+        *,
+        thread_id: str = "t-1",
+        sender: str = "Hải",
+        is_group: bool = False,
+        sent_at: datetime | None = None,
+        images: Sequence[str] = (),
+        record: bool = True,
+    ) -> InboundMessage:
+        """Build the inbound message and record it in the history, exactly like the router does at receipt."""
+        raw: dict[str, object] = {
+            "content": text,
+            "msgType": "webchat",
+            "uidFrom": f"u-{sender}",
+            "idTo": "self-1",
+            "msgId": msg_id,
+            "cliMsgId": f"c-{msg_id}",
+            "ts": "1786122720000",
+            "ttl": 0,
+        }
+        fields: dict[str, object] = {
+            "channel": ChannelKind.ZALO_PERSONAL,
+            "account_id": self.config.id,
+            "thread_id": thread_id,
+            "sender_id": f"u-{sender}",
+            "sender_name": sender,
+            "update_id": msg_id,
+            "msg_id": msg_id,
+            "cli_msg_id": f"c-{msg_id}",
+            "is_group": is_group,
+            "thread_kind": ThreadKind.GROUP if is_group else ThreadKind.USER,
+            "mentions_me": is_group,
+            "raw": raw,
+            "images": [InboundImage(url=url) for url in images],
+            "kind": InboundKind.IMAGE if images else InboundKind.TEXT,
+        }
+        if sent_at is not None:
+            fields["sent_at"] = sent_at
+        msg = make_inbound(text, **fields)  # pyright: ignore[reportArgumentType]
+        if record:
+            msg.history_row_id = await self.conversation.append_message(
+                self.clinic_id,
+                self.config.id,
+                thread_id,
+                StoredMessage(
+                    role="user",
+                    content=describe_for_history(msg),
+                    sender_name=sender,
+                    sender_id=msg.sender_id,
+                    created_at=msg.sent_at,
+                ),
+            )
+        return msg
+
+    async def run(self, batch: list[InboundMessage], *, job_id: UUID | None = None) -> None:
+        await process_batch(self.services, self.clinic_id, self.config, self.channel, batch, job_id=job_id)
+        await drain_background()
+        await drain_pending_receipts()
+
+    def sent_texts(self) -> list[str]:
+        return [m.text for m in self.api.sent]
