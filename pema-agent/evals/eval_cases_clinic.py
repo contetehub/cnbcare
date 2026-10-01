@@ -62,7 +62,9 @@ def _validate(raw: dict[str, Any]) -> ClinicEvalCase:
     missing = [k for k in ("id", "group", "reason", "profile", "kind", "input", "expect") if k not in raw]
     if missing:
         raise ValueError(f"case {raw.get('id', '?')}: missing {missing}")
-    case = ClinicEvalCase(**{k: raw[k] for k in ("id", "group", "reason", "profile", "kind", "input", "expect")})
+    case = ClinicEvalCase(
+        **{k: raw[k] for k in ("id", "group", "reason", "profile", "kind", "input", "expect")}
+    )
     if not case.reason.strip():
         raise ValueError(f"case {case.id}: a case must say why it exists")
     if case.kind not in KINDS or case.profile not in PROFILES or case.group not in GROUPS:
