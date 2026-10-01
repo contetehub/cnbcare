@@ -27,7 +27,7 @@ import base64
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol, TypedDict, runtime_checkable
+from typing import Literal, Protocol, TypedDict, cast, runtime_checkable
 
 import httpx
 
@@ -205,12 +205,14 @@ def _wire_styles(styles: Sequence[TextStyle]) -> list[dict[str, int | str]]:
     return [{"start": s.start, "len": s.length, "st": s.style} for s in styles]
 
 
-def _error_from(payload: Any, status_code: int) -> ZaloBridgeError:
-    error = payload.get("error") if isinstance(payload, dict) else None
+def _error_from(payload: object, status_code: int) -> ZaloBridgeError:
+    body = cast("dict[str, object]", payload) if isinstance(payload, dict) else {}
+    error = body.get("error")
     if isinstance(error, dict):
-        kind = str(error.get("kind", "transport"))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
-        message = str(error.get("message", ""))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
-        code = error.get("code")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        fields = cast("dict[str, object]", error)
+        kind = str(fields.get("kind", "transport"))
+        message = str(fields.get("message", ""))
+        code = fields.get("code")
         return ZaloBridgeError(
             kind, message, code=code if isinstance(code, int) and not isinstance(code, bool) else None
         )
@@ -256,14 +258,15 @@ class HttpBridgeClient:
             # The outcome of the call is unknown: never a numeric code, so nothing is retried upstream.
             raise ZaloBridgeError("transport", type(err).__name__) from err
         try:
-            payload: Any = response.json()
+            payload: object = response.json()
         except ValueError:
             raise ZaloBridgeError(
                 "transport", f"non-JSON bridge answer (HTTP {response.status_code})"
             ) from None
-        if response.status_code >= 400 or not (isinstance(payload, dict) and payload.get("ok") is True):
-            raise _error_from(payload, response.status_code)
-        return payload  # pyright: ignore[reportUnknownVariableType]
+        answer: JsonObject = cast("JsonObject", payload) if isinstance(payload, dict) else {}
+        if response.status_code >= 400 or answer.get("ok") is not True:
+            raise _error_from(answer, response.status_code)
+        return answer
 
     # -- BridgeGateway
 

@@ -23,9 +23,10 @@ creates it.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, time
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
 from sqlalchemy import text
@@ -80,8 +81,8 @@ _WORKER_COLUMNS = (
 )
 
 
-def _row_to_settings(mapping: object) -> ChannelSettings:
-    row = dict(mapping)  # type: ignore[call-overload]
+def _row_to_settings(mapping: Mapping[Any, Any]) -> ChannelSettings:
+    row: dict[str, Any] = dict(mapping)
     bridge_state = row.get("bridge_state")
     return ChannelSettings(
         channel=ChannelKind(row["channel"]),

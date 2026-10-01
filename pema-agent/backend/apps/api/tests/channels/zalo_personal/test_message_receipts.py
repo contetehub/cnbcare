@@ -36,7 +36,7 @@ def message(raw_override: dict[str, object] | None = None, **fields: object) -> 
         "raw": raw,
         **fields,
     }
-    return make_inbound("chào bot", **defaults)
+    return make_inbound("chào bot", **defaults)  # pyright: ignore[reportArgumentType]
 
 
 class FailingApi(FakeZaloApi):

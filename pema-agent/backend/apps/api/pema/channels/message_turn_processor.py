@@ -45,8 +45,9 @@ twice would overwrite the real tokens with zero and double the trace rows).
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 from pema.channels.deliver_chat_reply import DeliveryDeps, KetQuaGiao, deliver_chat_reply
@@ -58,6 +59,7 @@ from pema.channels.send_reply_in_parts import (
     reply_target_from_channel,
 )
 from pema.channels.turn_ports import (
+    HoldForReview,
     ImagePersister,
     SenderAwarePendingInbox,
     ThreadSummarizer,
@@ -134,8 +136,8 @@ class TurnServices:
 _background: set[asyncio.Task[None]] = set()
 
 
-def _fire(coro: object) -> None:
-    task = asyncio.ensure_future(coro)  # type: ignore[arg-type]
+def _fire(coro: Coroutine[Any, Any, None]) -> None:
+    task = asyncio.get_running_loop().create_task(coro)
     _background.add(task)
     task.add_done_callback(_background.discard)
 
@@ -323,14 +325,7 @@ async def _xu_ly_luot(
         # task that ``drain_background`` / the end of the turn awaits.
         if not noi_dung.strip():
             return
-        _fire(
-            services.history.append_message(
-                clinic_id,
-                config.id,
-                latest.thread_id,
-                StoredMessage(role="assistant", content=noi_dung.strip()),
-            )
-        )
+        _fire(_append_tool_sent(services, clinic_id, config.id, latest.thread_id, noi_dung.strip()))
 
     callbacks = TurnCallbacks(
         fetch_injected_messages=lay_tin_chen,
@@ -424,6 +419,14 @@ async def _xu_ly_luot(
         await notify_failure(loai_loi.value)
     finally:
         stop_typing()
+
+
+async def _append_tool_sent(
+    services: TurnServices, clinic_id: UUID, account_id: str, thread_id: str, content: str
+) -> None:
+    await services.history.append_message(
+        clinic_id, account_id, thread_id, StoredMessage(role="assistant", content=content)
+    )
 
 
 def _noop() -> None:
@@ -606,7 +609,7 @@ async def _notify_failure(
     services: TurnServices,
     policy: PolicyContext,
     target: ReplyTarget,
-    hold_for_review: object,
+    hold_for_review: HoldForReview,
     loai_loi: str | None,
 ) -> None:
     """The canned apology (``notifyTechnicalError``) goes through the same policy gate as any outbound text:
@@ -626,11 +629,9 @@ async def _notify_failure(
     if decision.action is OutboundAction.SEND:
         await notify_technical_error(target, loai_loi, enqueue_send=services.enqueue_send)
     elif decision.action is OutboundAction.HOLD_FOR_REVIEW:
-        hold = hold_for_review
-        if callable(hold):
-            await hold(
-                canned, origin=OutboundOrigin.TURN_REPLY, extra={"agent_failed": True, "error_kind": loai_loi}
-            )
+        await hold_for_review(
+            canned, origin=OutboundOrigin.TURN_REPLY, extra={"agent_failed": True, "error_kind": loai_loi}
+        )
 
 
 # --------------------------------------------------------------------------------------------- the job loop

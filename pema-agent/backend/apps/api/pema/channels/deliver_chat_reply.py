@@ -33,9 +33,6 @@ from pema.channels.send_reply_in_parts import (
     ReplyTarget,
     send_reply_in_parts,
 )
-from pema.channels.split_styled_message import (
-    TinCoDinhDang,  # noqa: F401  (documented dependency of the budget)
-)
 from pema.channels.turn_ports import FailureNotifier, HoldForReview
 from pema.shared.logger import create_logger
 from pema_contracts.conversation import HistoryStore, StoredMessage

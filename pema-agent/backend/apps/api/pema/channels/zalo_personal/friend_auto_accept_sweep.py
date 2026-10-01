@@ -108,4 +108,8 @@ def start_friend_auto_accept_sweep(
                 log.error("vòng quét auto-accept lỗi", err=err)
 
     task = asyncio.get_running_loop().create_task(loop())
-    return task.cancel
+
+    def stop() -> None:
+        task.cancel()
+
+    return stop

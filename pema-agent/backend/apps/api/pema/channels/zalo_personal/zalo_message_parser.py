@@ -50,7 +50,7 @@ def _js_string(value: object, default: str = "") -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, float):
-        if math.isfinite(value) and value == int(value):
+        if math.isfinite(value) and value.is_integer():
             return str(int(value))
         return str(value)
     if isinstance(value, int):

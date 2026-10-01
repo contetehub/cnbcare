@@ -148,8 +148,9 @@ async def update_account(account_id: str, body: AccountUpdate, request: Request)
         raise DomainError(ErrorCode.VALIDATION_FAILED, "Icon reaction không hợp lệ")
     # Chặn key tool lạ ngay ở API - key sai âm thầm nằm trong DB sẽ không tắt gì cả (MCP tools are namespaced
     # ``mcp.<server>.<tool>`` and are checked by their own package).
-    for key in patch.get("disabled_tools") or []:
-        if key not in KNOWN_TOOL_KEYS and not str(key).startswith("mcp"):
+    disabled_tools: list[str] = list(patch.get("disabled_tools") or [])
+    for key in disabled_tools:
+        if key not in KNOWN_TOOL_KEYS and not key.startswith("mcp"):
             raise DomainError(ErrorCode.VALIDATION_FAILED, "Tên công cụ không hợp lệ")
 
     await _require_account(services, ctx, account_id)

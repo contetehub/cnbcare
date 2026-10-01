@@ -27,7 +27,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Mapping
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol, cast
 from uuid import UUID
 
 from pema.channels.send_reply_in_parts import ReplyTarget, reply_target_from_channel
@@ -267,9 +267,9 @@ async def _resolve_group_name(
     """Lấy tên group 1 lần khi gặp lần đầu, cache vào bảng threads."""
     try:
         info = await api.get_group_info(thread_id)
-        grid = info.get("gridInfoMap")
-        entry = grid.get(thread_id) if isinstance(grid, dict) else None  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
-        name = (entry.get("name") if isinstance(entry, dict) else None) or info.get("name")  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+        grid = cast("dict[str, Any]", info.get("gridInfoMap") or {})
+        entry = cast("dict[str, Any]", grid.get(thread_id) or {})
+        name: object = entry.get("name") or info.get("name")
         if name:
             await deps.thread_names.set_thread_display_name(clinic_id, account_id, thread_id, str(name))
     except Exception as err:

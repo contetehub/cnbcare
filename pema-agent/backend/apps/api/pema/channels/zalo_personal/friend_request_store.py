@@ -10,9 +10,10 @@ instead of epoch milliseconds. The table is created by Alembic 0002 (``friend-sc
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
 from sqlalchemy import text
@@ -55,8 +56,7 @@ class FriendRequestPort(Protocol):
 _COLUMNS = "account_id, from_uid, message, sender_name, avatar_url, received_at"
 
 
-def _to_row(row: object) -> FriendRequestRow:
-    mapping = row._mapping  # type: ignore[attr-defined]  # SQLAlchemy Row
+def _to_row(mapping: Mapping[Any, Any]) -> FriendRequestRow:
     return FriendRequestRow(
         account_id=mapping["account_id"],
         from_uid=mapping["from_uid"],
@@ -140,7 +140,7 @@ class FriendRequestStore:
                 ),
                 {"account_id": account_id},
             )
-            return [_to_row(r) for r in result.all()]
+            return [_to_row(r) for r in result.mappings().all()]
 
     async def lay_friend_request_qua_han(
         self, clinic_id: UUID, account_id: str, truoc_moc: datetime
@@ -155,4 +155,4 @@ class FriendRequestStore:
                 ),
                 {"account_id": account_id, "truoc_moc": truoc_moc},
             )
-            return [_to_row(r) for r in result.all()]
+            return [_to_row(r) for r in result.mappings().all()]
