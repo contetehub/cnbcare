@@ -74,7 +74,7 @@ def wire_api(app: FastAPI, rt: Runtime, bot: BotStack, personal: PersonalStack) 
     state = app.state
     state.runtime = rt
     state.clinic_db = rt.db
-    state.outbound_delivery = RegistryOutboundDelivery(rt.accounts, rt.channels)
+    state.outbound_delivery = RegistryOutboundDelivery(rt.accounts, rt.channels, rt.conversation)
     state.admin_stores = AdminStores(
         agents=rt.agents,
         accounts=rt.accounts,

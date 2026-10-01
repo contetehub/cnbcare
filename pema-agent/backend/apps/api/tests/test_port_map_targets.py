@@ -41,17 +41,13 @@ PATH_TOKEN = re.compile(r"(?:^|[\s`+])((?:pema|tests|packages|frontend|evals|inf
 SOURCE_NAME = re.compile(r"[\w\-./]+\.(?:tsx|ts|jsx|js|mjs|cjs|json|css|html)")
 HEADER_LINES = 8
 
-KNOWN_MISSING_TARGETS: dict[str, str] = {
-    "src/server/dashboard-password-route.test.ts": "B1",
-}
-"""``<row source>`` -> ``package that owns the missing target``. B1 wrote ``change_password`` and
-``set_password`` as actions but exposed no route for either, so there is no route test to port (and no way for
-a staff member to change a password through the API: see SECURITY-REVIEW-AI01.md)."""
+KNOWN_MISSING_TARGETS: dict[str, str] = {}
+"""``<row source>`` -> ``package that owns the missing target``. Empty: every target the table promises exists
+(the last one, the route test of ``POST /auth/password``, was written in the final integration round)."""
 
-KNOWN_HEADER_WITHOUT_ROW: frozenset[str] = frozenset(
-    {"src/conversation/xoa-han-session.ts", "src/conversation/xoa-han-session.test.ts"}
-)
-"""PORT-MAP.md says ``no port`` for these two but D2 ported them (``pema/conversation/xoa_han_session.py``)."""
+KNOWN_HEADER_WITHOUT_ROW: frozenset[str] = frozenset()
+"""Sources a ``# ported from:`` header names while PORT-MAP.md says ``no port``. Empty: the two
+``xoa-han-session`` rows now point at ``pema/conversation/xoa_han_session.py``."""
 
 # Assigned in the same module as the helpers below so ``skipif`` can see the clone.
 pytestmark = pytest.mark.skipif(not (REF / "src").exists(), reason="zalo-agent reference clone not found")

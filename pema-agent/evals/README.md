@@ -152,5 +152,7 @@ uv run pyright -p ../evals/pyrightconfig.json
 
 `test_eval_assert.py`, `test_eval_formatting_view.py` and `test_preflight_web_search.py` are the translated
 originals; `test_run_eval.py` runs the real engine against a scripted model; `test_eval_env.py` and
-`test_eval_report.py` cover the configuration and the table. These are not part of `make test` (the workspace
-`testpaths` is `packages` and `apps`): wiring them in is an open item for package G.
+`test_eval_report.py` cover the configuration and the table. They ARE part of `make test`: the workspace
+`testpaths` of `backend/pyproject.toml` lists `../evals` next to `packages` and `apps`, so a bare `uv run pytest`
+runs them (78 tests, fake model); `make lint` checks them with ruff too. Only the run against a REAL model
+(`run_eval.py`) is separate.

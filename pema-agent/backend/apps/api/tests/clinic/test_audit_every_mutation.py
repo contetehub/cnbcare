@@ -13,7 +13,14 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 
-from pema.api.clinic_testing import ACCOUNT_PASSWORD, ClientFactory, fresh_start, record_inbound
+from pema.api.clinic_testing import (
+    ACCOUNT_PASSWORD,
+    ClientFactory,
+    add_staff_account,
+    fresh_start,
+    record_inbound,
+    sign_in,
+)
 from pema.clinic import audit
 from pema.clinic.actions import FakeOutboundDelivery
 from pema.clinic.actions.seed_demo import SeedResult
@@ -31,6 +38,7 @@ MUTATIONS: dict[str, str] = {
     "auth_login": "auth.login",
     "auth_refresh": "auth.refresh",
     "auth_logout": "auth.logout",
+    "auth_change_password": "auth.change_password",
     "patients_create_patient": "patient.create",
     "patients_update_patient": "patient.update",
     "patients_record_consent": "consent.record",
@@ -290,6 +298,16 @@ async def test_every_mutating_call_leaves_an_audit_row_tagged_with_its_request_i
         json={"version": 2},
     )
 
+    # a throw-away account: changing the password of a seeded one would break every later test
+    changer = await sign_in(app, "clinic-a", await add_staff_account(db, world_a))
+    await call(
+        "auth_change_password",
+        changer,
+        "POST",
+        "/auth/password",
+        json={"current_password": ACCOUNT_PASSWORD, "new_password": "a-brand-new-password-1"},
+    )
+    await changer.aclose()
     await call("auth_logout", reception, "POST", "/auth/logout")
     assert seen.keys() == MUTATIONS.keys(), f"not exercised: {set(MUTATIONS) - set(seen)}"
 

@@ -222,6 +222,32 @@ export function register(r: Router): void {
     return { body };
   });
 
+  // Mirrors the real route: needs the current password, 8-character floor, must differ, every OTHER session
+  // of the user ends, the session that made the change keeps working (204, same cookie).
+  r.post("/api/v1/auth/password", null, (ctx): Reply => {
+    const s = requireSession(ctx);
+    const { current_password, new_password } = ctx.body as {
+      current_password?: string;
+      new_password?: string;
+    };
+    const user = USERS.find((u) => u.id === s.userId);
+    if (!user) fail(401, "unauthenticated", "Phiên đăng nhập không còn hiệu lực.");
+    if (user.password !== current_password) {
+      fail(401, "unauthenticated", "Mật khẩu hiện tại không đúng.");
+    }
+    if (typeof new_password !== "string" || new_password.length < 8) {
+      fail(422, "validation_failed", "Mật khẩu mới cần ít nhất 8 ký tự.");
+    }
+    if (new_password === user.password) {
+      fail(422, "validation_failed", "Mật khẩu mới phải khác mật khẩu hiện tại.");
+    }
+    user.password = new_password;
+    for (const [id, other] of sessions) {
+      if (other.userId === user.id && id !== s.id) sessions.delete(id);
+    }
+    return { status: 204 };
+  });
+
   r.get("/api/v1/me", null, (ctx): Reply => {
     const s = requireSession(ctx);
     const body: Schemas["MeResponse"] = {

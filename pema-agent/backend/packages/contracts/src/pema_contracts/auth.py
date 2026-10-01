@@ -17,6 +17,15 @@ class LoginRequest(ApiModel):
     password: SecretStr = Field(max_length=1024)
 
 
+class ChangePasswordRequest(ApiModel):
+    """A signed-in user changes their OWN password (``POST /auth/password``). The floor of the new password
+    (8 characters) and the 'must differ' rule are checked by the action, so the refusal carries the Vietnamese
+    message of the original and is not a bare schema error."""
+
+    current_password: SecretStr = Field(max_length=1024)
+    new_password: SecretStr = Field(max_length=1024)
+
+
 class UserSummary(ApiModel):
     id: UUID
     display_name: str

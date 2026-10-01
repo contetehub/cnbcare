@@ -25,7 +25,7 @@ help:
 	@echo "infra-secrets  create infra/.env with random secrets (refuses to overwrite)"
 	@echo "infra-config   docker compose config (validates the compose file; uses infra/.env or .env.example)"
 	@echo "up / down      start / stop postgres, redis, migrate, api (profiles: worker, frontend, bridge, ollama)"
-	@echo "up-app         up + worker + frontend (needs packages E and G)"
+	@echo "up-app         up + worker + frontend"
 	@echo "up-ollama      up + Ollama container with NVIDIA GPU and model download"
 	@echo "db-migrate     roles + alembic upgrade heads inside the compose network (one-shot migrate service)"
 	@echo "db-bootstrap   only the role/password bootstrap, from the host (needs psql); rotates passwords"

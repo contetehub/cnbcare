@@ -1,14 +1,13 @@
-# Pema Agent stack. Package A shipped postgres + redis; package F adds migrate, api, worker, frontend,
-# the Node bridge and Ollama.
+# Pema Agent stack: postgres, redis, migrate, api, worker, frontend, the Node bridge and Ollama.
 #
 #   default (no profile)  postgres, redis, migrate (one-shot), api
 #   profile worker        agent turns + scheduler + KB ingest (`python -m pema.workers.main`). Without it the
 #                         API answers webhooks and queues turns, but nobody runs them.
-#   profile frontend      Next.js dashboard. NEEDS the Next.js app of package E (output: "standalone").
-#   profile bridge        Node zca-js bridge (personal Zalo account, risk of account lock). NEEDS package C2.
+#   profile frontend      Next.js dashboard (output: "standalone"; the API address is a build argument).
+#   profile bridge        Node zca-js bridge (personal Zalo account, risk of account lock). Internal only.
 #   profile ollama        Ollama with an NVIDIA GPU. Optional: Ollama may instead run natively on the GPU PC
 #                         (see infra/ubuntu/HUONG-DAN-UBUNTU.md).
-#   profile app           worker + frontend together (convenience; same prerequisites as above)
+#   profile app           worker + frontend together (convenience)
 #
 # Run from pema-agent/ (the Makefile does this):
 #   docker compose -f infra/docker-compose.yml --env-file infra/.env up -d
@@ -186,17 +185,25 @@ services:
     build:
       context: ..
       dockerfile: infra/docker/frontend.Dockerfile
+      # baked into the Next.js rewrites at build time (see next.config.ts)
+      args:
+        PEMA_API_INTERNAL_URL: http://api:8000
     image: pema-agent-frontend:${PEMA_IMAGE_TAG:-local}
     restart: unless-stopped
     depends_on:
       api:
         condition: service_healthy
     environment:
-      PEMA_API_INTERNAL_URL: http://api:8000
       HOSTNAME: 0.0.0.0
       PORT: "3000"
     ports:
       - "${PEMA_FRONTEND_BIND:-127.0.0.1}:${PEMA_FRONTEND_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
 
   zalo-personal-bridge:
     profiles: ["bridge"]
@@ -206,13 +213,27 @@ services:
     image: pema-agent-bridge:${PEMA_IMAGE_TAG:-local}
     restart: unless-stopped
     environment:
-      PORT: "8200"
-      # HMAC secret shared with the API (inbound webhook + outbound calls)
+      # Same flag as the API (default off): disabled, the bridge serves only GET /health and never loads zca-js.
+      PEMA_ZALO_PERSONAL_ENABLED: ${PEMA_ZALO_PERSONAL_ENABLED:-false}
+      # HMAC secret shared with the API (inbound events + outbound calls)
       PEMA_ZALO_BRIDGE_SECRET: ${PEMA_ZALO_BRIDGE_SECRET:?set it when the bridge profile is on}
-      PEMA_API_WEBHOOK_BASE: http://api:8000/api/v1/webhooks/zalo-bridge
+      # Listen on every interface OF THE CONTAINER so the api service can reach it over the compose network.
+      # This is not exposure: the port is only `expose`d below, never published to the host.
+      PEMA_ZALO_BRIDGE_HOST: 0.0.0.0
+      PEMA_ZALO_BRIDGE_PORT: "8200"
+      # Events go to {base}/webhooks/zalo-bridge/{clinic_slug}/{account_id}
+      PEMA_API_BASE_URL: http://api:8000/api/v1
+      PEMA_BOT_TIMEZONE: ${PEMA_BOT_TIMEZONE:-Asia/Ho_Chi_Minh}
+      ZALO_BRIDGE_LOG_LEVEL: ${ZALO_BRIDGE_LOG_LEVEL:-info}
     # Internal only: the API reaches it at http://zalo-personal-bridge:8200. Never publish this port.
     expose:
       - "8200"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8200/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
 
   ollama:
     profiles: ["ollama"]
