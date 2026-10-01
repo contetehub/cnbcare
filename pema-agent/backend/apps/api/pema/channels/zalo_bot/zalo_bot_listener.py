@@ -22,9 +22,10 @@ freezing it would make an edit on the Settings page ineffective until the accoun
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import inspect
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from pema.channels.zalo_bot.zalo_bot_api_types import ZaloBotUpdate
@@ -47,13 +48,17 @@ unhandled rejection, and the loop spins because it waits for nobody."""
 class PollHandle:
     task: asyncio.Task[None]
     stopped: bool = False
+    _stop_event: asyncio.Event = field(default_factory=asyncio.Event)
 
     def dung(self) -> None:
         self.stopped = True
+        self._stop_event.set()
 
-
-async def _ngu_that(ms: float) -> None:
-    await asyncio.sleep(ms / 1000)
+    async def ngu_that(self, ms: float) -> None:
+        """The default backoff sleep: it ends early on ``dung()``, so a stopped account does not leave a task asleep
+        for up to a minute. (A poll call already in flight is still not aborted, as in the original.)"""
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(self._stop_event.wait(), ms / 1000)
 
 
 def bat_dau_vong_poll(
@@ -69,11 +74,11 @@ def bat_dau_vong_poll(
     """Start the loop. ``lui_ban_dau_ms``: retreat after the FIRST error, doubling per consecutive error up to
     ``lui_toi_da_ms``. ``ngu_ms`` is injected so tests do not wait for real."""
     lay_timeout_giay = timeout_giay or (lambda: 30)
-    ngu = ngu_ms or _ngu_that
     handle_box: list[PollHandle] = []
 
     async def vong() -> None:
         handle = handle_box[0]
+        ngu = ngu_ms or handle.ngu_that
         lui_hien_tai = lui_ban_dau_ms
         while not handle.stopped:
             try:

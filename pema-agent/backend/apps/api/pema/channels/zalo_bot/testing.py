@@ -13,12 +13,20 @@ from uuid import UUID
 
 import httpx
 
+from pema.channels.busy_wait_notice import ReplySender
+from pema.channels.record_incoming_message import ImagePersister
+from pema.channels.registry import InMemoryChannelRegistry
+from pema.channels.zalo_bot.bot_message_router import BotMessageRouter, BotRouterDeps, make_turn_job_handler
 from pema.channels.zalo_bot.zalo_bot_api_client import LoiZaloBotApi, ZaloBotClient
 from pema.channels.zalo_bot.zalo_bot_api_types import KetQuaGuiTin, ZaloBotUpdate
+from pema.middleware.message_batcher import InMemoryPendingBatchStore, MessageBatcher
+from pema.middleware.thread_run_chain import InProcessThreadRunChain
 from pema_contracts.actions import ActionContext
-from pema_contracts.channel import InboundMessage
+from pema_contracts.agents import AccountConfig
+from pema_contracts.channel import ChannelKind, InboundMessage
 from pema_contracts.clinic_actions import InboxRef
 from pema_contracts.conversation import StoredMessage
+from pema_contracts.testing import InMemoryAccountStore, InMemoryTurnQueue, fake_account_config
 
 SYNTHETIC_TOKEN = "123456789:token-bi-mat-khong-duoc-lo"  # noqa: S105 - a fake token for tests
 SYNTHETIC_UPDATE: dict[str, Any] = {
@@ -213,3 +221,49 @@ class FakeInbox:
         self._seen.add(message.update_id)
         self.recorded.append(message)
         return InboxRef(conversation_id=UUID(int=1), message_id=UUID(int=len(self.recorded) + 1))
+
+
+@dataclass
+class RouterStack:
+    """Everything the intake path needs, in memory: accounts, history, batcher, queue, router."""
+
+    clinic_id: UUID
+    accounts: InMemoryAccountStore
+    conversation: FakeConversation
+    inbox: FakeInbox
+    chain: InProcessThreadRunChain
+    batcher: MessageBatcher
+    queue: InMemoryTurnQueue
+    router: BotMessageRouter
+    registry: InMemoryChannelRegistry
+
+
+def make_router_stack(
+    *,
+    account: AccountConfig | None = None,
+    with_inbox: bool = True,
+    persist_images: ImagePersister | None = None,
+    send_in_parts: ReplySender | None = None,
+) -> RouterStack:
+    """A synthetic clinic with one bot account (``staff_assistant`` and an allowlist open to all unless given)."""
+    config = account or fake_account_config(id="acc-bot", channel=ChannelKind.ZALO_BOT)
+    accounts = InMemoryAccountStore(config)
+    conversation = FakeConversation()
+    inbox = FakeInbox()
+    chain = InProcessThreadRunChain()
+    queue = InMemoryTurnQueue()
+    batcher = MessageBatcher(InMemoryPendingBatchStore(), chain, default_handler=make_turn_job_handler(queue))
+    router = BotMessageRouter(
+        BotRouterDeps(
+            accounts=accounts,
+            conversation=conversation,
+            batcher=batcher,
+            thread_busy=chain,
+            inbox=inbox if with_inbox else None,
+            persist_images=persist_images,
+            send_in_parts=send_in_parts,
+        )
+    )
+    return RouterStack(
+        config.clinic_id, accounts, conversation, inbox, chain, batcher, queue, router, InMemoryChannelRegistry()
+    )
