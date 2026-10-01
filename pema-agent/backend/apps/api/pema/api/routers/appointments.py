@@ -1,4 +1,4 @@
-"""Appointments (package B1 implements). Conflict checks are server-side."""
+"""Appointments (package B1). Conflict checks are server-side, in ``pema.clinic.actions.appointments``."""
 
 from __future__ import annotations
 
@@ -6,7 +6,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Security, status
 
-from pema.api.deps import ERROR_RESPONSES, Limit, Offset, cookie_scheme, not_implemented
+from pema.api.dashboard_auth import Ctx, Database
+from pema.api.deps import ERROR_RESPONSES, Limit, Offset, cookie_scheme
+from pema.clinic.actions import appointments
 from pema_contracts.appointments import (
     AppointmentCreate,
     AppointmentOut,
@@ -25,6 +27,8 @@ router = APIRouter(
 
 @router.get("/appointments", response_model=Page[AppointmentOut], summary="List appointments")
 async def list_appointments(
+    db: Database,
+    ctx: Ctx,
     starts_from: VnDatetime | None = None,
     starts_to: VnDatetime | None = None,
     patient_id: UUID | None = None,
@@ -33,7 +37,17 @@ async def list_appointments(
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> Page[AppointmentOut]:
-    not_implemented()
+    return await appointments.list_appointments(
+        db,
+        ctx,
+        starts_from=starts_from,
+        starts_to=starts_to,
+        patient_id=patient_id,
+        doctor_id=doctor_id,
+        status=appointment_status,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.post(
@@ -42,13 +56,13 @@ async def list_appointments(
     status_code=status.HTTP_201_CREATED,
     summary="Book an appointment (validated; optional CRM task link)",
 )
-async def create_appointment(body: AppointmentCreate) -> AppointmentOut:
-    not_implemented()
+async def create_appointment(body: AppointmentCreate, db: Database, ctx: Ctx) -> AppointmentOut:
+    return await appointments.create_appointment(db, ctx, body)
 
 
 @router.get("/appointments/{appointment_id}", response_model=AppointmentOut, summary="One appointment")
-async def get_appointment(appointment_id: UUID) -> AppointmentOut:
-    not_implemented()
+async def get_appointment(appointment_id: UUID, db: Database, ctx: Ctx) -> AppointmentOut:
+    return await appointments.get_appointment(db, ctx, appointment_id)
 
 
 @router.patch(
@@ -56,8 +70,10 @@ async def get_appointment(appointment_id: UUID) -> AppointmentOut:
     response_model=AppointmentOut,
     summary="Reschedule or edit (optimistic lock on version)",
 )
-async def update_appointment(appointment_id: UUID, body: AppointmentUpdate) -> AppointmentOut:
-    not_implemented()
+async def update_appointment(
+    appointment_id: UUID, body: AppointmentUpdate, db: Database, ctx: Ctx
+) -> AppointmentOut:
+    return await appointments.update_appointment(db, ctx, appointment_id, body)
 
 
 @router.post(
@@ -65,8 +81,10 @@ async def update_appointment(appointment_id: UUID, body: AppointmentUpdate) -> A
     response_model=AppointmentOut,
     summary="Patient arrived",
 )
-async def check_in_appointment(appointment_id: UUID, body: AppointmentTransition) -> AppointmentOut:
-    not_implemented()
+async def check_in_appointment(
+    appointment_id: UUID, body: AppointmentTransition, db: Database, ctx: Ctx
+) -> AppointmentOut:
+    return await appointments.check_in_appointment(db, ctx, appointment_id, body)
 
 
 @router.post(
@@ -74,8 +92,10 @@ async def check_in_appointment(appointment_id: UUID, body: AppointmentTransition
     response_model=AppointmentOut,
     summary="Treatment started (arrived to in_progress)",
 )
-async def start_appointment(appointment_id: UUID, body: AppointmentTransition) -> AppointmentOut:
-    not_implemented()
+async def start_appointment(
+    appointment_id: UUID, body: AppointmentTransition, db: Database, ctx: Ctx
+) -> AppointmentOut:
+    return await appointments.start_appointment(db, ctx, appointment_id, body)
 
 
 @router.post(
@@ -83,8 +103,10 @@ async def start_appointment(appointment_id: UUID, body: AppointmentTransition) -
     response_model=AppointmentOut,
     summary="Treatment finished (in_progress to completed)",
 )
-async def complete_appointment(appointment_id: UUID, body: AppointmentTransition) -> AppointmentOut:
-    not_implemented()
+async def complete_appointment(
+    appointment_id: UUID, body: AppointmentTransition, db: Database, ctx: Ctx
+) -> AppointmentOut:
+    return await appointments.complete_appointment(db, ctx, appointment_id, body)
 
 
 @router.post(
@@ -92,8 +114,10 @@ async def complete_appointment(appointment_id: UUID, body: AppointmentTransition
     response_model=AppointmentOut,
     summary="Cancel with a reason",
 )
-async def cancel_appointment(appointment_id: UUID, body: AppointmentTransition) -> AppointmentOut:
-    not_implemented()
+async def cancel_appointment(
+    appointment_id: UUID, body: AppointmentTransition, db: Database, ctx: Ctx
+) -> AppointmentOut:
+    return await appointments.cancel_appointment(db, ctx, appointment_id, body)
 
 
 @router.post(
@@ -101,5 +125,7 @@ async def cancel_appointment(appointment_id: UUID, body: AppointmentTransition) 
     response_model=AppointmentOut,
     summary="Mark as no-show",
 )
-async def miss_appointment(appointment_id: UUID, body: AppointmentTransition) -> AppointmentOut:
-    not_implemented()
+async def miss_appointment(
+    appointment_id: UUID, body: AppointmentTransition, db: Database, ctx: Ctx
+) -> AppointmentOut:
+    return await appointments.miss_appointment(db, ctx, appointment_id, body)

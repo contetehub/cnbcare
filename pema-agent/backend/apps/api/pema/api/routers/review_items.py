@@ -1,4 +1,4 @@
-"""Review queue (B1 implements). A human decision always precedes a send."""
+"""Review queue (B1). A human decision always precedes a send."""
 
 from __future__ import annotations
 
@@ -6,7 +6,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Security
 
-from pema.api.deps import ERROR_RESPONSES, IdempotencyKey, Limit, Offset, cookie_scheme, not_implemented
+from pema.api.dashboard_auth import Ctx, Database, Delivery
+from pema.api.deps import ERROR_RESPONSES, IdempotencyKey, Limit, Offset, cookie_scheme
+from pema.clinic.actions import review_items
 from pema_contracts.common import Page
 from pema_contracts.review import (
     ReviewApprove,
@@ -26,6 +28,8 @@ router = APIRouter(
 
 @router.get("/review-items", response_model=Page[ReviewItemOut], summary="Review queue")
 async def list_review_items(
+    db: Database,
+    ctx: Ctx,
     review_status: ReviewStatus | None = None,
     kind: ReviewKind | None = None,
     requires_doctor: bool | None = None,
@@ -34,12 +38,22 @@ async def list_review_items(
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> Page[ReviewItemOut]:
-    not_implemented()
+    return await review_items.list_review_items(
+        db,
+        ctx,
+        status=review_status,
+        kind=kind,
+        requires_doctor=requires_doctor,
+        patient_id=patient_id,
+        conversation_id=conversation_id,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get("/review-items/{item_id}", response_model=ReviewItemOut, summary="One review item")
-async def get_review_item(item_id: UUID) -> ReviewItemOut:
-    not_implemented()
+async def get_review_item(item_id: UUID, db: Database, ctx: Ctx) -> ReviewItemOut:
+    return await review_items.get_review_item(db, ctx, item_id)
 
 
 @router.post(
@@ -50,9 +64,12 @@ async def get_review_item(item_id: UUID) -> ReviewItemOut:
 async def approve_review_item(
     item_id: UUID,
     body: ReviewApprove,
+    db: Database,
+    ctx: Ctx,
+    delivery: Delivery,
     idempotency_key: IdempotencyKey = None,
 ) -> ReviewItemOut:
-    not_implemented()
+    return await review_items.approve_review_item(db, ctx, item_id, body, delivery=delivery)
 
 
 @router.post(
@@ -60,8 +77,8 @@ async def approve_review_item(
     response_model=ReviewItemOut,
     summary="Reject the draft",
 )
-async def reject_review_item(item_id: UUID, body: ReviewReject) -> ReviewItemOut:
-    not_implemented()
+async def reject_review_item(item_id: UUID, body: ReviewReject, db: Database, ctx: Ctx) -> ReviewItemOut:
+    return await review_items.reject_review_item(db, ctx, item_id, body)
 
 
 @router.post(
@@ -69,5 +86,5 @@ async def reject_review_item(item_id: UUID, body: ReviewReject) -> ReviewItemOut
     response_model=ReviewItemOut,
     summary="Hand over to a doctor",
 )
-async def escalate_review_item(item_id: UUID, body: ReviewEscalate) -> ReviewItemOut:
-    not_implemented()
+async def escalate_review_item(item_id: UUID, body: ReviewEscalate, db: Database, ctx: Ctx) -> ReviewItemOut:
+    return await review_items.escalate_review_item(db, ctx, item_id, body)

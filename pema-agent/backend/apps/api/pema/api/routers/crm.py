@@ -1,4 +1,4 @@
-"""CRM tasks and activities (B1 routes + B2 rules/scheduler implement)."""
+"""CRM tasks and activities (B1 routes; B2 rules/scheduler create the tasks)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Security, status
 
-from pema.api.deps import ERROR_RESPONSES, IdempotencyKey, Limit, Offset, cookie_scheme, not_implemented
+from pema.api.dashboard_auth import Ctx, Database
+from pema.api.deps import ERROR_RESPONSES, IdempotencyKey, Limit, Offset, cookie_scheme
+from pema.clinic.actions import crm_tasks
 from pema_contracts.common import Page
 from pema_contracts.crm import (
     CrmActivityCreate,
@@ -31,6 +33,8 @@ router = APIRouter(
     summary="Task queue ('Viec hom nay' = due_by today, status open)",
 )
 async def list_tasks(
+    db: Database,
+    ctx: Ctx,
     task_status: TaskStatus | None = None,
     rule_key: RuleKey | None = None,
     owner_user_id: UUID | None = None,
@@ -39,12 +43,22 @@ async def list_tasks(
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> Page[CrmTaskOut]:
-    not_implemented()
+    return await crm_tasks.list_tasks(
+        db,
+        ctx,
+        status=task_status,
+        rule_key=rule_key,
+        owner_user_id=owner_user_id,
+        patient_id=patient_id,
+        due_by=due_by,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get("/crm/tasks/{task_id}", response_model=CrmTaskOut, summary="One task")
-async def get_task(task_id: UUID) -> CrmTaskOut:
-    not_implemented()
+async def get_task(task_id: UUID, db: Database, ctx: Ctx) -> CrmTaskOut:
+    return await crm_tasks.get_task(db, ctx, task_id)
 
 
 @router.post(
@@ -55,19 +69,26 @@ async def get_task(task_id: UUID) -> CrmTaskOut:
 async def resolve_task(
     task_id: UUID,
     body: CrmTaskResolve,
+    db: Database,
+    ctx: Ctx,
     idempotency_key: IdempotencyKey = None,
 ) -> CrmTaskOut:
-    not_implemented()
+    # ``ctx`` already carries the Idempotency-Key header; the parameter stays so OpenAPI documents it.
+    return await crm_tasks.resolve_task(db, ctx, task_id, body)
 
 
 @router.get("/crm/activities", response_model=Page[CrmActivityOut], summary="Contact log")
 async def list_activities(
+    db: Database,
+    ctx: Ctx,
     patient_id: UUID | None = None,
     task_id: UUID | None = None,
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> Page[CrmActivityOut]:
-    not_implemented()
+    return await crm_tasks.list_activities(
+        db, ctx, patient_id=patient_id, task_id=task_id, limit=limit, offset=offset
+    )
 
 
 @router.post(
@@ -76,5 +97,5 @@ async def list_activities(
     status_code=status.HTTP_201_CREATED,
     summary="Add an internal note or contact log",
 )
-async def create_activity(body: CrmActivityCreate) -> CrmActivityOut:
-    not_implemented()
+async def create_activity(body: CrmActivityCreate, db: Database, ctx: Ctx) -> CrmActivityOut:
+    return await crm_tasks.create_activity(db, ctx, body)

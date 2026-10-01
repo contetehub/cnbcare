@@ -1,4 +1,4 @@
-"""Inbox: conversations, messages, channel webhooks (B1 routes + C1/C2 webhook adapters implement)."""
+"""Inbox: conversations, messages (B1 routes; C1/C2 webhook adapters write the inbound side)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Security, status
 
-from pema.api.deps import ERROR_RESPONSES, IdempotencyKey, Limit, Offset, cookie_scheme, not_implemented
+from pema.api.dashboard_auth import Ctx, Database, Delivery
+from pema.api.deps import ERROR_RESPONSES, IdempotencyKey, Limit, Offset, cookie_scheme
+from pema.clinic.actions import conversations
 from pema_contracts.common import Page
 from pema_contracts.conversations import (
     ConversationOut,
@@ -28,6 +30,8 @@ staff = [Security(cookie_scheme)]
     summary="Inbox list",
 )
 async def list_conversations(
+    db: Database,
+    ctx: Ctx,
     conversation_status: ConversationStatus | None = None,
     assigned_user_id: UUID | None = None,
     patient_id: UUID | None = None,
@@ -36,7 +40,17 @@ async def list_conversations(
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> Page[ConversationSummary]:
-    not_implemented()
+    return await conversations.list_conversations(
+        db,
+        ctx,
+        status=conversation_status,
+        assigned_user_id=assigned_user_id,
+        patient_id=patient_id,
+        has_pending_review=has_pending_review,
+        q=q,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get(
@@ -45,8 +59,8 @@ async def list_conversations(
     dependencies=staff,
     summary="One conversation",
 )
-async def get_conversation(conversation_id: UUID) -> ConversationOut:
-    not_implemented()
+async def get_conversation(conversation_id: UUID, db: Database, ctx: Ctx) -> ConversationOut:
+    return await conversations.get_conversation(db, ctx, conversation_id)
 
 
 @router.patch(
@@ -55,8 +69,10 @@ async def get_conversation(conversation_id: UUID) -> ConversationOut:
     dependencies=staff,
     summary="Assign or change status",
 )
-async def update_conversation(conversation_id: UUID, body: ConversationUpdate) -> ConversationOut:
-    not_implemented()
+async def update_conversation(
+    conversation_id: UUID, body: ConversationUpdate, db: Database, ctx: Ctx
+) -> ConversationOut:
+    return await conversations.update_conversation(db, ctx, conversation_id, body)
 
 
 @router.post(
@@ -65,8 +81,8 @@ async def update_conversation(conversation_id: UUID, body: ConversationUpdate) -
     dependencies=staff,
     summary="Mark inbound messages as read",
 )
-async def mark_conversation_read(conversation_id: UUID) -> None:
-    not_implemented()
+async def mark_conversation_read(conversation_id: UUID, db: Database, ctx: Ctx) -> None:
+    await conversations.mark_conversation_read(db, ctx, conversation_id)
 
 
 @router.get(
@@ -77,10 +93,12 @@ async def mark_conversation_read(conversation_id: UUID) -> None:
 )
 async def list_messages(
     conversation_id: UUID,
+    db: Database,
+    ctx: Ctx,
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> Page[MessageOut]:
-    not_implemented()
+    return await conversations.list_messages(db, ctx, conversation_id, limit=limit, offset=offset)
 
 
 @router.post(
@@ -93,6 +111,9 @@ async def list_messages(
 async def send_message(
     conversation_id: UUID,
     body: MessageCreate,
+    db: Database,
+    ctx: Ctx,
+    delivery: Delivery,
     idempotency_key: IdempotencyKey = None,
 ) -> MessageOut:
-    not_implemented()
+    return await conversations.send_message(db, ctx, conversation_id, body, delivery=delivery)
