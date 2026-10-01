@@ -11,7 +11,8 @@ ONE place that fills all of them from B1's authentication, so the rules stay in 
   clinic of the task. A missing or bad session fills NOTHING: every router then answers 401 (deny by
   default);
 * the permission of the router family is checked HERE for the routers that have no permission check of
-  their own (model, usage, tools, schedules, MCP, policy): a role without it gets 403 before the route runs. The
+  their own (model, usage, tools, schedules, MCP, policy): a role without it gets 403 before the route runs.
+  The
   routers that check their own permission (accounts, channels, agents, KB, rules, B1's) keep doing
   so;
 * ``resolve_staff_context`` is the ``staff_context_resolver`` of C1 and the ``authorize`` of C2.
@@ -107,9 +108,14 @@ class StaffSessionMiddleware:
     """Pure ASGI middleware (not ``BaseHTTPMiddleware``): the downstream app runs in the SAME task, so the
     settings clinic set here is visible to the route and to the synchronous readers it calls."""
 
-    def __init__(self, app: ASGIApp, db: Callable[[], ClinicDatabase]) -> None:
+    def __init__(
+        self, app: ASGIApp, db: Callable[[], ClinicDatabase], enforce: Callable[[], bool] = lambda: True
+    ) -> None:
         self.app = app
         self._db = db
+        self._enforce = enforce
+        """Whether an anonymous call to a guarded family is refused here. ``False`` only for a bare
+        ``create_app()`` with no composition root (the route tests that replace the dependencies by hand)."""
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         family = _family(scope["path"]) if scope["type"] == "http" else None
@@ -120,7 +126,7 @@ class StaffSessionMiddleware:
         user = await dashboard_auth.verify_session_token(self._db(), token) if token else None
         required = ROUTER_PERMISSION.get(family)
         if user is None:
-            if required is not None:
+            if required is not None and self._enforce():
                 # These routers do not look at the session themselves (the permission lives HERE), so an
                 # anonymous call must stop here: some of them (the application log) need no clinic at all.
                 await _refuse(

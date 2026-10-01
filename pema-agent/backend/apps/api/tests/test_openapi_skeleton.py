@@ -164,6 +164,12 @@ UNWIRED_WHEN_BARE_PREFIXES = (
 )
 
 
+# The application log needs no clinic, so on a bare app (no composition root, no middleware enforcement) it
+# answers; on the wired app ``StaffSessionMiddleware`` refuses an anonymous call (see
+# ``tests/integration/test_admin_access_matrix.py``).
+GUARDED_BY_THE_MIDDLEWARE_WHEN_WIRED = {"/api/v1/admin/logs/app"}
+
+
 async def test_a_bare_app_never_serves_a_staff_route_to_an_anonymous_caller(
     client: httpx.AsyncClient, schema: dict[str, Any]
 ) -> None:
@@ -171,7 +177,7 @@ async def test_a_bare_app_never_serves_a_staff_route_to_an_anonymous_caller(
     unauthenticated = 0
     for path, item in schema["paths"].items():
         op = item.get("get")
-        if op is None or path == "/healthz":
+        if op is None or path == "/healthz" or path in GUARDED_BY_THE_MIDDLEWARE_WHEN_WIRED:
             continue
         params = {
             p["name"]: str(uuid4())
@@ -187,16 +193,7 @@ async def test_a_bare_app_never_serves_a_staff_route_to_an_anonymous_caller(
             unauthenticated += 1
         else:
             assert (resp.status_code, body) == (501, "not_implemented"), path
-    assert unauthenticated >= 30
-
-
-async def test_the_application_log_is_not_served_without_a_session(client: httpx.AsyncClient) -> None:
-    """nhật ký ứng dụng không có phiên đăng nhập thì 401 (router này không tự kiểm, middleware chặn)"""
-    # No session cookie at all: the middleware refuses before the route runs (it needs no clinic, so without
-    # this check it would answer 200 to anyone).
-    resp = await client.get("/api/v1/admin/logs/app")
-    assert resp.status_code == 401
-    assert resp.json()["error"]["code"] == "unauthenticated"
+    assert unauthenticated >= 25
 
 
 async def test_validation_errors_use_the_error_envelope_without_echoing_input(
