@@ -16,7 +16,7 @@ import { useChotNen } from "@/lib/admin/shared/backdrop-close-guard";
 function Muc({ so, tieuDe, children }: { so: string; tieuDe: string; children: React.ReactNode }) {
   return (
     <div className="flex gap-3">
-      <div className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[12px] font-semibold text-brand-700 dark:bg-brand-50/40 dark:text-brand-400">
+      <div className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[12px] font-semibold text-brand-700">
         {so}
       </div>
       <div className="min-w-0 space-y-1">
@@ -31,7 +31,10 @@ export function KbGuideModal({ onClose }: { onClose: () => void }) {
   const nen = useChotNen(onClose);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4 backdrop-blur-[2px]" {...nen}>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4 backdrop-blur-[2px]"
+      {...nen}
+    >
       <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-2xl bg-surface shadow-xl">
         <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
           <div className="font-semibold text-ink">Dùng Kho tri thức thế nào</div>
@@ -46,63 +49,81 @@ export function KbGuideModal({ onClose }: { onClose: () => void }) {
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
           <Muc so="1" tieuDe="Nạp tài liệu">
             <p>
-              Bấm <span className="font-medium text-ink">Thêm nguồn</span> để tải file lên hoặc gõ tay nội dung. Kéo
-              thả file thẳng vào bảng cũng được.
+              Bấm <span className="font-medium text-ink">Thêm nguồn</span> để tải file lên hoặc gõ
+              tay nội dung. Kéo thả file thẳng vào bảng cũng được.
             </p>
             <p>
-              Nhận file <span className="font-medium text-ink">.docx, .xlsx, .pdf, .txt, .md</span>. Bot đọc CHỮ trong
-              file - PDF chụp ảnh hoặc scan không có lớp chữ thì đọc ra rỗng.
+              Nhận file <span className="font-medium text-ink">.docx, .xlsx, .pdf, .txt, .md</span>.
+              Bot đọc CHỮ trong file - PDF chụp ảnh hoặc scan không có lớp chữ thì đọc ra rỗng.
             </p>
             <p>
-              Chất lượng tốt nhất là <span className="font-medium text-ink">.docx</span>: bot giữ được cấu trúc tiêu đề
-              nên mỗi đoạn trích ra mang theo đường dẫn kiểu "Chính sách &gt; Đổi trả &gt; Điều kiện", trả lời sát ngữ
-              cảnh hơn. PDF không có cấu trúc đó.
+              Chất lượng tốt nhất là <span className="font-medium text-ink">.docx</span>: bot giữ
+              được cấu trúc tiêu đề nên mỗi đoạn trích ra mang theo đường dẫn kiểu "Chính sách &gt;
+              Đổi trả &gt; Điều kiện", trả lời sát ngữ cảnh hơn. PDF không có cấu trúc đó.
             </p>
           </Muc>
 
           <Muc so="2" tieuDe="Gán nguồn cho agent - BƯỚC BẮT BUỘC">
             <p>
-              Nạp xong <span className="font-medium text-ink">chưa đủ</span>. Trạng thái "Sẵn sàng" chỉ có nghĩa là đã
-              cắt đoạn xong, không có nghĩa là bot đọc được.
+              Nạp xong <span className="font-medium text-ink">chưa đủ</span>. Trạng thái "Sẵn sàng"
+              chỉ có nghĩa là đã cắt đoạn xong, không có nghĩa là bot đọc được.
             </p>
             <p>
-              Mặc định <span className="font-medium text-ink">không agent nào</span> đọc được nguồn mới - đây là chủ
-              đích, để agent này không vô tình đọc tài liệu nạp cho agent khác.
+              Mặc định <span className="font-medium text-ink">không agent nào</span> đọc được nguồn
+              mới - đây là chủ đích, để agent này không vô tình đọc tài liệu nạp cho agent khác.
             </p>
             <p>
-              Bấm <span className="font-medium text-ink">Gán</span> ở cột "Agent đang dùng" và chọn agent. Nguồn chưa
-              gán ai sẽ hiện cảnh báo ở cột đó. Gán được cả ở trang Agents khi sửa từng agent.
+              Bấm <span className="font-medium text-ink">Gán</span> ở cột "Agent đang dùng" và chọn
+              agent. Nguồn chưa gán ai sẽ hiện cảnh báo ở cột đó. Gán được cả ở trang Agents khi sửa
+              từng agent.
             </p>
           </Muc>
 
           <Muc so="3" tieuDe="Khi nào bot tra kho">
             <p>
               Bot tự quyết định, không cần ai ra lệnh. Nó tra khi câu hỏi thuộc về tài liệu nội bộ:{" "}
-              <span className="text-ink">chính sách, bảng giá, quy trình, hướng dẫn, thông tin công ty</span>. Câu trả
-              lời có dẫn tên nguồn để đối chiếu.
+              <span className="text-ink">
+                chính sách, bảng giá, quy trình, hướng dẫn, thông tin công ty
+              </span>
+              . Câu trả lời có dẫn tên nguồn để đối chiếu.
             </p>
             <p>
-              Ví dụ tra kho: "Bảng giá gói doanh nghiệp bao nhiêu?", "Chính sách đổi trả thế nào?", "Công ty có những
-              dịch vụ gì?", "Địa chỉ và hotline?".
+              Ví dụ tra kho: "Bảng giá gói doanh nghiệp bao nhiêu?", "Chính sách đổi trả thế nào?",
+              "Công ty có những dịch vụ gì?", "Địa chỉ và hotline?".
             </p>
             <p>
-              Ví dụ KHÔNG tra kho: hỏi tin tức, tỷ giá, thời tiết (đi tra web), tán gẫu, nhờ soạn văn bản hay vẽ ảnh.
+              Ví dụ KHÔNG tra kho: hỏi tin tức, tỷ giá, thời tiết (đi tra web), tán gẫu, nhờ soạn
+              văn bản hay vẽ ảnh.
             </p>
             <p>
-              Nếu bot trả lời chung chung thay vì lấy từ tài liệu, kiểm hai chỗ trước: nguồn đã gán cho ĐÚNG agent đang
-              chat chưa, và bấm <span className="font-medium text-ink">Xem đoạn</span> để soi bot thật sự đọc ra gì từ
+              Nếu bot trả lời chung chung thay vì lấy từ tài liệu, kiểm hai chỗ trước: nguồn đã gán
+              cho ĐÚNG agent đang chat chưa, và bấm{" "}
+              <span className="font-medium text-ink">Xem đoạn</span> để soi bot thật sự đọc ra gì từ
               file đó.
             </p>
           </Muc>
 
-          <Muc so="4" tieuDe="Kiểm tra khi kết quả không như ý">
+          <Muc so="4" tieuDe="Bác sĩ duyệt nguồn (Pema)">
             <p>
-              <span className="font-medium text-ink">Xem đoạn</span> hiện đúng nội dung bot đọc được. Bảng Excel lộn
-              cột, PDF ra chữ rác, file thiếu phần cuối - nhìn ở đây là thấy ngay.
+              Tài liệu y khoa chỉ nên được dùng để trả lời bệnh nhân sau khi bác sĩ xác nhận đúng.
+              Cột <span className="font-medium text-ink">Bác sĩ duyệt</span> ghi chữ ký đó.
             </p>
             <p>
-              Sửa tài liệu rồi thì xóa nguồn cũ và nạp lại. Lưu ý xóa nguồn sẽ gỡ nó khỏi mọi agent đang dùng, gán lại
-              sau khi nạp bản mới.
+              Agent dùng hồ sơ <span className="font-medium text-ink">Kênh bệnh nhân</span> chỉ trả
+              lời từ nguồn đã được duyệt - máy chủ kiểm tra điều này, màn hình chỉ báo đúng tình
+              trạng. Nguồn chưa duyệt vẫn dùng được cho trợ lý nội bộ.
+            </p>
+          </Muc>
+
+          <Muc so="5" tieuDe="Kiểm tra khi kết quả không như ý">
+            <p>
+              <span className="font-medium text-ink">Xem đoạn</span> hiện đúng nội dung bot đọc
+              được. Bảng Excel lộn cột, PDF ra chữ rác, file thiếu phần cuối - nhìn ở đây là thấy
+              ngay.
+            </p>
+            <p>
+              Sửa tài liệu rồi thì xóa nguồn cũ và nạp lại. Lưu ý xóa nguồn sẽ gỡ nó khỏi mọi agent
+              đang dùng, gán lại sau khi nạp bản mới.
             </p>
           </Muc>
         </div>

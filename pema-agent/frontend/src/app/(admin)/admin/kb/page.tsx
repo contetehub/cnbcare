@@ -1,8 +1,14 @@
 // ported from: web/src/pages/knowledge-page.tsx
 "use client";
 
+// Deviations: the typed client replaces `api.kb`; `GET /admin/kb/sources` carries no `soAgent`, so the page
+// counts agents per source with ONE request per AGENT (a handful), never one per source, on load and after
+// an assignment (not on every 4s poll); new column and permission-gated toggle for the doctor sign-off.
+
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, type KbSourceListItem } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
+import { useSession } from "@/lib/session/session-context";
 import { PageHeader } from "@/components/admin/layout/page-header";
 import { useConfirmDialog } from "@/components/admin/shared/confirm-dialog";
 import { IconFileText } from "@/components/admin/shared/dashboard-icons";
@@ -13,9 +19,12 @@ import { KbAddSourceModal } from "@/components/admin/kb/kb-add-source-modal";
 import { KbAssignAgentsModal } from "@/components/admin/kb/kb-assign-agents-modal";
 import { KbChunksModal } from "@/components/admin/kb/kb-chunks-modal";
 import { KbGuideModal } from "@/components/admin/kb/kb-guide-modal";
+import { KbSearchModal } from "@/components/admin/kb/kb-search-modal";
 import { xayThongDiepXoaNguon } from "@/lib/admin/kb/kb-delete-warning-message";
 import { trangCuoiCungConDuLieu } from "@/lib/admin/kb/kb-page-clamp";
 import { KbSourceRow } from "@/components/admin/kb/kb-source-row";
+
+type KbSourceListItem = Schemas["KbSource"];
 
 // Phân trang phía CLIENT - `GET /api/kb/sources` chưa hỗ trợ offset/limit,
 // và số nguồn của một kho thực tế hiếm khi vượt vài chục.
@@ -46,7 +55,31 @@ const KICH_TRANG = 20;
  * và điểm khởi đầu cho ai làm lại tối ưu này (đã có hướng vá đo được đóng
  * nốt chiều 9 - ghi ở "Vấn đề / băn khoăn" của report phase 06).
  */
-export function KnowledgePage() {
+/** Số agent đọc được từng nguồn, từ `GET /kb/agents/{id}/sources` của mỗi agent; null khi không có quyền xem agent */
+async function demAgentMoiNguon(): Promise<Map<string, number> | null> {
+  try {
+    const agents = await unwrap(http.GET("/api/v1/admin/agents"));
+    const gan = await Promise.all(
+      agents.map((a) =>
+        unwrap(
+          http.GET("/api/v1/admin/kb/agents/{agent_id}/sources", {
+            params: { path: { agent_id: a.id } },
+          }),
+        ),
+      ),
+    );
+    return gan.reduce((dem, { ids }) => {
+      ids.forEach((id) => dem.set(id, (dem.get(id) ?? 0) + 1));
+      return dem;
+    }, new Map<string, number>());
+  } catch {
+    return null;
+  }
+}
+
+export default function KnowledgePage() {
+  const { can } = useSession();
+  const [demAgent, setDemAgent] = useState<Map<string, number> | null>(null);
   const [sources, setSources] = useState<KbSourceListItem[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -56,6 +89,7 @@ export function KnowledgePage() {
   const [xemDoanCua, setXemDoanCua] = useState<KbSourceListItem | null>(null);
   const [ganAgentCho, setGanAgentCho] = useState<KbSourceListItem | null>(null);
   const [xemHuongDan, setXemHuongDan] = useState(false);
+  const [thuTim, setThuTim] = useState(false);
   const [fileTha, setFileTha] = useState<File | null>(null);
   const { confirm, confirmDialog } = useConfirmDialog();
 
@@ -70,28 +104,32 @@ export function KnowledgePage() {
   );
 
   const reload = useCallback(() => {
-    api.kb
-      .sources()
-      .then((d) => {
-        setSources(d.items);
+    unwrap(http.GET("/api/v1/admin/kb/sources"))
+      .then((items) => {
+        setSources(items);
         setLoadError("");
       })
       .catch((err: unknown) => {
         setSources((cu) => cu ?? []);
-        setLoadError(err instanceof ApiError ? err.message : "Không tải được danh sách nguồn");
+        setLoadError(errorMessage(err));
       });
+  }, []);
+
+  const tinhLaiAgent = useCallback(() => {
+    void demAgentMoiNguon().then(setDemAgent);
   }, []);
 
   useEffect(() => {
     reload();
+    tinhLaiAgent();
     // Việc cắt đoạn chạy ở worker nền (kb-ingest-worker.ts, quét mỗi 5s) - tự
     // làm mới để trạng thái cho_xu_ly/dang_xu_ly chuyển sang san_sang/hong mà
     // người dùng không phải tự bấm F5.
     const timer = window.setInterval(reload, 4000);
     return () => window.clearInterval(timer);
-  }, [reload]);
+  }, [reload, tinhLaiAgent]);
 
-  const daLoc = (sources ?? []).filter((s) => nhanKhopTuKhoa(s.ten, query));
+  const daLoc = (sources ?? []).filter((s) => nhanKhopTuKhoa(s.name, query));
 
   useEffect(() => setPage(0), [query]);
   // Việc 4.1: xóa nguồn cuối cùng của trang đang xem (hoặc gõ tìm kiếm hẹp
@@ -107,7 +145,21 @@ export function KnowledgePage() {
   }, [daLoc.length, page]);
 
   async function reindex(id: string) {
-    await api.kb.reindex(id);
+    await unwrap(
+      http.POST("/api/v1/admin/kb/sources/{source_id}/reindex", {
+        params: { path: { source_id: id } },
+      }),
+    );
+    reload();
+  }
+
+  async function doiDuyet(source: KbSourceListItem) {
+    await unwrap(
+      http.PATCH("/api/v1/admin/kb/sources/{source_id}/approval", {
+        params: { path: { source_id: source.id } },
+        body: { approved: !source.approved_by_clinical_owner },
+      }),
+    );
     reload();
   }
 
@@ -118,18 +170,32 @@ export function KnowledgePage() {
     // "không kiểm tra được", không ngầm định 0 (xem kb-delete-warning-message.ts).
     let agentIds: string[] | null;
     try {
-      agentIds = (await api.kb.agentsUsingSource(source.id)).agentIds;
+      agentIds = (
+        await unwrap(
+          http.GET("/api/v1/admin/kb/sources/{source_id}/agents", {
+            params: { path: { source_id: source.id } },
+          }),
+        )
+      ).ids;
     } catch {
       agentIds = null;
     }
-    const ok = await confirm({ title: `Xóa nguồn "${source.ten}"?`, message: xayThongDiepXoaNguon(agentIds) });
+    const ok = await confirm({
+      title: `Xóa nguồn "${source.name}"?`,
+      message: xayThongDiepXoaNguon(agentIds),
+    });
     if (!ok) return;
     setActionError("");
     try {
-      await api.kb.remove(source.id);
+      await unwrap(
+        http.DELETE("/api/v1/admin/kb/sources/{source_id}", {
+          params: { path: { source_id: source.id } },
+        }),
+      );
       reload();
+      tinhLaiAgent();
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "Xóa thất bại");
+      setActionError(errorMessage(err));
     }
   }
 
@@ -144,6 +210,12 @@ export function KnowledgePage() {
         subtitle="Tài liệu nạp ở đây được cắt đoạn để agent tra cứu qua công cụ kb_search - nạp xong phải GÁN cho agent thì bot mới đọc được"
         aside={
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => setThuTim(true)}
+              className="cursor-pointer rounded-lg border border-line px-3 py-2 text-[14px] font-medium text-ink-soft hover:bg-tile hover:text-ink"
+            >
+              Thử tìm
+            </button>
             <button
               onClick={() => setXemHuongDan(true)}
               className="cursor-pointer rounded-lg border border-line px-3 py-2 text-[14px] font-medium text-ink-soft hover:bg-tile hover:text-ink"
@@ -160,7 +232,9 @@ export function KnowledgePage() {
         }
       />
 
-      {actionError && <p className="mb-4 text-[13px] text-red-600 dark:text-red-400">{actionError}</p>}
+      {actionError && (
+        <p className="mb-4 text-[13px] text-red-600 dark:text-red-400">{actionError}</p>
+      )}
       {loadError && <p className="mb-4 text-[13px] text-red-600 dark:text-red-400">{loadError}</p>}
 
       {sources !== null && sources.length > 0 && (
@@ -179,21 +253,37 @@ export function KnowledgePage() {
           duy nhất cho biết thả được - không có nó thì tính năng vô hình. */}
       <div {...handlersTha} className="relative">
         <TableShell
-          headers={["Tên", "Định dạng", "Trạng thái", "Agent đang dùng", "Số đoạn", "Dung lượng", "Ngày", ""]}
-          minWidth={1040}
+          headers={[
+            "Tên",
+            "Định dạng",
+            "Trạng thái",
+            "Agent đang dùng",
+            "Bác sĩ duyệt",
+            "Số đoạn",
+            "Dung lượng",
+            "Ngày",
+            "",
+          ]}
+          minWidth={1180}
           ghimCotCuoi
         >
           {sources === null ? (
-            <EmptyRow colSpan={8} text="Đang tải..." />
+            <EmptyRow colSpan={9} text="Đang tải..." />
           ) : sources.length === 0 ? (
-            <EmptyRow colSpan={8} text='Chưa có nguồn nào - bấm "Thêm nguồn" hoặc kéo thả file vào đây' />
+            <EmptyRow
+              colSpan={9}
+              text='Chưa có nguồn nào - bấm "Thêm nguồn" hoặc kéo thả file vào đây'
+            />
           ) : trang.length === 0 ? (
-            <EmptyRow colSpan={8} text={`Không có nguồn nào khớp "${query}"`} />
+            <EmptyRow colSpan={9} text={`Không có nguồn nào khớp "${query}"`} />
           ) : (
             trang.map((s) => (
               <KbSourceRow
                 key={s.id}
                 source={s}
+                agentCount={demAgent ? (demAgent.get(s.id) ?? 0) : null}
+                canApprove={can("kb.manage")}
+                onToggleApproval={() => doiDuyet(s)}
                 onReindex={() => reindex(s.id)}
                 onDelete={() => void remove(s)}
                 onViewChunks={() => setXemDoanCua(s)}
@@ -204,7 +294,9 @@ export function KnowledgePage() {
         </TableShell>
         {dangKeoFile && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-2xl border-2 border-dashed border-brand-500 bg-brand-50/80 dark:bg-brand-50/60">
-            <span className="text-[15px] font-medium text-brand-700 dark:text-brand-700">Thả file để thêm nguồn</span>
+            <span className="text-[15px] font-medium text-brand-700 dark:text-brand-700">
+              Thả file để thêm nguồn
+            </span>
           </div>
         )}
       </div>
@@ -230,11 +322,16 @@ export function KnowledgePage() {
           onClose={() => setGanAgentCho(null)}
           // Tải lại để cột "Agent đang dùng" đổi ngay, không phải chờ nhịp poll
           // kế tiếp - người vừa bấm Lưu cần thấy kết quả của chính thao tác đó.
-          onSaved={reload}
+          onSaved={() => {
+            reload();
+            tinhLaiAgent();
+          }}
         />
       )}
 
       {xemHuongDan && <KbGuideModal onClose={() => setXemHuongDan(false)} />}
+
+      {thuTim && <KbSearchModal onClose={() => setThuTim(false)} />}
 
       {xemDoanCua && <KbChunksModal source={xemDoanCua} onClose={() => setXemDoanCua(null)} />}
 

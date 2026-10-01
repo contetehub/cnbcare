@@ -1,6 +1,8 @@
 // ported from: web/src/pages/kb-poll-guard.ts
 
-import type { KbSourceStatus } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
+
+type KbSourceStatus = Schemas["KbSourceStatus"];
 
 /**
  * CHƯA ĐƯỢC NỐI VÀO GIAO DIỆN (rà soát vòng 6, phase 06). `knowledge-page.tsx`
@@ -39,9 +41,9 @@ export function conViecDoiXuLy(sources: { trangThai: KbSourceStatus }[]): boolea
  * DIỆN" ở đầu file) cần NGUYÊN `KbSourceListItem[]` (đủ trường cho
  * `setSources`) để `apDung` (`kb-poll-loop.ts`) không phải ép kiểu mất an toàn.
  */
-export type KetQuaTaiNguon<T extends { trangThai: KbSourceStatus } = { trangThai: KbSourceStatus }> =
-  | { thanhCong: true; items: T[] }
-  | { thanhCong: false; loi?: string };
+export type KetQuaTaiNguon<
+  T extends { trangThai: KbSourceStatus } = { trangThai: KbSourceStatus },
+> = { thanhCong: true; items: T[] } | { thanhCong: false; loi?: string };
 
 /**
  * Có nên hẹn lượt poll KẾ TIẾP hay không, sau MỘT lần thử tải - kể cả khi lần

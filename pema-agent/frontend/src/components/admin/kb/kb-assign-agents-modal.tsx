@@ -1,11 +1,16 @@
 // ported from: web/src/pages/kb-assign-agents-modal.tsx
 "use client";
 
+// Deviations: typed client and the contract's `IdList {ids}` for both calls.
+
 import { useEffect, useState } from "react";
-import type { KbSourceListItem, ManagedAgent } from "@/lib/api/UNPORTED";
-import { api, ApiError } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
 import { useChotNen } from "@/lib/admin/shared/backdrop-close-guard";
 import { ToggleKnob } from "@/components/admin/shared/ui-bits";
+
+type KbSourceListItem = Schemas["KbSource"];
+type ManagedAgent = Schemas["AgentOut"];
 
 /**
  * Gán MỘT nguồn cho nhiều agent, ngay tại trang Kho tri thức.
@@ -40,17 +45,24 @@ export function KbAssignAgentsModal({
     // Hai lời gọi song song: danh sách agent để hiện, và danh sách đang gán để
     // tick sẵn. Chờ cả hai rồi mới dựng `ticked` - dựng sớm từ một nửa dữ liệu
     // là ô tick nhấp nháy từ trạng thái sai sang trạng thái đúng.
-    Promise.all([api.agentsAdmin.list(), api.kb.agentsUsingSource(source.id)])
+    Promise.all([
+      unwrap(http.GET("/api/v1/admin/agents")),
+      unwrap(
+        http.GET("/api/v1/admin/kb/sources/{source_id}/agents", {
+          params: { path: { source_id: source.id } },
+        }),
+      ),
+    ])
       .then(([ds, dangGan]) => {
         if (huy) return;
-        setAgents(ds.items);
-        setTicked(new Set(dangGan.agentIds));
+        setAgents(ds);
+        setTicked(new Set(dangGan.ids));
       })
       .catch((err: unknown) => {
         if (huy) return;
         setAgents([]);
         setTicked(new Set());
-        setLoi(err instanceof ApiError ? err.message : "Không tải được danh sách agent");
+        setLoi(errorMessage(err));
       });
     return () => {
       huy = true;
@@ -72,23 +84,31 @@ export function KbAssignAgentsModal({
     setDangLuu(true);
     setLoi("");
     try {
-      await api.kb.setSourceAgents(source.id, [...ticked]);
+      await unwrap(
+        http.PUT("/api/v1/admin/kb/sources/{source_id}/agents", {
+          params: { path: { source_id: source.id } },
+          body: { ids: [...ticked] },
+        }),
+      );
       onSaved();
       onClose();
     } catch (err: unknown) {
-      setLoi(err instanceof ApiError ? err.message : "Không lưu được");
+      setLoi(errorMessage(err));
     } finally {
       setDangLuu(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4 backdrop-blur-[2px]" {...nen}>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4 backdrop-blur-[2px]"
+      {...nen}
+    >
       <div className="flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl bg-surface shadow-xl">
         <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
           <div className="min-w-0">
             <div className="truncate font-semibold text-ink">Agent nào đọc được nguồn này</div>
-            <div className="truncate text-[12px] text-ink-soft">{source.ten}</div>
+            <div className="truncate text-[12px] text-ink-soft">{source.name}</div>
           </div>
           <button
             onClick={onClose}
@@ -108,7 +128,10 @@ export function KbAssignAgentsModal({
           {agents !== null && agents.length > 0 && (
             <div className="divide-y divide-line">
               {agents.map((a) => (
-                <div key={a.id} className="flex w-full items-center justify-between gap-4 py-3 first:pt-0">
+                <div
+                  key={a.id}
+                  className="flex w-full items-center justify-between gap-4 py-3 first:pt-0"
+                >
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="shrink-0 text-[16px]">{a.icon}</span>
                     <span className="truncate text-[14px] font-medium text-ink">{a.name}</span>

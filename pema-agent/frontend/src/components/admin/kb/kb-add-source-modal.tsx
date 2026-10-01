@@ -1,8 +1,12 @@
 // ported from: web/src/pages/kb-add-source-modal.tsx
 "use client";
 
+// Deviations: typed client; the upload is multipart through a `bodySerializer` (the generated body type
+// calls the file a string); the size cap is read from `GET /admin/model/tuning` (needs `admin.model`:
+// without it the cap stays unknown and only the server enforces it, as the original already allowed).
+
 import { useEffect, useState } from "react";
-import { api, ApiError } from "@/lib/api/UNPORTED";
+import { errorMessage, http, unwrap } from "@/lib/api/client";
 import { useChotNen } from "@/lib/admin/shared/backdrop-close-guard";
 import { FileDropZone } from "@/components/admin/shared/file-drop-zone";
 import { DINH_DANG_HO_TRO } from "@/lib/admin/shared/kb-formats";
@@ -46,16 +50,16 @@ export function KbAddSourceModal({
   // chưa xong kịp lúc người dùng chọn file (tranMB còn null thì không chặn).
   useEffect(() => {
     let huy = false;
-    api.tuning
-      .get()
-      .then((d) => !huy && setTranMB(layTranDungLuongMB(d.values)))
-      .catch(() => {});
+    unwrap(http.GET("/api/v1/admin/model/tuning"))
+      .then((d) => !huy && setTranMB(layTranDungLuongMB(d.items)))
+      .catch(() => undefined);
     return () => {
       huy = true;
     };
   }, []);
 
-  const hopLe = tab === "file" ? Boolean(ten.trim() && file) : Boolean(ten.trim() && noiDung.trim());
+  const hopLe =
+    tab === "file" ? Boolean(ten.trim() && file) : Boolean(ten.trim() && noiDung.trim());
 
   function chonFile(f: File | null) {
     setError("");
@@ -89,13 +93,27 @@ export function KbAddSourceModal({
     setError("");
     try {
       if (tab === "file") {
-        await api.kb.uploadFile(ten.trim(), file!);
+        if (!file) return;
+        await unwrap(
+          http.POST("/api/v1/admin/kb/sources/file", {
+            body: { file: file.name, name: ten.trim() },
+            // multipart: the browser sets the boundary, never set content-type by hand
+            bodySerializer: () => {
+              const form = new FormData();
+              form.append("file", file);
+              form.append("name", ten.trim());
+              return form;
+            },
+          }),
+        );
       } else {
-        await api.kb.createText(ten.trim(), noiDung);
+        await unwrap(
+          http.POST("/api/v1/admin/kb/sources/text", { body: { name: ten.trim(), text: noiDung } }),
+        );
       }
       onCreated();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Tạo nguồn thất bại");
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -108,7 +126,10 @@ export function KbAddSourceModal({
        được - đo ở 844x390: tiêu đề mất 50px trên, nút "Thêm nguồn" nằm ở 424
        tức là ngoài màn, cuộn kiểu gì cũng không tới. `dvh` chứ không `vh` để
        trên điện thoại còn trừ đúng phần thanh địa chỉ đang chiếm chỗ. */
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4 backdrop-blur-[2px]" {...nen}>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4 backdrop-blur-[2px]"
+      {...nen}
+    >
       <div className="flex max-h-[85dvh] w-full max-w-lg flex-col rounded-2xl bg-surface shadow-xl">
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <div className="font-semibold text-ink">Thêm nguồn</div>

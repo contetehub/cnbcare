@@ -2,20 +2,23 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
-import type { KbSourceStatus } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
+
+type KbSourceStatus = Schemas["KbSourceStatus"];
 import { conViecDoiXuLy, nenHenLuotKe, type KetQuaTaiNguon } from "@/lib/admin/kb/kb-poll-guard";
 
 describe("conViecDoiXuLy (B7 - dừng poll khi hết việc)", () => {
   it("mọi nguồn đã san_sang -> không còn việc, phải dừng poll", () => {
-    assert.equal(
-      conViecDoiXuLy([{ trangThai: "san_sang" }, { trangThai: "san_sang" }]),
-      false,
-    );
+    assert.equal(conViecDoiXuLy([{ trangThai: "san_sang" }, { trangThai: "san_sang" }]), false);
   });
 
   it("còn 1 nguồn cho_xu_ly giữa nhiều nguồn san_sang -> vẫn còn việc", () => {
     assert.equal(
-      conViecDoiXuLy([{ trangThai: "san_sang" }, { trangThai: "cho_xu_ly" }, { trangThai: "san_sang" }]),
+      conViecDoiXuLy([
+        { trangThai: "san_sang" },
+        { trangThai: "cho_xu_ly" },
+        { trangThai: "san_sang" },
+      ]),
       true,
     );
   });
@@ -34,7 +37,10 @@ describe("conViecDoiXuLy (B7 - dừng poll khi hết việc)", () => {
 });
 
 describe("nenHenLuotKe (Important 1 - poll không được chết vì MỘT lần tải hỏng)", () => {
-  const thanhCong = (items: { trangThai: KbSourceStatus }[]): KetQuaTaiNguon => ({ thanhCong: true, items });
+  const thanhCong = (items: { trangThai: KbSourceStatus }[]): KetQuaTaiNguon => ({
+    thanhCong: true,
+    items,
+  });
   const that_bai: KetQuaTaiNguon = { thanhCong: false };
 
   it("tải THÀNH CÔNG, còn nguồn dang_xu_ly -> hẹn lượt kế", () => {
@@ -50,7 +56,11 @@ describe("nenHenLuotKe (Important 1 - poll không được chết vì MỘT lầ
   // KẾ TIẾP hỏng (mất mạng/502). Lỗi tạm thời không được hiểu nhầm là hết việc.
   it("tải THẤT BẠI nhưng state đã biết TRƯỚC ĐÓ còn dang_xu_ly -> VẪN hẹn lượt kế", () => {
     const sourcesDaBiet = [{ trangThai: "dang_xu_ly" as const }];
-    assert.equal(nenHenLuotKe(that_bai, sourcesDaBiet), true, "lỗi mạng tạm thời không được làm poll chết");
+    assert.equal(
+      nenHenLuotKe(that_bai, sourcesDaBiet),
+      true,
+      "lỗi mạng tạm thời không được làm poll chết",
+    );
   });
 
   it("tải THẤT BẠI, state đã biết TRƯỚC ĐÓ toàn san_sang -> không hẹn lượt kế", () => {

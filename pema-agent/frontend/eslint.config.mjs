@@ -20,6 +20,9 @@ export default defineConfig([
       // pointer back to the first match when the filter changes, form fields when another record is
       // opened); rewriting those effects would change behaviour the original tests rely on.
       "react-hooks/set-state-in-effect": "off",
+      // The Vietnamese UI copy of the ported dashboard uses straight quotes inside JSX text ("sửa", "Gán");
+      // they are valid and escaping them would diverge from the original strings.
+      "react/no-unescaped-entities": "off",
       "@typescript-eslint/no-unused-vars": [
         "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },

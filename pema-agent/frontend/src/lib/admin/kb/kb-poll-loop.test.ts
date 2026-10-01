@@ -2,7 +2,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
-import type { KbSourceStatus } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
+
+type KbSourceStatus = Schemas["KbSourceStatus"];
 import { taoVongPoll } from "@/lib/admin/kb/kb-poll-loop";
 import type { KetQuaTaiNguon } from "@/lib/admin/kb/kb-poll-guard";
 
@@ -122,7 +124,11 @@ describe("taoVongPoll - 8 bất biến bắt buộc (rà soát phase 06)", () =>
     await vong.batDau(); // lần 1: thành công, còn việc -> hẹn lượt kế
     assert.equal(lich.soDangCho(), 1);
     await lich.banTimer(); // lần 2: THẤT BẠI (mất mạng/502)
-    assert.equal(lich.soDangCho(), 1, "lỗi mạng tạm thời không được làm poll chết - vẫn phải hẹn tiếp");
+    assert.equal(
+      lich.soDangCho(),
+      1,
+      "lỗi mạng tạm thời không được làm poll chết - vẫn phải hẹn tiếp",
+    );
   });
 
   it("chiều 5: reload() trong lúc còn timer đang chờ -> hủy timer cũ TRƯỚC khi hẹn timer mới, không chồng", async () => {
@@ -291,7 +297,11 @@ describe("taoVongPoll - 8 bất biến bắt buộc (rà soát phase 06)", () =>
     dk.traVe(0, { thanhCong: true, items: [{ trangThai: "dang_xu_ly" }] }); // idx 0 (còn lại) = lượt 1
     await Promise.all([p1, p2]);
 
-    assert.equal(apDungGoi.length, 1, "lượt CŨ về muộn không được gọi apDung - chỉ lượt MỚI NHẤT mới được áp dụng");
+    assert.equal(
+      apDungGoi.length,
+      1,
+      "lượt CŨ về muộn không được gọi apDung - chỉ lượt MỚI NHẤT mới được áp dụng",
+    );
     assert.equal(
       apDungGoi[0]!.thanhCong && apDungGoi[0]!.items[0]!.trangThai,
       "san_sang",

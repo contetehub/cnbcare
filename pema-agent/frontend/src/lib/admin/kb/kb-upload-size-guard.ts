@@ -22,7 +22,9 @@ export function vuotTranDungLuong(soByte: number, tranMB: number): boolean {
  * số, và cũng KHÔNG chặn client khi chưa biết trần thật - server vẫn là chốt
  * cuối cùng nếu người dùng bấm gửi đúng lúc modal chưa tải xong tuning).
  */
-export function layTranDungLuongMB(values: { key: string; value: number | boolean | string }[]): number | null {
+export function layTranDungLuongMB(
+  values: { key: string; value: number | boolean | string }[],
+): number | null {
   const gia = values.find((v) => v.key === "KB_MAX_FILE_MB")?.value;
   return typeof gia === "number" ? gia : null;
 }

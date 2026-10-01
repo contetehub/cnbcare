@@ -1,6 +1,8 @@
 // ported from: web/src/pages/kb-poll-loop.ts
 
-import type { KbSourceStatus } from "@/lib/api/UNPORTED";
+import type { Schemas } from "@/lib/api";
+
+type KbSourceStatus = Schemas["KbSourceStatus"];
 import { nenHenLuotKe, type KetQuaTaiNguon } from "@/lib/admin/kb/kb-poll-guard";
 
 /**
