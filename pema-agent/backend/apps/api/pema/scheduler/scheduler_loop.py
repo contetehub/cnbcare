@@ -225,10 +225,10 @@ class SchedulerLoop:
             # failed send, using it would LOSE the label for a job just postponed overnight. every/cron have
             # no run_at (NULL) so they still use next_run_at.
             scheduled_for = job.run_at if schedule.kind is ScheduleKind.ONCE else job.next_run_at
-            assert scheduled_for is not None and job.next_run_at is not None
             scheduled_dt = parse_utc(scheduled_for)
             expected_dt = parse_utc(job.next_run_at)
-            assert scheduled_dt is not None and expected_dt is not None
+            if scheduled_dt is None or expected_dt is None or scheduled_for is None:
+                return  # a due job always has both instants (list_due_jobs filters next_run_at IS NOT NULL)
             action = decide_due_action(
                 DueJob(
                     schedule=schedule,

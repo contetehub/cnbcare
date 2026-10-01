@@ -52,7 +52,7 @@ class ScheduleAdminService:
         self._store = store if store is not None else PgSchedulerStore(deps)
 
     def _parse(self, schedule_input: ScheduleInput, time_zone: str) -> ParsedSchedule:
-        """The ``parse_schedule`` parameters shared by create/update - exactly the configuration the tool uses."""
+        """``parse_schedule`` parameters shared by create/update - the same configuration the tool uses."""
         result = parse_schedule(
             schedule_input,
             ParseScheduleParams(

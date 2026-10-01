@@ -118,7 +118,7 @@ class JobRunLogStore:
                 (
                     await s.execute(
                         text(
-                            "SELECT id, job_id, turn_id, status, detail, delivered_chars, started_at, finished_at "
+                            "SELECT id, job_id, turn_id, status, detail, delivered_chars, started_at, finished_at "  # noqa: E501
                             "FROM agent.job_runs WHERE clinic_id = :clinic_id AND job_id = :job_id "
                             "ORDER BY id DESC LIMIT :limit"
                         ),
@@ -200,7 +200,7 @@ class JobRunLogStore:
             value = (
                 await s.execute(
                     text(
-                        "SELECT started_at FROM agent.job_runs WHERE clinic_id = :clinic_id AND job_id = :job_id "
+                        "SELECT started_at FROM agent.job_runs WHERE clinic_id = :clinic_id AND job_id = :job_id "  # noqa: E501
                         "ORDER BY id DESC LIMIT 1"
                     ),
                     {"clinic_id": clinic_id, "job_id": job_id},

@@ -9,7 +9,7 @@ the callers that do not simply let the method open its own ``db.session(clinic_i
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from uuid import UUID
@@ -23,7 +23,7 @@ from pema.shared.zone_time import to_iso_z
 @asynccontextmanager
 async def use_session(
     db: ClinicDatabase, clinic_id: UUID, session: AsyncSession | None
-) -> AsyncIterator[AsyncSession]:
+) -> AsyncGenerator[AsyncSession]:
     if session is not None:
         yield session
         return

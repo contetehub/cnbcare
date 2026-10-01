@@ -145,7 +145,7 @@ def _parse_every(schedule_input: EveryInput, min_interval_minutes: int) -> Parse
     # account locked. Blocking here is much cheaper than blocking at the send cap when the job already ran.
     if schedule_input.minutes < min_interval_minutes:
         return ParseScheduleError(
-            f"Lặp lại tối thiểu mỗi {min_interval_minutes} phút để tránh nhắn quá dày, dễ bị Zalo coi là spam."
+            f"Lặp lại tối thiểu mỗi {min_interval_minutes} phút để tránh nhắn quá dày, dễ bị Zalo coi là spam."  # noqa: E501
         )
     return ParseScheduleOk(EverySchedule(minutes=schedule_input.minutes))
 

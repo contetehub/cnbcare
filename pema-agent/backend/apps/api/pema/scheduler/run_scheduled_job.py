@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -92,14 +92,14 @@ class RunScheduledJobOptions:
     midnight in between takes the slot on day D and refunds it on day D+1 - day D keeps the slot forever. See
     the header of ``proactive_send_guard``."""
     run_id: int | None = None
-    """The run already opened (by the claim transaction of the tick or of a trial run); ``None`` = open one."""
+    """The run already opened (by the claim transaction of the tick or a trial); ``None`` = open one."""
     trial: bool = False
     """A manual "Run now": its review item must not be the one the REAL occurrence will look up (see
     ``RunContext.review_key``)."""
 
 
 @asynccontextmanager
-async def run_heartbeat(deps: SchedulerDeps, clinic_id: UUID, run_id: int) -> AsyncIterator[None]:
+async def run_heartbeat(deps: SchedulerDeps, clinic_id: UUID, run_id: int) -> AsyncGenerator[None]:
     """Keep the ``running`` row alive while the run dispatches (see ``interrupt_stale_runs``)."""
 
     async def beat() -> None:

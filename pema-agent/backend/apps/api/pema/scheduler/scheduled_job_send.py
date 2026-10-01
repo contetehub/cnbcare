@@ -14,6 +14,7 @@ slot: the policy decided this occurrence must not exist, retrying it would only 
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 
 from pema.scheduler.deps import SchedulerDeps
@@ -211,7 +212,7 @@ async def _conclude_post_send_bookkeeping_failed(
         )
     except Exception as err2:
         log.error("conclude() cũng lỗi ở lưới đỡ cuối - chỉ còn finish_run thô", job_id=rc.job.id, err=err2)
-        try:
+        with contextlib.suppress(Exception):  # already tried everything; one logging error must not kill us
             await deps.runs.finish_run(
                 rc.job.clinic_id,
                 rc.run_id,
@@ -221,8 +222,6 @@ async def _conclude_post_send_bookkeeping_failed(
                     detail="Gửi thành công nhưng chốt sổ lỗi liên tiếp 2 lớp.",
                 ),
             )
-        except Exception:  # noqa: S110 - already tried everything; one logging error must not kill the process
-            pass
 
 
 # ------------------------------------------------------------------------------------------- clinic

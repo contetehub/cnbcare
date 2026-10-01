@@ -12,10 +12,10 @@ Forced deviation: SQLite rows carried ISO strings and ``enabled`` as 0/1; Postgr
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
 from uuid import UUID
+
+from sqlalchemy.engine import RowMapping
 
 from pema.scheduler.session_scope import iso_or_none
 from pema_contracts.scheduler import (
@@ -32,12 +32,12 @@ from pema_contracts.scheduler import (
 JOB_COLUMNS = (
     "clinic_id, id, account_id, thread_id, thread_type, name, kind, payload, schedule_kind, run_at, "
     "every_minutes, cron_expr, timezone, enabled, next_run_at, last_run_at, last_status, last_error, "
-    "run_count, max_runs, delivery_attempts, created_by, dedupe_key, patient_id, origin, created_at, updated_at"
+    "run_count, max_runs, delivery_attempts, created_by, dedupe_key, patient_id, origin, created_at, updated_at"  # noqa: E501
 )
 """Every column of ``agent.jobs`` in the order ``row_to_job`` reads them (no ``SELECT *``)."""
 
 
-def row_to_job(row: Mapping[str, Any]) -> ScheduledJob:
+def row_to_job(row: RowMapping) -> ScheduledJob:
     """``mapRow``."""
     patient_id = row["patient_id"]
     return ScheduledJob(
@@ -93,10 +93,13 @@ def schedule_of(job: ScheduledJob, default_time_zone: str) -> ParsedSchedule:
     follows the CURRENT configuration, so it falls back to ``default_time_zone`` (BOT_TIMEZONE) passed in by
     the CALLER: this module never reads env."""
     if job.schedule_kind is ScheduleKind.ONCE:
-        assert job.run_at is not None
+        if job.run_at is None:
+            raise ValueError("a 'once' job row without run_at")
         return OnceSchedule(run_at_utc=job.run_at)
     if job.schedule_kind is ScheduleKind.EVERY:
-        assert job.every_minutes is not None
+        if job.every_minutes is None:
+            raise ValueError("an 'every' job row without every_minutes")
         return EverySchedule(minutes=job.every_minutes)
-    assert job.cron_expr is not None
+    if job.cron_expr is None:
+        raise ValueError("a 'cron' job row without cron_expr")
     return CronSchedule(expr=job.cron_expr, time_zone=job.timezone or default_time_zone)

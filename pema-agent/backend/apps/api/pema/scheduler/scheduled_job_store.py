@@ -208,7 +208,7 @@ class ScheduledJobStore:
                     await s.execute(
                         text(
                             f"SELECT {JOB_COLUMNS} FROM agent.jobs "  # noqa: S608 - constant column list
-                            "WHERE clinic_id = :clinic_id AND account_id = :account_id AND thread_id = :thread_id "
+                            "WHERE clinic_id = :clinic_id AND account_id = :account_id AND thread_id = :thread_id "  # noqa: E501
                             "ORDER BY created_at DESC, id"
                         ),
                         {"clinic_id": clinic_id, "account_id": account_id, "thread_id": thread_id},

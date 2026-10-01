@@ -124,7 +124,8 @@ async def run_scheduled_job_trial(deps: SchedulerDeps, job: ScheduledJob) -> Job
         runs = await deps.runs.list_runs(clinic_id, job.id, 1)
         return runs[0] if runs else None
 
-    assert run_id is not None
+    if run_id is None:
+        raise RuntimeError("trial run was not opened")
     try:
         await run_scheduled_job(
             deps,

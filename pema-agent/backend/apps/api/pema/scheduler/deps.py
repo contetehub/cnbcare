@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import secrets
 import socket
+
 from pema.core.db import ClinicDatabase
 from pema.scheduler.delivery_attempt_store import DeliveryAttemptStore
 from pema.scheduler.job_run_log_store import JobRunLogStore
@@ -46,7 +47,7 @@ from pema_contracts.conversation import HistoryStore, UsageStore
 from pema_contracts.policy import PermissivePolicyHooks, PolicyHooks
 
 DEFAULT_STALE_RUN_SECONDS = 120.0
-"""A ``running`` row whose heartbeat is older than this belongs to a dead worker (``interrupt_stale_runs``)."""
+"""A ``running`` row with a heartbeat older than this belongs to a dead worker."""
 
 DEFAULT_HEARTBEAT_SECONDS = 30.0
 """How often a running job proves its worker is alive: 4 beats fit in the stale window."""
