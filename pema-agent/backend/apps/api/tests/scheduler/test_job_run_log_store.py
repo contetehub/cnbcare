@@ -135,4 +135,5 @@ async def test_interrupt_stale_runs_only_interrupts_rows_whose_heartbeat_is_stal
     assert runs[alive].status is JobRunStatus.RUNNING
 
     await env.deps.runs.heartbeat(env.clinic_id, alive)  # a beat of a live run is harmless
-    assert (await env.deps.runs.list_runs(env.clinic_id, job.id, 1))[0].status is JobRunStatus.RUNNING
+    after = {r.id: r for r in await env.deps.runs.list_runs(env.clinic_id, job.id)}
+    assert after[alive].status is JobRunStatus.RUNNING
