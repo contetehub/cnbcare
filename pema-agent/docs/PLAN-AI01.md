@@ -1,125 +1,145 @@
-# PLAN-AI01 — Agent CSKH cho Pema: cách làm và phân gói việc
+# PLAN-AI01 — Pema Agent: bản phái sinh zalo-agent bằng Python + CRM phòng khám
 
-Trạng thái: kế hoạch, chưa có code. Nhánh: `feat/ai-agent-backend`.
+Trạng thái: kế hoạch, chưa có code. Nhánh: `feat/ai-agent-backend`. Phiên bản 2 (2026-10-01), thay thế bản 1 "chỉ lấy phần kênh".
 
-**Mọi thứ mới (code, tài liệu, hạ tầng) nằm trong một thư mục duy nhất `pema-agent/` để không ảnh hưởng đến code cũ** (`prototype/`, `pema-kmp/`, `finance_server.py`, `docs/` PB01/PB02 giữ nguyên). Tài liệu SCOPE/SPEC/MODULEMAP/ARCH cho AI01 viết trong `pema-agent/docs/`; ở gốc repo chỉ thêm một dòng trỏ sang trong `README.md` và một checkpoint trong `SECTION_PROGRESS.md` khi hoàn tất.
+**Mọi thứ mới nằm trong một thư mục duy nhất `pema-agent/`.** Code cũ (`prototype/`, `pema-kmp/`, `finance_server.py`, `docs/` PB01/PB02) chỉ được đọc. Ngoại lệ: một dòng trỏ trong `README.md` gốc và một checkpoint trong `SECTION_PROGRESS.md`, do gói F làm sau cùng.
 
-Cách chạy: sau một lệnh "go" duy nhất, làm **toàn bộ** các gói A → (B1, B2, C1, C2, D, E song song) → F → G, không dừng chờ duyệt giữa các stage. Người chỉ nhận báo cáo tổng hợp cuối cùng và danh sách việc mở.
+Cách chạy: sau một lệnh "go" duy nhất, làm **toàn bộ** các gói theo mục 6, không dừng chờ duyệt giữa các stage. Người nhận một báo cáo tổng hợp cuối và danh sách việc mở.
 
-Tài liệu này là brief chung cho người và cho các subagent thực thi. Mọi subagent phải đọc file này và `AGENT.md` trước khi làm.
+Tài liệu này là brief chung cho người và subagent. Mọi subagent đọc file này, `AGENT.md`, và `docs/ARCH-PB01.md` trước khi làm.
 
 ---
 
 ## 1. Mục tiêu
 
-Biến `cnbphongkham` thành **một app duy nhất cho nhân viên: CRM + dashboard agent**, với **Zalo** là kênh ra khách. Giai đoạn này chỉ làm **CSKH bằng chữ**: hỏi bệnh theo câu mẫu, theo dõi sau điều trị theo mốc ngày, xử lý khách báo triệu chứng, nhắc lịch. Chưa xử lý ảnh, chưa ghép ảnh trước/sau.
+Hai việc trong một codebase:
 
-Nguyên tắc không đổi:
+1. **Dịch toàn bộ `vuhai2002/zalo-agent` (TypeScript) sang Python** làm engine agent: kênh Zalo (Bot API + tài khoản cá nhân), vòng lặp agent, persona, 15 tool, memory, knowledge base, scheduler, MCP client, kế toán token. Giữ hành vi và bộ test tương đương.
+2. **Thêm CRM phòng khám** (hồ sơ, lịch, mốc chăm sóc, Inbox, hàng đợi duyệt) và một **FE Next.js duy nhất** cho cả CRM lẫn cấu hình AI, để nhân viên không phải dùng nhiều app.
 
-1. **Hệ thống trước, AI sau.** Mốc chăm sóc, hồ sơ, nhắc việc chạy bằng quy tắc xác định (port từ `prototype/shared/crm-automation.js`). LLM chỉ làm phần ngôn ngữ.
-2. **Agent đi qua cùng lớp action với UI.** Tool của agent = chính hàm mà REST route gọi. Không có đường riêng cho AI.
-3. **Dữ liệu bệnh nhân không vào vector store, không ra khỏi hạ tầng.** Che PII trước mọi lời gọi LLM. AI service không có quyền đọc bảng `clinic.*`.
-4. **AI chỉ soạn nháp; người duyệt rồi hệ thống gửi.** Dấu hiệu nguy hiểm chuyển bác sĩ ngay, không gọi LLM.
-5. **Tuân `AGENT.md`:** dữ liệu trong repo là giả lập; AI draft kèm nguồn; không chẩn đoán tự động; sinh nhật không gửi tự động; `marketingOptOut` chặn tin marketing.
+Zalo là kênh ra khách. Giai đoạn này chỉ CSKH bằng chữ với bệnh nhân; tool ảnh/video/tài liệu vẫn được port nhưng **tắt trong hồ sơ `patient_channel`**.
 
-## 2. Phạm vi
+## 2. Nguyên tắc
 
-| Làm trong AI01 | Không làm |
-|---|---|
-| BE FastAPI: auth/RBAC, audit, Patient/Session/Appointment/CRM/Conversation/ReviewItem | Thanh toán, hóa đơn (giữ PB02 như hiện tại) |
-| Port quy tắc CRM sang Python + scheduler + test tương đương với bản JS | Xử lý/phân tích ảnh, ghép trước/sau |
-| Zalo adapter: Bot API (mặc định), tài khoản cá nhân (tùy chọn, tắt mặc định), OA/ZNS (khung, nối sau) | Fine-tune model |
-| AI service: LLM gateway (OpenAI-compatible), che PII, RAG trên tài liệu quy trình, 3 luồng LangGraph, hàng đợi duyệt | Bot tự gửi không qua duyệt |
-| Next.js FE: đăng nhập, Việc hôm nay, Inbox, Hàng đợi duyệt, Patient 360 (đọc), Quản trị agent | Port lại toàn bộ Clinic Web cũ (chỉ port màn cần cho CSKH) |
-| Hạ tầng: docker-compose, Ollama/llama-server, .env.example, hướng dẫn Tailscale | Triển khai cloud thật |
+1. **Trung thành với nguồn khi dịch.** Mỗi module Python ánh xạ 1-1 với file TS gốc (ghi `# ported from: src/<path>.ts` ở đầu file). Giữ tên khái niệm, hằng số, ngưỡng và lý do đã ghi trong comment gốc. Test TS dịch sang pytest cùng tên.
+2. **An toàn cho bệnh nhân bằng hồ sơ chính sách, không bằng xóa tính năng.** Hai hồ sơ: `staff_assistant` (giống zalo-agent gốc) và `patient_channel` (xem mục 5). Hồ sơ gắn với từng agent/account trong cấu hình.
+3. **Agent đi qua cùng lớp action với UI.** Tool CRM của agent (`patient.get_care_context`, `appointment.book`, `review_item.create`, ...) là chính hàm REST route gọi.
+4. **Dữ liệu bệnh nhân không vào vector store, không ra khỏi hạ tầng.** Che PII trước mọi lời gọi LLM trong `patient_channel`. AI engine chỉ đọc `clinic.*` qua actions có phân quyền.
+5. **Tuân `AGENT.md`:** dữ liệu trong repo hư cấu; AI draft kèm nguồn, bác sĩ duyệt; không chẩn đoán tự động; sinh nhật không gửi tự động; `marketingOptOut` chặn marketing.
+6. **Giữ thông báo bản quyền.** Bản phái sinh theo MIT: `pema-agent/THIRD_PARTY_NOTICES.md` ghi bản quyền zalo-agent (và zca-js). Không hạn chế gì thêm.
 
-## 3. Kiến trúc (chốt)
+## 3. Kiến trúc
 
 ```
-Khách (Zalo) ──► Zalo Bot API / OA ──webhook──► BE FastAPI (server, 1 nhân CPU)
-                 (tuỳ chọn) Node bridge zca-js ──►   ├─ adapters/zalo  (ChannelPort)
-                                                     ├─ domain / actions / api / workers(scheduler)
-                                                     ├─ Postgres schema clinic.*  (role be_app)
-                                                     └─ Redis queue ──► job (đã che PII)
-                                                                          │
-Nhân viên ──► Next.js FE ──► BE API                                       ▼
-                                             AI service (PC Linux, RTX 3060 12GB)
-                                             ├─ llm/ (OpenAI-compatible → Ollama / llama-server)
-                                             ├─ privacy/ (che PII)   rag/ (pgvector + BM25, schema ai.*)
-                                             ├─ graphs/ intake · followup · triage (LangGraph)
-                                             └─ tools.py → gọi BE actions qua HTTP (service token)
+Khách (Zalo) ─► Bot API ──webhook/polling──► ┌──────────── BE Python (FastAPI) ────────────┐
+                Tài khoản cá nhân ──► Node    │ channels/   zalo_bot · zalo_personal (ChannelPort)│
+                bridge zca-js ──HTTP──────────►│ middleware/ allowlist · rate-limiter · batcher   │
+                                              │ agent/      loop · persona · tools · guards      │
+Nhân viên ─► Next.js FE ──► BE API ──────────►│ conversation/ history · memory · summary · usage │
+                                              │ knowledge/  ingest · chunk · hybrid search       │
+                                              │ scheduler/  jobs · caps · delivery · recovery    │
+                                              │ mcp/        HTTP client · per-agent policy       │
+                                              │ clinic/     domain · actions · crm rules · RBAC   │
+                                              │ policy/     staff_assistant · patient_channel    │
+                                              └───────┬──────────────┬───────────────────────────┘
+                                        Postgres clinic.* + agent.*   Redis (queue, locks)
+                                        pgvector + FTS                 Object storage (file, ảnh)
+                                                      │
+                                        LLM: OpenAI-compatible (Ollama/llama-server trên PC
+                                        RTX 3060, Qwen3-8B + bge-m3) · Anthropic · Gemini
 ```
 
-- **Một repo, nhiều tiến trình:** `api`, `scheduler`, `ai-worker`, (tuỳ chọn) `zalo-personal-bridge`.
-- **Một Postgres server, hai schema, hai role.** `ai_service` không có grant trên `clinic.*`. Migration của mỗi schema do service sở hữu quản lý.
-- **FE chỉ là UI.** Toàn bộ nghiệp vụ và phân quyền ở `actions/`. FE sinh kiểu TypeScript từ OpenAPI của BE.
-- **Chế độ tài khoản cá nhân Zalo:** thư viện `zca-js` là Node, nên chạy thành một **bridge Node nhỏ** (nhận tin → POST vào BE; BE gọi bridge để gửi). Sau cùng `ChannelPort`, bật bằng cờ, mặc định tắt, dùng tài khoản phụ, có hạn mức tin chủ động/ngày và nút ngắt. Rủi ro khóa tài khoản ghi rõ trong README.
-- **Không chép code từ zalo-agent.** Chỉ đọc để hiểu hành vi (API, gộp tin, hạn mức), rồi viết bản riêng. Không cần file license hay ghi nguồn.
+- **Một repo, nhiều tiến trình:** `api` (1 nhân CPU), `worker` (agent turns + scheduler, chạy trên PC GPU hoặc server), `zalo-personal-bridge` (Node, tuỳ chọn).
+- **Postgres thay SQLite** của bản gốc. Hai schema: `clinic.*` (CRM) và `agent.*` (accounts, agents, threads, history, memory, kb, jobs, usage, mcp). Role `agent_worker` đọc `clinic.*` chỉ qua view/function được cấp, không đọc bảng thô.
+- **Vercel AI SDK → vòng lặp tool tự viết** trên `openai` SDK (OpenAI-compatible) + adapter Anthropic/Gemini, giữ nguyên ngữ nghĩa step/`tool-loop-guard`/`maxRetries` của bản gốc. Không dùng LangGraph cho vòng lặp này để ánh xạ 1-1 dễ hơn.
+- **FTS5 + BM25 + RRF → Postgres FTS + pgvector + RRF.** Thêm vector là phần mở rộng duy nhất so với gốc.
+- **node:sqlite đồng bộ → SQLAlchemy async.** Những bất biến dựa trên "một tiến trình đồng bộ" (claim job, đếm trần) chuyển sang SQL nguyên tử + khóa Redis.
 
-## 4. Cấu trúc thư mục mới trong repo
-
-Tất cả nằm dưới `pema-agent/`. Không tạo hay sửa file nào ngoài thư mục này (ngoại lệ: một dòng trỏ trong `README.md` gốc và checkpoint trong `SECTION_PROGRESS.md`, do gói F làm sau cùng).
+## 4. Cấu trúc thư mục
 
 ```
 pema-agent/
-  README.md                   cách chạy toàn bộ, sơ đồ, liên kết tới docs
-  Makefile                    lệnh chung: setup, lint, test, up, down
+  README.md · Makefile · THIRD_PARTY_NOTICES.md
   backend/
-    pyproject.toml            uv workspace, Python 3.12+ (3.14 nếu thư viện đủ)
-    packages/contracts/       pydantic DTO dùng chung (action I/O, ChannelPort, job payload)
-    apps/api/                 BE: app/{core,domain,actions,api,workers,adapters/zalo}, alembic (clinic.*)
-    apps/ai_worker/           AI: {llm,privacy,rag,graphs,tools,eval}, alembic (ai.*)
-    bridges/zalo-personal/    Node sidecar zca-js (tuỳ chọn, cờ tắt)
-  frontend/                   Next.js (App Router, TS, Tailwind), openapi-typescript
-  infra/                      docker-compose.yml, .env.example, ollama/, hướng dẫn Linux + Tailscale
-  kb-samples/                 tài liệu da liễu HƯ CẤU để demo RAG
-  docs/                       PLAN-AI01 (file này), SCOPE/SPEC/MODULEMAP/ARCH-AI01
+    pyproject.toml                uv workspace, Python 3.12+ (3.14 nếu thư viện đủ)
+    packages/contracts/           pydantic DTO dùng chung; ChannelPort; job payload
+    apps/api/pema/
+      channels/zalo_bot/ zalo_personal/   ← src/zalo-bot, src/zalo
+      middleware/                          ← src/middleware
+      agent/                               ← src/agent (loop, persona, tools/*, guards, providers)
+      conversation/                        ← src/conversation (history, memory, summary, usage, threads)
+      knowledge/                           ← src/knowledge (+ pgvector)
+      scheduler/                           ← src/scheduler
+      mcp/                                 ← src/mcp
+      documents/ images/ video/            ← src/documents, src/images, src/video
+      config/                              ← src/config (account/agent store, 70 tham số tuning)
+      clinic/   domain/ actions/ crm_rules/ rbac/ audit/   ← mới, port từ crm-automation.js
+      policy/   profiles.py (staff_assistant, patient_channel), redflags.py, pii.py  ← mới
+      api/      routers mỏng → actions; webhook Zalo; admin
+      workers/  agent turn worker, scheduler loop
+      alembic/  clinic.* và agent.*
+    bridges/zalo-personal/        Node 22 + zca-js + Hono (tuỳ chọn, cờ tắt)
+  frontend/                       Next.js App Router, TS, Tailwind, openapi-typescript
+  infra/                          docker-compose, .env.example, Ubuntu + Ollama/llama-server, Tailscale
+  kb-samples/                     tài liệu da liễu HƯ CẤU
+  evals/                          dịch 17 kịch bản gốc + bộ CSKH da liễu
+  docs/                           PLAN-AI01, SCOPE/SPEC/MODULEMAP/ARCH-AI01, PORT-MAP.md (bảng file TS → Python)
 ```
 
-Ràng buộc import (kiểm bằng import-linter): `domain/`, `actions/` không import `adapters/`, `api/`, hay AI; `ai_worker` chỉ gọi BE qua HTTP client trong `tools.py`.
+## 5. Hồ sơ chính sách
 
-## 5. Hợp đồng dùng chung (Stage A phải xong trước khi fan-out)
-
-1. **OpenAPI skeleton** của BE: endpoint + DTO cho auth, patients/360, appointments, crm tasks/activities, conversations/messages, review_items, kb (proxy sang AI), admin (rules, channel settings, logs). Chưa cần logic, nhưng schema phải ổn định để FE và AI sinh kiểu.
-2. **DDL Postgres**: schema `clinic.*` (tenant/clinic, user+role, patient, episode/plan/session, appointment, crm_rule/task/activity, conversation/message, review_item, consent, audit_log), schema `ai.*` (kb_document, kb_chunk+vector, job, run), hai role và grant.
-3. **`ChannelPort`** (contracts): `parse_inbound(update) -> InboundMessage`, `send_text(conversation_ref, text)`, `verify_webhook(headers, body)`, `capabilities()`.
-4. **Job payload** BE → AI: `job_id, clinic_id, patient_ref (mã), conversation_ref, masked_text, care_context_minimal, flow (intake|followup|triage), deadline`.
-5. **Quy ước chung**: tên role (`owner, manager, doctor, cs_staff, reception, patient`), mã lỗi, định dạng thời gian (ISO 8601, +07:00), ngôn ngữ UI tiếng Việt, token brand (primary #0B4F94, navy #083A6E, sky #3CAAE5, Be Vietnam Pro).
+| | `staff_assistant` | `patient_channel` |
+|---|---|---|
+| Tin ra khách | Gửi thẳng | **Vào `review_item`, người duyệt rồi gửi** |
+| Job `kind: agent` theo lịch | Cho phép | Chỉ `kind: message` từ template; agent chỉ soạn nháp |
+| `save_memory` | Cho phép | Tắt với nội dung từ bệnh nhân; chỉ bác sĩ/CSKH ghi |
+| Tool ảnh/video/tài liệu/web | Theo cấu hình | Tắt; khách gửi ảnh → gắn cờ Inbox, chuyển người |
+| Cờ đỏ (chảy máu, sốt, mưng mủ, khó thở, có dấu/không dấu) | Không áp | **Chuyển bác sĩ trước khi gọi LLM** |
+| Che PII trước LLM | Tuỳ chọn | Bắt buộc |
+| Trần tin chủ động/ngày | Theo account | Theo bệnh nhân + account; `marketingOptOut`; sinh nhật không tự gửi |
+| Xác minh danh tính `zalo_uid` ↔ hồ sơ | Không cần | Bắt buộc trước khi nhắc tên/lịch/thuốc |
 
 ## 6. Gói việc cho subagent
 
-Mỗi gói: một subagent (định nghĩa `.claude/agents/pema-builder.md`, Sonnet 5.5, effort cao), làm trong **worktree riêng** của repo cnbphongkham, chỉ chạm thư mục của mình bên trong `pema-agent/` + test, xong trả về báo cáo ngắn (đã làm gì, test chạy ra sao, còn mở gì). Gói G gộp các worktree về nhánh `feat/ai-agent-backend`.
+Mỗi gói: một subagent `pema-builder` (Sonnet 5.5, effort cao), worktree riêng, chỉ chạm thư mục của mình trong `pema-agent/` + test. Nguồn tham chiếu: bản clone zalo-agent **ngoài repo** tại đường dẫn ghi trong `docs/PORT-MAP.md` (gói A tạo).
 
-| Gói | Phạm vi | Đầu vào | Đầu ra / nghiệm thu |
-|---|---|---|---|
-| **A. Contracts & skeleton** (chạy trước, một mình) | Mục 5 + khung thư mục mục 4, `pyproject`, lint/pyright/ruff/import-linter, Makefile | PLAN-AI01, ARCH-PB01, crm-automation.js (để biết entity) | OpenAPI JSON sinh được; DDL chạy trên Postgres sạch; pytest rỗng pass; FE sinh được types từ OpenAPI |
-| **B1. BE core** | auth (JWT, cookie), RBAC theo ma trận ARCH-PB01, audit, actions + routes cho patients/360, appointments, conversations, review_items | A | pytest ≥ hành vi chính; mọi mutation có audit; RLS theo clinic_id |
-| **B2. CRM rules + scheduler** | Port 10 rule từ `crm-automation.js`/`crm-data.js` sang `domain/crm`, scheduler sinh `crm_task`, nhắc theo mốc, hạn mức tin chủ động/ngày, `marketingOptOut`, sinh nhật không tự gửi | A, crm-automation.js, crm-data.js | **Test tương đương**: cùng fixture (clock 2026-09-20, các case P025–P032) → cùng tập task như bản JS |
-| **C1. Zalo Bot API adapter** | `adapters/zalo/bot_api.py` + middleware (allowlist, rate limiter, batcher gộp tin, khóa theo hội thoại, cắt 2000 ký tự), webhook route, chống trùng update_id; `oa_api.py` chỉ là stub (mục 8.1) | A, docs bot.zapps.me, đọc zalo-agent `src/zalo-bot`, `src/middleware` (chỉ để hiểu) | pytest với payload mẫu; chạy được với bot thử nghiệm; token qua env |
-| **C2. Zalo personal bridge** (kênh gửi chủ động chính, mục 8.0) | `bridges/zalo-personal/` Node + `adapters/zalo/personal.py`; QR login, mã hóa credential, hạn mức/ngày, kill switch | A, zca-js docs, zalo-agent `src/zalo` (chỉ để hiểu) | Bật/tắt bằng cờ; README nêu rủi ro; test unit cho adapter Python |
-| **D. AI service** | `llm/` gateway OpenAI-compatible; `privacy/` che PII VN (SĐT, CCCD, email, tên→mã) + test; `rag/` ingestion md/docx/pdf → chunk → bge-m3 → pgvector + BM25, hybrid RRF; `graphs/` intake (7 trường), followup (soạn tin theo template), triage (cờ đỏ trước LLM → phân loại → kb.search → nháp có trích dẫn → `review_item.create`); `tools.py` HTTP→BE; `eval/` bộ câu hỏi chuẩn | A, KB mẫu **hư cấu** về da liễu (tự tạo), model Qwen3-8B + bge-m3 qua Ollama | pytest cho privacy/rag/graphs với LLM giả; chạy thật được với Ollama; không có PII trong log |
-| **E. Next.js FE** | App Router, TS, Tailwind, types từ OpenAPI; màn: Đăng nhập, Việc hôm nay, Inbox, Hàng đợi duyệt, Patient 360 (đọc), Quản trị (KB, rules, kênh, log); mobile-first cho CSKH; brand token | A (OpenAPI), design-specs/, AGENT.md mục mobile | Build pass, lint pass, chạy với BE mock; kiểm 1920×1020, 1440×900, 1280×720, 1024×768, 390×844 |
-| **F. Infra & docs** | `pema-agent/infra/`: docker-compose (postgres+pgvector, redis, api, scheduler, ai-worker, ollama), .env.example, script tạo role/schema, hướng dẫn **Ubuntu native** (không WSL2) + Ollama/llama-server cho RTX 3060, Tailscale; `pema-agent/docs/`: SCOPE/SPEC/MODULEMAP/ARCH-AI01; `pema-agent/README.md`; sau cùng thêm một dòng trỏ trong `README.md` gốc và checkpoint trong `SECTION_PROGRESS.md` | A + kết quả các gói | `docker compose up` lên được; docs khớp hành vi thật |
-| **G. Tích hợp & review** (sau cùng) | Gộp worktree, chạy toàn bộ test, vòng khép kín: tin Zalo giả → Inbox → nháp AI → duyệt → gửi; review bảo mật (PII, grant DB, token) | B–F | Báo cáo lỗi + fix nhỏ; danh sách việc còn mở |
+| Gói | Phạm vi | Nghiệm thu |
+|---|---|---|
+| **A. Contracts, skeleton, PORT-MAP** (một mình, trước) | Khung thư mục; `pyproject`; lint/pyright/ruff/import-linter; OpenAPI skeleton (CRM + admin agent); DDL `clinic.*`/`agent.*` + role; `ChannelPort`; `THIRD_PARTY_NOTICES.md`; **`PORT-MAP.md`** liệt kê mọi file TS → module Python + gói phụ trách; clone zalo-agent vào vị trí cố định ngoài repo | OpenAPI sinh được; DDL chạy trên Postgres sạch; pytest rỗng pass; FE sinh types; PORT-MAP phủ 100% `src/` |
+| **B1. Clinic core** | auth JWT, RBAC theo ma trận ARCH-PB01, audit, RLS; actions + routes patients/360, appointments, conversations, review_items, consent | pytest hành vi chính; mọi mutation có audit |
+| **B2. CRM rules → scheduler** | Port 10 rule `crm-automation.js`/`crm-data.js` thành policy engine sinh job vào `scheduler/` của gói S; `marketingOptOut`; sinh nhật không tự gửi | **Test tương đương** với bản JS (clock 2026-09-20, case P025–P032) |
+| **C1. Zalo Bot API** | Dịch `src/zalo-bot` + `src/middleware`; webhook + polling; chống trùng update_id | Dịch test gốc; chạy với bot thử nghiệm |
+| **C2. Zalo personal** | Node bridge zca-js + dịch `src/zalo` (account-manager, split/sanitize/markdown, send-in-parts); cờ tắt; hạn mức; kill switch | Dịch test gốc; README nêu rủi ro khóa tài khoản |
+| **D1. Agent engine** | Dịch `src/agent`: loop, persona, provider (OpenAI-compatible/Anthropic/Gemini), tool registry, tool-loop-guard, prompt-leak-markers, trace, usage/token accounting, ngân sách context theo token | Dịch test gốc; LLM giả cho test; chạy thật với Ollama |
+| **D2. Conversation & memory** | Dịch `src/conversation`: history, rolling summary, `save_memory`, image cache, threads, usage store | Dịch test gốc |
+| **D3. Knowledge** | Dịch `src/knowledge` (parse an toàn docx/xlsx/pdf/txt/md, trần zip bomb, worker timeout) + pgvector/bge-m3 + Postgres FTS + RRF | Dịch test gốc; test hybrid |
+| **D4. Tools** | Dịch `src/documents`, `src/images`, `src/video`, web_search/web_fetch (SSRF guard), send_file, reactions, tag_member, get_group_info, get_datetime, schedule_task, kb_search; cờ `runs_in_scheduled_turn`, giới hạn theo kênh | Dịch test gốc |
+| **D5. MCP client** | Dịch `src/mcp`: HTTP transport, per-agent default-deny, fingerprint drift | Dịch test gốc |
+| **S. Scheduler** | Dịch `src/scheduler` đầy đủ (parser, next-run, loop, caps nguyên tử, delivery attempts, recovery, silent sentinel, trial run) sang Postgres/Redis | Dịch test gốc, đặc biệt bất biến "chưa gửi thì chưa chạy" |
+| **P. Policy** | `profiles.py`, `redflags.py`, `pii.py` (SĐT/CCCD/email VN, tên→mã), gắn vào agent loop, scheduler, channel; luồng xác minh `zalo_uid` | pytest; case cờ đỏ không gọi LLM |
+| **E. Next.js FE** | Vận hành: Việc hôm nay, Inbox, Hàng đợi duyệt, Patient 360. Quản trị AI (dịch tính năng dashboard gốc): accounts/QR, agents/persona, model, tools, KB sources, schedules, MCP servers, usage/token, logs. Mobile-first; brand token | build/lint pass; chạy với BE mock; kiểm 5 viewport |
+| **F. Infra & docs** | docker-compose; `.env.example`; hướng dẫn Ubuntu + Ollama/llama-server; Tailscale; SCOPE/SPEC/MODULEMAP/ARCH-AI01; README; dòng trỏ ở README gốc + SECTION_PROGRESS | `docker compose up` lên được; docs khớp hành vi thật |
+| **G. Tích hợp & review** (sau cùng) | Gộp worktree; chạy toàn bộ test; vòng khép kín cả hai hồ sơ; review bảo mật (PII, grant DB, token, SSRF); đối chiếu PORT-MAP không sót file | Báo cáo + fix nhỏ; việc mở |
 
-Thứ tự: **A** → (B1, B2, C1, C2, D, E song song) → **F** (có thể bắt đầu sớm phần hạ tầng) → **G**. Chạy liền một mạch sau lệnh "go".
+Thứ tự: **A** → (B1, B2, C1, C2, D1, D2, D3, D4, D5, S, P, E song song; F bắt đầu phần hạ tầng) → **F** docs → **G**. Phụ thuộc mềm: B2 và P cần giao diện của S và D1, lấy từ contracts của A.
 
 ## 7. Quy ước cho subagent
 
-- **Chỉ tạo/sửa file bên trong `pema-agent/`.** Code cũ (`prototype/`, `pema-kmp/`, `docs/` PB01/PB02, `finance_server.py`) chỉ được đọc.
-- Đọc `AGENT.md`, `pema-agent/docs/PLAN-AI01.md`, và `docs/ARCH-PB01.md` trước. Không đọc/sửa `flutter-template/`. Không chạy grep đệ quy toàn repo (có `node_modules`, `build`); scope vào thư mục mình.
-- Dữ liệu test, fixture, KB mẫu đều **hư cấu**. Không SĐT thật, không tên người thật, không chép nội dung ghi âm khách hàng.
-- Không commit `.env`, token, DB `.local/`. Mỗi service có `.env.example`.
-- Không chép code từ zalo-agent hay repo khác; viết bản riêng.
-- Python: uv, ruff, pyright strict, pytest. TS: pnpm, eslint, prettier. Không `console.log`/`print` để debug; dùng logger và không log PII.
-- Mỗi gói kết thúc bằng báo cáo ≤ 30 dòng: làm gì, test chạy gì và kết quả, giả định, việc mở. Không dán log dài.
-- Không tự mở rộng phạm vi (ảnh, thanh toán, fine-tune). Gặp quyết định sản phẩm thì ghi vào "việc mở", không tự quyết.
+- **Chỉ tạo/sửa file trong `pema-agent/`.** Code cũ ngoài đó chỉ đọc.
+- Đọc `AGENT.md`, `pema-agent/docs/PLAN-AI01.md`, `docs/ARCH-PB01.md`, và `pema-agent/docs/PORT-MAP.md` trước.
+- **Dịch, không sáng tác lại.** Giữ cấu trúc, tên, ngưỡng, comment lý do của bản gốc; mỗi file Python ghi nguồn TS. Khác biệt bắt buộc (SQLite→Postgres, Vercel AI SDK→openai SDK, đồng bộ→async) ghi trong docstring đầu file.
+- Dữ liệu test, fixture, KB mẫu **hư cấu**. Không SĐT thật, tên thật, không chép nội dung ghi âm khách hàng.
+- Không commit `.env`, token, DB. Mỗi service có `.env.example`.
+- Không đọc/sửa `flutter-template/`. Không grep đệ quy toàn repo; scope vào thư mục mình và bản clone tham chiếu.
+- Python: uv, ruff, pyright strict, pytest, SQLAlchemy async. TS: pnpm, eslint, prettier. Không `print`/`console.log` debug; logger không log PII.
+- Báo cáo cuối ≤ 30 dòng: làm gì, test chạy gì và kết quả thật, giả định, việc mở. Không dán log dài.
+- Không tự mở rộng phạm vi. Quyết định sản phẩm ghi vào "việc mở".
 
-## 8. Quyết định đã chốt (chủ dự án trả lời ngày 2026-10-01)
+## 8. Quyết định đã chốt (2026-10-01)
 
-0. **Gửi chủ động tự động (chốt 2026-10-01):** vì chưa có OA/ZNS, gói C2 (tài khoản Zalo cá nhân phụ qua `zca-js`) là kênh gửi chủ động chính, thay cho "gửi tay". Phải có đủ chốt an toàn: tài khoản phụ, hạn mức tin chủ động/ngày (mặc định 60), giãn cách ngẫu nhiên 20–90 giây, chỉ gửi trong giờ làm việc, nút ngắt trên dashboard, credential mã hóa, và khi bridge lỗi/bị khóa thì task tự chuyển về "gửi tay". Cờ `ZALO_PERSONAL_ENABLED` vẫn tồn tại, `.env.example` đặt `true`, nhưng bridge chỉ chạy khi đã quét QR. Tin nhắc lịch đơn giản đi theo rule tự duyệt; tin có nội dung y khoa vẫn qua người duyệt.
-1. **Chưa có Zalo OA/ZNS.** Giai đoạn AI01 chỉ làm Bot API (C1) và bridge cá nhân tùy chọn (C2). `oa_api.py` chỉ là stub `ChannelPort` ném `NotImplementedError` kèm TODO; không viết logic OA/ZNS. Nhắc lịch đi qua Bot API với khách đã nhắn bot, còn lại CSKH gửi tay từ dashboard (task "Gọi điện" / "SMS" như CRM hiện tại).
-2. **PC chạy Ubuntu cài hẳn, không WSL2.** Gói F viết hướng dẫn cho Ubuntu native: driver NVIDIA, Ollama/llama-server, Docker, Tailscale. Không viết hướng dẫn Windows/WSL2.
-3. **Vitech/MISA: chưa đụng.** Không tạo adapter, không tạo bảng đồng bộ. Chỉ để chỗ trong ARCH-AI01 ghi "tích hợp sau".
-4. **Giữ cả Zalo và Patient app (web + KMP).** Zalo = hội thoại và nhắc lịch; Patient app = lịch sử, đơn thuốc, ảnh có đồng ý, trước/sau. BE phục vụ cả hai qua cùng `actions/`; AI01 không sửa Patient app, chỉ không được phá API mà nó sẽ dùng sau.
-5. **Chuyên môn y khoa:** có bác sĩ chuyên môn trong nhóm duyệt nội dung và nháp AI. Mọi template, KB mẫu và rule triage trong repo vẫn là hư cấu; nội dung thật do bác sĩ đưa vào sau qua màn Quản trị. Tuân thủ pháp lý dữ liệu (Nghị định 13/2023) là trách nhiệm của chủ dự án; code vẫn giữ các biện pháp đã nêu (che PII, consent, audit, RLS).
+- Chưa có Zalo OA/ZNS → chỉ Bot API và tài khoản cá nhân; `oa_api.py` là stub.
+- PC chạy **Ubuntu cài hẳn**; LLM qua Ollama, sau là llama-server.
+- Vitech/MISA không đụng trong AI01.
+- Giữ cả Zalo và Patient app (web + KMP).
+- Bác sĩ trong đội duyệt template/KB/nháp. Pháp lý (Nghị định 13/2023) thuộc trách nhiệm chủ phòng khám; code giữ che PII, consent, audit, RLS.
+- Chưa quyết: vị trí server (phòng khám hay cloud VN), sao lưu, UPS.
