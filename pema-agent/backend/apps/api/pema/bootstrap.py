@@ -20,6 +20,7 @@ from fastapi import FastAPI
 
 from pema.api.errors import install_error_handlers
 from pema.api.router import TAGS_METADATA, build_api_router, build_system_router, unique_operation_id
+from pema.channels.zalo_bot.bot_account_runner import ClientFactory
 from pema.composition.api_wiring import ApiLifecycle, wire_api
 from pema.composition.auth_bridge import StaffSessionMiddleware
 from pema.composition.intake import build_bot_stack, build_personal_stack
@@ -46,9 +47,9 @@ def _default_database(url: str) -> ClinicDatabase:
     return ClinicDatabase(url)
 
 
-def create_app(*, runtime: Runtime | None = None) -> FastAPI:
-    """``runtime`` is for the integration tests (their own database, a fake model); production passes none and
-    the lifespan builds it from the environment."""
+def create_app(*, runtime: Runtime | None = None, bot_client_factory: ClientFactory | None = None) -> FastAPI:
+    """``runtime`` and ``bot_client_factory`` are for the integration tests (their own database and model, a
+    fake Bot API client); production passes none and the lifespan builds everything from the environment."""
     settings = get_settings()
     configure_logging(
         settings.log_level,
@@ -62,7 +63,7 @@ def create_app(*, runtime: Runtime | None = None) -> FastAPI:
         lifecycle: ApiLifecycle | None = None
         if getattr(app.state, "runtime", None) is None:
             rt = runtime or build_runtime(settings, ProcessRole.API)
-            bot = build_bot_stack(rt)
+            bot = build_bot_stack(rt, client_factory=bot_client_factory)
             personal = build_personal_stack(rt, bot.batcher, bot_manager=bot.manager)
             wire_api(app, rt, bot, personal)
             lifecycle = ApiLifecycle(app, rt, bot, personal)

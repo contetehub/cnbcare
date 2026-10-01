@@ -26,6 +26,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from pema.channels.message_turn_processor import TurnServices
+from pema.channels.zalo_bot.bot_account_runner import ClientFactory
 from pema.channels.zalo_personal.friend_auto_accept_sweep import (
     AutoAcceptConfig,
     PendingRequestRef,
@@ -127,8 +128,13 @@ class WorkerHandle:
         await self._done
 
 
-async def _run(rt: Runtime, stop: asyncio.Event, started: asyncio.Event | None) -> None:
-    bot: BotStack = build_bot_stack(rt)
+async def _run(
+    rt: Runtime,
+    stop: asyncio.Event,
+    started: asyncio.Event | None,
+    bot_client_factory: ClientFactory | None = None,
+) -> None:
+    bot: BotStack = build_bot_stack(rt, client_factory=bot_client_factory)
     personal = build_personal_stack(rt, bot_manager=bot.manager)
     services = build_turn_services(rt)
     turn_worker = TurnWorker(services, rt.turn_queue, TurnWorkerOptions())
@@ -207,11 +213,12 @@ async def _purge_dedupe(rt: Runtime, bot: BotStack) -> None:
             log.info("purged update marks", clinic_id=str(clinic_id), removed=removed)
 
 
-async def start_worker(rt: Runtime) -> WorkerHandle:
-    """Start the worker on a prepared runtime (the integration tests give theirs). Returns when it is up."""
+async def start_worker(rt: Runtime, *, bot_client_factory: ClientFactory | None = None) -> WorkerHandle:
+    """Start the worker on a prepared runtime (the integration tests give theirs and a fake Bot API client).
+    Returns when it is up."""
     stop = asyncio.Event()
     started = asyncio.Event()
-    done = asyncio.get_running_loop().create_task(_run(rt, stop, started), name="worker")
+    done = asyncio.get_running_loop().create_task(_run(rt, stop, started, bot_client_factory), name="worker")
     waiter = asyncio.get_running_loop().create_task(started.wait())
     await asyncio.wait({waiter, done}, return_when=asyncio.FIRST_COMPLETED)
     if done.done():

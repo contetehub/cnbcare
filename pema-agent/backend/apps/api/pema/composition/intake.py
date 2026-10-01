@@ -31,6 +31,7 @@ from pema.channels.record_incoming_message import (
 from pema.channels.send_reply_in_parts import send_reply_in_parts
 from pema.channels.zalo_bot.bot_account_admin import BotAccountAdminService
 from pema.channels.zalo_bot.bot_account_manager import BotAccountManager
+from pema.channels.zalo_bot.bot_account_runner import ClientFactory
 from pema.channels.zalo_bot.bot_message_router import BotMessageRouter, BotRouterDeps, make_turn_job_handler
 from pema.channels.zalo_bot.settings import ZaloBotSettings, get_zalo_bot_settings
 from pema.channels.zalo_bot.webhook import PostgresUpdateDedupe, ZaloBotWebhookService
@@ -107,7 +108,10 @@ def listens_to_bot_accounts(role: ProcessRole, mode: str) -> bool:
     return (role is ProcessRole.API) == (mode == "webhook")
 
 
-def build_bot_stack(rt: Runtime, batcher: MessageBatcher | None = None) -> BotStack:
+def build_bot_stack(
+    rt: Runtime, batcher: MessageBatcher | None = None, *, client_factory: ClientFactory | None = None
+) -> BotStack:
+    """``client_factory`` replaces the real Bot API client (the integration tests give a fake one)."""
     bot_settings = get_zalo_bot_settings()
     batcher = batcher or make_batcher(rt)
     send_in_parts: ReplySender = send_reply_in_parts
@@ -130,13 +134,14 @@ def build_bot_stack(rt: Runtime, batcher: MessageBatcher | None = None) -> BotSt
         registry=rt.channels,
         settings=bot_settings,
         clinic_slug_of=channel_settings.clinic_slug,
+        client_factory=client_factory,
         listen=listens_to_bot_accounts(rt.role, bot_settings.mode),
     )
     dedupe = PostgresUpdateDedupe(rt.db)
     webhook = ZaloBotWebhookService(
         resolve_clinic=make_clinic_resolver(rt), registry=rt.channels, router=router, dedupe=dedupe
     )
-    admin = BotAccountAdminService(accounts=rt.accounts, manager=manager)
+    admin = BotAccountAdminService(accounts=rt.accounts, manager=manager, client_factory=client_factory)
     return BotStack(batcher, router, manager, admin, webhook, dedupe, bot_settings)
 
 

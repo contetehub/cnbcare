@@ -349,7 +349,9 @@ async def _xu_ly_luot(
         await gan_anh_vao_history(services, clinic_id, batch)
 
         result = await services.engine.run_turn(
-            AgentTurnRequest(clinic_id=clinic_id, account_id=config.id, batch=batch, request_id=request_id),
+            AgentTurnRequest(
+                clinic_id=clinic_id, account_id=config.id, batch=batch, request_id=request_id, turn_id=turn_id
+            ),
             callbacks,
         )
         await services.usage.finish_agent_turn(clinic_id, turn_id, result.usage)

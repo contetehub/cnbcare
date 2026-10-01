@@ -322,6 +322,7 @@ async def _run_agent_job(
                     isolated=True,
                     source=TurnSource.SCHEDULE,
                     scheduled_job_id=job.id,
+                    turn_id=turn_id,
                 ),
                 TurnCallbacks(trace=trace),
             )
