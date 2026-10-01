@@ -33,7 +33,9 @@ THREAD = "chat-lich-bot"
 
 
 def bot_env(make_env: EnvMaker, **kwargs: object) -> Env:
-    return make_env(channel_kind=ChannelKind.ZALO_BOT, supports_formatting=False, max_text_length=2000, **kwargs)  # type: ignore[arg-type]
+    return make_env(
+        channel_kind=ChannelKind.ZALO_BOT, supports_formatting=False, max_text_length=2000, **kwargs
+    )  # type: ignore[arg-type]
 
 
 async def run(env: Env, job: ScheduledJob, now: datetime | None = None) -> None:
@@ -44,11 +46,13 @@ async def run(env: Env, job: ScheduledJob, now: datetime | None = None) -> None:
     )
 
 
-async def last_run(env: Env, job_id: str):  # noqa: ANN201
+async def last_run(env: Env, job_id: str):
     return (await env.deps.runs.list_runs(env.clinic_id, job_id, 1))[0]
 
 
-async def test_bot_a_message_job_really_sends_through_the_bot_channel_writes_history_run_ok(make_env: EnvMaker) -> None:
+async def test_bot_a_message_job_really_sends_through_the_bot_channel_writes_history_run_ok(
+    make_env: EnvMaker,
+) -> None:
     """job kind=message gửi THẬT qua Bot API, ghi history, run 'ok'"""
     env = bot_env(make_env)
     job = await env.make_job(thread_id=THREAD, payload="Nhắc uống nước lúc 3h")
@@ -73,7 +77,9 @@ async def test_bot_the_channel_character_limit_wins_over_the_general_one(make_en
     await run(env, job)
 
     assert len(env.channel.sent) == 2, "trần 2000 của kênh bot bị bỏ qua"
-    assert len(env.channel.sent[0].text) <= 2000, f"tin đầu {len(env.channel.sent[0].text)} ký tự, vượt trần nền tảng"
+    assert len(env.channel.sent[0].text) <= 2000, (
+        f"tin đầu {len(env.channel.sent[0].text)} ký tự, vượt trần nền tảng"
+    )
 
 
 async def test_bot_markdown_is_stripped_from_the_text_but_no_styles_travel_on_the_bot_channel(
@@ -129,7 +135,9 @@ async def test_bot_a_stopped_bot_account_skips_and_keeps_the_run_slot_does_not_s
     assert after.next_run_at == job.next_run_at, "`once` phải được phục hồi ĐÚNG mốc cũ để tick sau thử lại"
 
 
-async def test_bot_an_every_job_that_finished_a_run_stays_enabled_and_has_a_next_slot(make_env: EnvMaker) -> None:
+async def test_bot_an_every_job_that_finished_a_run_stays_enabled_and_has_a_next_slot(
+    make_env: EnvMaker,
+) -> None:
     """job `every` trên bot chạy xong vẫn BẬT và có mốc kế - không bị tắt như bản cũ"""
     env = bot_env(make_env)
     job = await env.make_job(thread_id=THREAD, payload="nhắc định kỳ", schedule=EverySchedule(minutes=30))
@@ -157,7 +165,9 @@ async def test_bot_the_daily_proactive_cap_still_counts_on_the_bot_channel(make_
 
     job_messages = [p.text for p in env.channel.sent if p.text.startswith("tin ")]
     assert job_messages == ["tin 0", "tin 1"], "trần 2/ngày phải áp cho kênh bot"
-    assert any("tạm dừng để tránh làm phiền" in p.text for p in env.channel.sent), "chạm trần mà người nhắn không được báo gì"
+    assert any("tạm dừng để tránh làm phiền" in p.text for p in env.channel.sent), (
+        "chạm trần mà người nhắn không được báo gì"
+    )
 
 
 async def test_bot_the_daily_cap_notice_is_sent_on_the_bot_channel_the_silent_hole_of_the_cap_guard(

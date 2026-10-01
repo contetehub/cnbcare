@@ -33,7 +33,10 @@ pytestmark = pytest.mark.db
 EnvMaker = Callable[..., Env]
 TZ = "Asia/Ho_Chi_Minh"
 CAP = 3
-TUNING: dict[str, str | int | float | bool] = {"SCHEDULER_MAX_PROACTIVE_PER_DAY": CAP, "SCHEDULER_SEND_GAP_MS": 30}
+TUNING: dict[str, str | int | float | bool] = {
+    "SCHEDULER_MAX_PROACTIVE_PER_DAY": CAP,
+    "SCHEDULER_SEND_GAP_MS": 30,
+}
 
 
 def make_thread(env: Env, thread_id: str) -> None:
@@ -57,7 +60,9 @@ async def test_check_account_and_thread_ready_account_not_running_blocks(make_en
     assert "không chạy" in result.reason
 
 
-async def test_check_account_and_thread_ready_running_account_and_valid_thread_passes(make_env: EnvMaker) -> None:
+async def test_check_account_and_thread_ready_running_account_and_valid_thread_passes(
+    make_env: EnvMaker,
+) -> None:
     """account chạy + thread hợp lệ (tồn tại + bot_enabled) thì qua"""
     env = make_env(tuning=TUNING)
     make_thread(env, "t-preflight-ok")
@@ -73,12 +78,16 @@ async def test_check_proactive_send_guard_account_never_attached_is_blocked_at_t
 ) -> None:
     """account chưa từng attach (không chạy) thì chặn ngay ở điều kiện đầu tiên"""
     env = make_env(tuning=TUNING, online=False)
-    r = await env.deps.guard.check_proactive_send_guard(env.clinic_id, ACC, "t-bat-ky", scope("t-bat-ky"), TZ, NOW, CAP)
+    r = await env.deps.guard.check_proactive_send_guard(
+        env.clinic_id, ACC, "t-bat-ky", scope("t-bat-ky"), TZ, NOW, CAP
+    )
     assert r.ok is False
     assert "không chạy" in r.reason
 
 
-async def test_check_proactive_send_guard_running_account_but_thread_never_seen_is_blocked(make_env: EnvMaker) -> None:
+async def test_check_proactive_send_guard_running_account_but_thread_never_seen_is_blocked(
+    make_env: EnvMaker,
+) -> None:
     """account chạy nhưng thread chưa từng ghi nhận trong hệ thống thì chặn"""
     env = make_env(tuning=TUNING)
     r = await env.deps.guard.check_proactive_send_guard(
@@ -88,7 +97,9 @@ async def test_check_proactive_send_guard_running_account_but_thread_never_seen_
     assert "chưa từng ghi nhận" in r.reason
 
 
-async def test_check_proactive_send_guard_thread_exists_but_bot_disabled_is_blocked(make_env: EnvMaker) -> None:
+async def test_check_proactive_send_guard_thread_exists_but_bot_disabled_is_blocked(
+    make_env: EnvMaker,
+) -> None:
     """thread tồn tại nhưng bot_enabled=0 (tắt trên dashboard) thì chặn"""
     env = make_env(tuning=TUNING)
     make_thread(env, "t-tat-bot")
@@ -100,11 +111,15 @@ async def test_check_proactive_send_guard_thread_exists_but_bot_disabled_is_bloc
     assert "đang tắt" in r.reason
 
 
-async def test_check_proactive_send_guard_running_valid_thread_under_the_cap_passes(make_env: EnvMaker) -> None:
+async def test_check_proactive_send_guard_running_valid_thread_under_the_cap_passes(
+    make_env: EnvMaker,
+) -> None:
     """account chạy + thread hợp lệ + chưa chạm trần thì cho qua"""
     env = make_env(tuning=TUNING)
     make_thread(env, "t-hop-le")
-    r = await env.deps.guard.check_proactive_send_guard(env.clinic_id, ACC, "t-hop-le", scope("t-hop-le"), TZ, NOW, CAP)
+    r = await env.deps.guard.check_proactive_send_guard(
+        env.clinic_id, ACC, "t-hop-le", scope("t-hop-le"), TZ, NOW, CAP
+    )
     assert r.ok is True
 
 
@@ -119,7 +134,9 @@ async def test_daily_cap_counts_per_message_not_per_call(make_env: EnvMaker) -> 
     now = datetime(2026, 8, 1, 1, 0, tzinfo=UTC)
     # 1 record but 3 messages (1 long answer cut into 3 parts)
     await env.deps.guard.record_proactive_send(env.clinic_id, scope(thread), TZ, 3, now)
-    r = await env.deps.guard.check_proactive_send_guard(env.clinic_id, ACC, thread, scope(thread), TZ, now, CAP)
+    r = await env.deps.guard.check_proactive_send_guard(
+        env.clinic_id, ACC, thread, scope(thread), TZ, now, CAP
+    )
     assert r.ok is False, "3 tin trong 1 lần gọi phải tính đủ 3, chạm trần 3 ngay"
 
 
@@ -160,10 +177,14 @@ async def test_daily_cap_a_new_day_in_vietnam_resets_the_cap_to_0(make_env: EnvM
     guard = env.deps.guard
     day1 = datetime(2026, 8, 1, 10, 0, tzinfo=UTC)
     await guard.record_proactive_send(env.clinic_id, scope(thread), TZ, 3, day1)
-    assert (await guard.check_proactive_send_guard(env.clinic_id, ACC, thread, scope(thread), TZ, day1, CAP)).ok is False
+    assert (
+        await guard.check_proactive_send_guard(env.clinic_id, ACC, thread, scope(thread), TZ, day1, CAP)
+    ).ok is False
 
     day2 = datetime(2026, 8, 2, 10, 0, tzinfo=UTC)
-    assert (await guard.check_proactive_send_guard(env.clinic_id, ACC, thread, scope(thread), TZ, day2, CAP)).ok is True
+    assert (
+        await guard.check_proactive_send_guard(env.clinic_id, ACC, thread, scope(thread), TZ, day2, CAP)
+    ).ok is True
 
 
 async def test_daily_cap_the_day_flips_at_00_00_vietnam_time_not_00_00_utc(make_env: EnvMaker) -> None:
@@ -182,7 +203,9 @@ async def test_daily_cap_the_day_flips_at_00_00_vietnam_time_not_00_00_utc(make_
 
     # 18:00Z 31/07 = 01:00 VN 01/08 - SAME UTC day (31/07) but ALREADY the new VN day
     after_midnight = datetime(2026, 7, 31, 18, 0, tzinfo=UTC)
-    reset = await guard.check_proactive_send_guard(env.clinic_id, ACC, thread, scope(thread), TZ, after_midnight, CAP)
+    reset = await guard.check_proactive_send_guard(
+        env.clinic_id, ACC, thread, scope(thread), TZ, after_midnight, CAP
+    )
     assert reset.ok is True, "phải reset dù còn cùng ngày UTC, vì đã sang ngày VN mới"
 
 
@@ -193,15 +216,21 @@ async def test_reset_proactive_send_counters_brings_every_counter_to_0(make_env:
     make_thread(env, thread)
     guard = env.deps.guard
     await guard.record_proactive_send(env.clinic_id, scope(thread), TZ, 3, NOW)
-    assert (await guard.check_proactive_send_guard(env.clinic_id, ACC, thread, scope(thread), TZ, NOW, CAP)).ok is False
+    assert (
+        await guard.check_proactive_send_guard(env.clinic_id, ACC, thread, scope(thread), TZ, NOW, CAP)
+    ).ok is False
     await guard.reset_proactive_send_counters(env.clinic_id)
-    assert (await guard.check_proactive_send_guard(env.clinic_id, ACC, thread, scope(thread), TZ, NOW, CAP)).ok is True
+    assert (
+        await guard.check_proactive_send_guard(env.clinic_id, ACC, thread, scope(thread), TZ, NOW, CAP)
+    ).ok is True
 
 
 # ---------------------------------------------------------------------- enqueueProactiveSend - spaced global queue
 
 
-async def test_enqueue_proactive_send_two_sends_run_in_sequence_at_least_the_gap_apart(make_env: EnvMaker) -> None:
+async def test_enqueue_proactive_send_two_sends_run_in_sequence_at_least_the_gap_apart(
+    make_env: EnvMaker,
+) -> None:
     """2 lần gửi (dù khác thread) vẫn chạy tuần tự, cách nhau tối thiểu SCHEDULER_SEND_GAP_MS"""
     env = make_env(tuning=TUNING)
     stamps: list[float] = []
@@ -214,7 +243,9 @@ async def test_enqueue_proactive_send_two_sends_run_in_sequence_at_least_the_gap
     )
     assert len(stamps) == 2
     # test gap = 30ms; leave a 5ms margin for the timer jitter of the operating system
-    assert (stamps[1] - stamps[0]) * 1000 >= 25, f"2 lần gửi phải cách nhau gần đúng gap ({(stamps[1] - stamps[0]) * 1000:.0f}ms)"
+    assert (stamps[1] - stamps[0]) * 1000 >= 25, (
+        f"2 lần gửi phải cách nhau gần đúng gap ({(stamps[1] - stamps[0]) * 1000:.0f}ms)"
+    )
 
 
 async def test_enqueue_proactive_send_one_failing_send_does_not_wedge_the_queue(make_env: EnvMaker) -> None:
@@ -239,7 +270,9 @@ async def test_enqueue_proactive_send_one_failing_send_does_not_wedge_the_queue(
 # ------------------------------------------------------------------------ checkProactiveDailyCap - PURE READ
 
 
-async def test_check_proactive_daily_cap_room_left_passes_and_does_not_add_to_the_count(make_env: EnvMaker) -> None:
+async def test_check_proactive_daily_cap_room_left_passes_and_does_not_add_to_the_count(
+    make_env: EnvMaker,
+) -> None:
     """còn chỗ thì cho qua, KHÔNG cộng count (khác reserveProactiveSlot)"""
     env = make_env(tuning=TUNING)
     thread = "t-doc-thuan"
@@ -251,7 +284,9 @@ async def test_check_proactive_daily_cap_room_left_passes_and_does_not_add_to_th
     assert counter.count == 0
 
 
-async def test_check_proactive_daily_cap_at_the_cap_is_false_with_the_right_notify_flag(make_env: EnvMaker) -> None:
+async def test_check_proactive_daily_cap_at_the_cap_is_false_with_the_right_notify_flag(
+    make_env: EnvMaker,
+) -> None:
     """đã chạm trần (do reserveProactiveSlot/recordProactiveSend ghi trước) thì báo false, kèm notifyCapHitOnce đúng"""
     env = make_env(tuning=TUNING)
     thread = "t-doc-cham-tran"
@@ -285,7 +320,9 @@ async def test_reserve_proactive_slot_at_the_cap_the_4th_slot_is_not_won(make_en
     thread = "t-reserve-day-tran"
     make_thread(env, thread)
     for i in range(CAP):
-        assert (await env.deps.guard.reserve_proactive_slot(env.clinic_id, scope(thread), TZ, NOW, CAP)).ok is True, f"suất thứ {i + 1} phải giành được"
+        assert (
+            await env.deps.guard.reserve_proactive_slot(env.clinic_id, scope(thread), TZ, NOW, CAP)
+        ).ok is True, f"suất thứ {i + 1} phải giành được"
     r = await env.deps.guard.reserve_proactive_slot(env.clinic_id, scope(thread), TZ, NOW, CAP)
     assert r.ok is False
     assert "chạm trần" in r.reason
@@ -312,16 +349,22 @@ async def test_reserve_proactive_slot_race_of_two_concurrent_calls_with_one_slot
 # -------------------------------------------------------- refundProactiveSlot - give back a slot that did not send
 
 
-async def test_refund_proactive_slot_reserve_then_refund_returns_the_count_to_where_it_was(make_env: EnvMaker) -> None:
+async def test_refund_proactive_slot_reserve_then_refund_returns_the_count_to_where_it_was(
+    make_env: EnvMaker,
+) -> None:
     """hoàn đúng 1 suất - reserve rồi refund thì count trở lại như trước"""
     env = make_env(tuning=TUNING)
     thread = "t-refund"
     make_thread(env, thread)
     day_key = today_key(TZ, NOW)
     await env.deps.guard.reserve_proactive_slot(env.clinic_id, scope(thread), TZ, NOW, CAP)
-    after_reserve = (await env.deps.counters.get_proactive_counter(env.clinic_id, scope(thread), day_key)).count
+    after_reserve = (
+        await env.deps.counters.get_proactive_counter(env.clinic_id, scope(thread), day_key)
+    ).count
     await env.deps.guard.refund_proactive_slot(env.clinic_id, scope(thread), TZ, NOW)
-    after_refund = (await env.deps.counters.get_proactive_counter(env.clinic_id, scope(thread), day_key)).count
+    after_refund = (
+        await env.deps.counters.get_proactive_counter(env.clinic_id, scope(thread), day_key)
+    ).count
     assert after_refund == after_reserve - 1
 
 
@@ -349,8 +392,12 @@ async def test_refund_proactive_slot_goes_back_to_the_day_that_was_taken_one_day
     # refund with the EXACT instant of the run (the instant of the reserve), NOT the instant the send failed
     await env.deps.guard.refund_proactive_slot(env.clinic_id, scope(thread), TZ, reserved_at)
 
-    assert (await counters.get_proactive_counter(env.clinic_id, scope(thread), reserved_day)).count == 0, "suất của ngày ĐÃ GIÀNH phải được trả lại"
-    assert (await counters.get_proactive_counter(env.clinic_id, scope(thread), refunded_day)).count == 0, "ngày hôm sau KHÔNG được bị trừ oan"
+    assert (await counters.get_proactive_counter(env.clinic_id, scope(thread), reserved_day)).count == 0, (
+        "suất của ngày ĐÃ GIÀNH phải được trả lại"
+    )
+    assert (await counters.get_proactive_counter(env.clinic_id, scope(thread), refunded_day)).count == 0, (
+        "ngày hôm sau KHÔNG được bị trừ oan"
+    )
 
 
 async def test_record_proactive_send_does_not_prune_the_row_it_just_wrote_retention_follows_the_run_now(
@@ -452,7 +499,9 @@ async def test_effective_cap_the_clinic_wide_daily_cap_can_only_lower_the_cap(ma
     assert cap.scope_key == f"{ACC}:t-1"
 
 
-async def test_effective_cap_a_hook_with_no_cap_still_gets_the_default_never_unlimited(make_env: EnvMaker) -> None:
+async def test_effective_cap_a_hook_with_no_cap_still_gets_the_default_never_unlimited(
+    make_env: EnvMaker,
+) -> None:
     """(clinic) hook trả max_per_day=None vẫn nhận trần mặc định - trần là lá chắn chống khoá nick, không tắt âm thầm"""
     env = make_env(tuning=TUNING)
 
@@ -465,7 +514,9 @@ async def test_effective_cap_a_hook_with_no_cap_still_gets_the_default_never_unl
     assert cap.scope_key == f"patient:{ACC}"
 
 
-async def test_pg_proactive_send_guard_implements_the_contract_over_the_same_counter(make_env: EnvMaker) -> None:
+async def test_pg_proactive_send_guard_implements_the_contract_over_the_same_counter(
+    make_env: EnvMaker,
+) -> None:
     """(clinic) PgProactiveSendGuard theo hợp đồng ProactiveSendGuard: reserve/refund/notice dùng CHUNG bộ đếm"""
     env = make_env(tuning=TUNING)
     guard = PgProactiveSendGuard(env.deps.counters, env.clinic_id)
@@ -491,4 +542,3 @@ def _ctx(env: Env, profile: PolicyProfileKey) -> PolicyContext:
         thread_id="t-1",
         profile=DEFAULT_PROFILES[profile],
     )
-

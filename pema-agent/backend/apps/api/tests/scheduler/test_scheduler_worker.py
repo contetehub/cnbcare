@@ -9,8 +9,8 @@ from uuid import UUID
 
 import pytest
 
-from pema.scheduler.run_scheduled_job import RunScheduledJobOptions, run_scheduled_job
 from pema.scheduler.redis_locks import InMemoryLockBackend
+from pema.scheduler.run_scheduled_job import RunScheduledJobOptions, run_scheduled_job
 from pema.scheduler.testing_env import Env
 from pema.shared.doi_cho_den_khi import WaitOptions, doi_cho_so_luong
 from pema.shared.zone_time import to_iso_z
@@ -39,7 +39,9 @@ async def test_run_scheduler_worker_processes_due_jobs_of_every_active_clinic_an
     worker = asyncio.create_task(
         run_scheduler_worker(env.deps, lock_backend=InMemoryLockBackend(), stop=stop, clinic_ids=clinic_ids)
     )
-    await doi_cho_so_luong(lambda: len(env.channel.sent), 1, WaitOptions(tran_ms=3000, mo_ta="tin của worker"))
+    await doi_cho_so_luong(
+        lambda: len(env.channel.sent), 1, WaitOptions(tran_ms=3000, mo_ta="tin của worker")
+    )
     stop.set()
     await asyncio.wait_for(worker, timeout=5)
 
@@ -48,7 +50,9 @@ async def test_run_scheduler_worker_processes_due_jobs_of_every_active_clinic_an
     assert [r.status for r in runs] == [JobRunStatus.OK], "lượt phải được chốt sổ trước khi worker dừng"
 
 
-async def test_recover_clinics_interrupts_dead_runs_and_revives_their_claimed_once_jobs(make_env: EnvMaker) -> None:
+async def test_recover_clinics_interrupts_dead_runs_and_revives_their_claimed_once_jobs(
+    make_env: EnvMaker,
+) -> None:
     """recover_clinics (CLI vận hành): lượt của worker đã chết -> interrupted, job 'once' nó giành dở -> phục hồi"""
     env = make_env(tuning=BASE, stale_run_seconds=0)
     run_at = to_iso_z(datetime.now(UTC) + timedelta(hours=1))
@@ -99,7 +103,9 @@ async def test_a_long_run_keeps_refreshing_its_heartbeat_so_another_worker_does_
     job = await env.make_job(thread_id="t-heartbeat", payload="lượt dài")
     task = asyncio.create_task(
         run_scheduled_job(
-            env.deps, job, RunScheduledJobOptions(late=False, scheduled_for=job.next_run_at or "", now=datetime.now(UTC))
+            env.deps,
+            job,
+            RunScheduledJobOptions(late=False, scheduled_for=job.next_run_at or "", now=datetime.now(UTC)),
         )
     )
     await asyncio.sleep(1.2)  # longer than the stale window: only the heartbeat keeps the row alive

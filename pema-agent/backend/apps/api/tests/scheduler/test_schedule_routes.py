@@ -85,10 +85,15 @@ async def listing(client: httpx.AsyncClient) -> list[dict[str, Any]]:
 
 async def test_get_schedules_without_a_signed_in_caller_is_401(make_env: EnvMaker) -> None:
     """chưa login -> 401"""
+    env = make_env()
     app = FastAPI()
     install_error_handlers(app)
     app.include_router(admin_schedules.router, prefix=API_PREFIX)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        assert (await client.get(BASE_URL)).status_code == 501, (
+            "chưa nối dịch vụ: giữ nguyên 501 của skeleton"
+        )
+        app.state.schedule_admin = ScheduleAdminService(env.deps)
         assert (await client.get(BASE_URL)).status_code == 401
 
 
@@ -123,7 +128,9 @@ async def test_post_schedules_creates_a_message_job_visible_in_the_list(
     assert any(j["id"] == job["id"] for j in await listing(client))
 
 
-async def test_post_schedules_unknown_account_is_rejected(api: tuple[httpx.AsyncClient, Env, FastAPI]) -> None:
+async def test_post_schedules_unknown_account_is_rejected(
+    api: tuple[httpx.AsyncClient, Env, FastAPI],
+) -> None:
     """account không tồn tại -> bị từ chối (gốc: 400, giờ 422)"""
     client, _, _ = api
     response = await client.post(BASE_URL, json=body(account_id="acc-khong-ton-tai"))
@@ -131,7 +138,9 @@ async def test_post_schedules_unknown_account_is_rejected(api: tuple[httpx.Async
     assert response.json()["error"]["code"] == "validation_failed"
 
 
-async def test_post_schedules_a_thread_never_seen_is_rejected(api: tuple[httpx.AsyncClient, Env, FastAPI]) -> None:
+async def test_post_schedules_a_thread_never_seen_is_rejected(
+    api: tuple[httpx.AsyncClient, Env, FastAPI],
+) -> None:
     """thread chưa từng ghi nhận -> bị từ chối"""
     client, _, _ = api
     response = await client.post(BASE_URL, json=body(thread_id="t-chua-tung-thay"))
@@ -179,7 +188,9 @@ async def test_post_schedules_the_thread_cap_blocks_the_creation_of_one_job_too_
     install_error_handlers(app)
     app.include_router(admin_schedules.router, prefix=API_PREFIX)
     service = ScheduleAdminService(env.deps)
-    app.dependency_overrides[get_schedule_context] = lambda: ScheduleContext(env.clinic_id, "staff-1", service)
+    app.dependency_overrides[get_schedule_context] = lambda: ScheduleContext(
+        env.clinic_id, "staff-1", service
+    )
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         await create(client, name="job 1")
         await create(client, name="job 2")
@@ -195,13 +206,17 @@ async def test_patch_schedules_edits_name_and_payload(api: tuple[httpx.AsyncClie
     """sửa tên/nội dung thành công"""
     client, _, _ = api
     job = await create(client, name="Trước khi sửa")
-    response = await client.patch(f"{BASE_URL}/{job['id']}", json={"name": "Đã sửa", "payload": "Nội dung mới"})
+    response = await client.patch(
+        f"{BASE_URL}/{job['id']}", json={"name": "Đã sửa", "payload": "Nội dung mới"}
+    )
     assert response.status_code == 200
     assert response.json()["name"] == "Đã sửa"
     assert response.json()["payload"] == "Nội dung mới"
 
 
-async def test_patch_schedules_enables_and_disables_through_enabled(api: tuple[httpx.AsyncClient, Env, FastAPI]) -> None:
+async def test_patch_schedules_enables_and_disables_through_enabled(
+    api: tuple[httpx.AsyncClient, Env, FastAPI],
+) -> None:
     """bật/tắt qua enabled"""
     client, _, _ = api
     job = await create(client)
@@ -209,7 +224,9 @@ async def test_patch_schedules_enables_and_disables_through_enabled(api: tuple[h
     assert response.json()["enabled"] is False
 
 
-async def test_patch_schedules_re_enabling_a_disabled_job_must_pass_the_thread_cap(make_env: EnvMaker) -> None:
+async def test_patch_schedules_re_enabling_a_disabled_job_must_pass_the_thread_cap(
+    make_env: EnvMaker,
+) -> None:
     """bật LẠI job đang tắt phải qua đúng trần SCHEDULER_MAX_JOBS_PER_THREAD - tạo đủ trần, tắt bớt, tạo thêm rồi bật lại hết phải bị chặn (Mục M4)"""
     env = make_env(tuning={"SCHEDULER_MAX_JOBS_PER_THREAD": 2, "SCHEDULER_SEND_GAP_MS": 0})
     thread = "t-m4-cap-enable"
@@ -218,7 +235,9 @@ async def test_patch_schedules_re_enabling_a_disabled_job_must_pass_the_thread_c
     install_error_handlers(app)
     app.include_router(admin_schedules.router, prefix=API_PREFIX)
     service = ScheduleAdminService(env.deps)
-    app.dependency_overrides[get_schedule_context] = lambda: ScheduleContext(env.clinic_id, "staff-1", service)
+    app.dependency_overrides[get_schedule_context] = lambda: ScheduleContext(
+        env.clinic_id, "staff-1", service
+    )
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         job1 = await create(client, thread_id=thread, name="job 1")
         await create(client, thread_id=thread, name="job 2")  # 2 enabled jobs - at the cap
@@ -231,7 +250,9 @@ async def test_patch_schedules_re_enabling_a_disabled_job_must_pass_the_thread_c
         assert "trần" in response.json()["error"]["message"]
 
         items = (await client.get(BASE_URL, params={"account_id": ACC})).json()
-    assert next(j for j in items if j["id"] == job1["id"])["enabled"] is False, "PATCH bị chặn không được lén bật lên"
+    assert next(j for j in items if j["id"] == job1["id"])["enabled"] is False, (
+        "PATCH bị chặn không được lén bật lên"
+    )
 
 
 async def test_patch_schedules_unknown_job_is_404(api: tuple[httpx.AsyncClient, Env, FastAPI]) -> None:
@@ -265,9 +286,13 @@ async def test_patch_schedules_a_new_schedule_is_parsed_with_the_same_rules_as_c
     """đổi lịch qua PATCH đi qua đúng parseSchedule (ngưỡng chống spam) như lúc tạo"""
     client, _, _ = api
     job = await create(client)
-    rejected = await client.patch(f"{BASE_URL}/{job['id']}", json={"schedule": {"kind": "every", "minutes": 1}})
+    rejected = await client.patch(
+        f"{BASE_URL}/{job['id']}", json={"schedule": {"kind": "every", "minutes": 1}}
+    )
     assert rejected.status_code == 422
-    accepted = await client.patch(f"{BASE_URL}/{job['id']}", json={"schedule": {"kind": "every", "minutes": 45}})
+    accepted = await client.patch(
+        f"{BASE_URL}/{job['id']}", json={"schedule": {"kind": "every", "minutes": 45}}
+    )
     assert accepted.status_code == 200
     assert accepted.json()["every_minutes"] == 45
     assert accepted.json()["schedule_kind"] == "every"
@@ -326,7 +351,9 @@ async def test_run_schedule_really_sends_but_next_run_at_enabled_run_count_do_no
 
     after1 = next(j for j in await listing(client) if j["id"] == job["id"])
     assert after1["next_run_at"] == job["next_run_at"], "next_run_at KHÔNG được đổi sau khi chạy thử"
-    assert after1["enabled"] is True, "job 'once' KHÔNG được tự tắt sau khi chạy thử (bug: maxRuns=1 dùng hết suất)"
+    assert after1["enabled"] is True, (
+        "job 'once' KHÔNG được tự tắt sau khi chạy thử (bug: maxRuns=1 dùng hết suất)"
+    )
     assert after1["run_count"] == 0, "run_count KHÔNG được tăng - đây không phải lần chạy THẬT"
 
     second = await client.post(f"{BASE_URL}/{job['id']}/run")

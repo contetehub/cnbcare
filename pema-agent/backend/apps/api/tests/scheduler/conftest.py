@@ -21,7 +21,11 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 
 from pema.channels.registry import InMemoryChannelRegistry
-from pema.config.runtime_tuning_settings import StaticTuningProvider, install_tuning_provider, reset_tuning_provider
+from pema.config.runtime_tuning_settings import (
+    StaticTuningProvider,
+    install_tuning_provider,
+    reset_tuning_provider,
+)
 from pema.core.db import ClinicDatabase
 from pema.scheduler.deps import SchedulerDeps
 from pema.scheduler.testing import (
@@ -141,7 +145,9 @@ async def make_env(admin_engine: Engine) -> AsyncIterator[Callable[..., Env]]:
             )
         )
         agents = InMemoryAgentStore(
-            AgentProfile(id=AGENT, clinic_id=clinic_id, name="Agent S", policy_profile=profile, is_default=True)
+            AgentProfile(
+                id=AGENT, clinic_id=clinic_id, name="Agent S", policy_profile=profile, is_default=True
+            )
         )
         deps = SchedulerDeps(
             db=db,
@@ -152,7 +158,7 @@ async def make_env(admin_engine: Engine) -> AsyncIterator[Callable[..., Env]]:
             usage=usage,  # type: ignore[arg-type]
             engine=engine,
             outbound=outbound,
-            thread_lock=InMemoryThreadLock(),
+            thread_lock=InMemoryThreadLock(),  # type: ignore[arg-type]  # fake of A: __aexit__ is narrower than the protocol
             clinic_actions=actions,  # type: ignore[arg-type]
             wrap_untrusted=fake_wrap_untrusted,
             hooks=hooks if hooks is not None else PermissivePolicyHooks(),

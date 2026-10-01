@@ -13,6 +13,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 import pytest
+
 from pema.scheduler.job_run_log_store import FinishRunParams
 from pema.scheduler.scheduled_job_store import UpdateScheduledJobInput, schedule_of
 from pema.scheduler.testing_env import ACC, Env
@@ -140,10 +141,17 @@ async def test_list_jobs_for_thread_lists_only_that_account_and_thread(make_env:
 async def test_update_job_unknown_id_returns_false(make_env: EnvMaker) -> None:
     """id không tồn tại trả false"""
     env = make_env()
-    assert await env.deps.jobs.update_job(env.clinic_id, ACC, "t-nope", "khong-ton-tai", UpdateScheduledJobInput(name="x")) is False
+    assert (
+        await env.deps.jobs.update_job(
+            env.clinic_id, ACC, "t-nope", "khong-ton-tai", UpdateScheduledJobInput(name="x")
+        )
+        is False
+    )
 
 
-async def test_update_job_wrong_scope_returns_false_and_changes_nothing_blocks_idor(make_env: EnvMaker) -> None:
+async def test_update_job_wrong_scope_returns_false_and_changes_nothing_blocks_idor(
+    make_env: EnvMaker,
+) -> None:
     """sai accountId hoặc threadId thì trả false và KHÔNG sửa gì - chặn IDOR"""
     env = make_env()
     job = await env.make_job(thread_id="t-scope-update")
@@ -160,7 +168,11 @@ async def test_update_job_only_name_and_payload_keeps_next_run_at(make_env: EnvM
     env = make_env()
     job = await env.make_job(thread_id="t-update-1", schedule=EVERY_30)
     ok = await env.deps.jobs.update_job(
-        env.clinic_id, ACC, "t-update-1", job.id, UpdateScheduledJobInput(name="tên mới", payload="nội dung mới")
+        env.clinic_id,
+        ACC,
+        "t-update-1",
+        job.id,
+        UpdateScheduledJobInput(name="tên mới", payload="nội dung mới"),
     )
     assert ok is True
     after = await env.deps.jobs.get_job(env.clinic_id, ACC, "t-update-1", job.id)
@@ -178,7 +190,11 @@ async def test_update_job_changed_every_frequency_recomputes_next_run_at_max_run
     env = make_env()
     job = await env.make_job(thread_id="t-update-2", schedule=EVERY_30)
     await env.deps.jobs.update_job(
-        env.clinic_id, ACC, "t-update-2", job.id, UpdateScheduledJobInput(schedule=EverySchedule(minutes=45), now=T0)
+        env.clinic_id,
+        ACC,
+        "t-update-2",
+        job.id,
+        UpdateScheduledJobInput(schedule=EverySchedule(minutes=45), now=T0),
     )
     after = await env.deps.jobs.get_job(env.clinic_id, ACC, "t-update-2", job.id)
     assert after is not None
@@ -211,7 +227,9 @@ async def test_update_job_kind_every_to_once_without_max_runs_recomputes_max_run
     assert done.next_run_at is None
 
 
-async def test_update_job_kind_every_to_cron_with_explicit_max_runs_uses_that_value(make_env: EnvMaker) -> None:
+async def test_update_job_kind_every_to_cron_with_explicit_max_runs_uses_that_value(
+    make_env: EnvMaker,
+) -> None:
     """đổi kind every -> cron CÓ truyền maxRuns tường minh thì dùng đúng giá trị đó, không bị tính lại đè lên"""
     env = make_env()
     job = await env.make_job(thread_id="t-update-explicit-maxruns", schedule=EVERY_30)
@@ -229,7 +247,9 @@ async def test_update_job_kind_every_to_cron_with_explicit_max_runs_uses_that_va
     assert after.max_runs == 5
 
 
-async def test_update_job_to_once_with_explicit_max_runs_above_1_is_still_forced_to_1(make_env: EnvMaker) -> None:
+async def test_update_job_to_once_with_explicit_max_runs_above_1_is_still_forced_to_1(
+    make_env: EnvMaker,
+) -> None:
     """đổi sang once CÓ truyền maxRuns tường minh > 1 vẫn bị ép về 1 - bất biến 'once' thắng cả override tường minh"""
     env = make_env()
     job = await env.make_job(thread_id="t-update-once-clamp", schedule=EVERY_30)
@@ -245,7 +265,9 @@ async def test_update_job_to_once_with_explicit_max_runs_above_1_is_still_forced
     assert after.max_runs == 1
 
 
-async def test_update_job_same_kind_change_of_frequency_keeps_an_explicit_max_runs(make_env: EnvMaker) -> None:
+async def test_update_job_same_kind_change_of_frequency_keeps_an_explicit_max_runs(
+    make_env: EnvMaker,
+) -> None:
     """cùng kind (every -> every, chỉ đổi tần suất), maxRuns đặt tường minh KHÁC NULL từ lúc tạo: KHÔNG bị trigger tính lại xoá mất
 
     A job "remind 5 times then stop", only the frequency changes (kind still every): the cap must not vanish
@@ -280,7 +302,9 @@ async def test_set_enabled_changes_the_flag_and_returns_false_for_unknown_id(mak
     assert await env.deps.jobs.set_enabled(env.clinic_id, ACC, "t-enable", "khong-ton-tai", True) is False
 
 
-async def test_set_enabled_wrong_scope_returns_false_and_does_not_disable_blocks_idor(make_env: EnvMaker) -> None:
+async def test_set_enabled_wrong_scope_returns_false_and_does_not_disable_blocks_idor(
+    make_env: EnvMaker,
+) -> None:
     """setEnabled: sai phạm vi thì trả false và KHÔNG tắt job - chặn IDOR"""
     env = make_env()
     job = await env.make_job(thread_id="t-scope-setenabled")
@@ -317,7 +341,9 @@ async def test_delete_job_also_deletes_the_run_history_no_orphans(make_env: EnvM
 
     assert await env.deps.jobs.delete_job(env.clinic_id, ACC, "t-delete-runs", job.id) is True
 
-    assert env.row("SELECT count(*) FROM agent.job_runs WHERE clinic_id = :c AND job_id = :j", j=job.id) == (0,)
+    assert env.row("SELECT count(*) FROM agent.job_runs WHERE clinic_id = :c AND job_id = :j", j=job.id) == (
+        0,
+    )
 
 
 async def test_delete_job_wrong_scope_does_not_touch_the_run_history(make_env: EnvMaker) -> None:
@@ -453,7 +479,9 @@ async def test_schedule_of_cron_empty_timezone_falls_back_to_the_default_passed_
     assert schedule_of(job, "Europe/Paris") == CronSchedule(expr="0 7 * * *", time_zone="Europe/Paris")
 
 
-async def test_schedule_of_cron_pinned_timezone_is_kept_not_replaced_by_the_default(make_env: EnvMaker) -> None:
+async def test_schedule_of_cron_pinned_timezone_is_kept_not_replaced_by_the_default(
+    make_env: EnvMaker,
+) -> None:
     """cron: timezone đã pin trên row thì giữ nguyên, không rơi về default"""
     env = make_env()
     job = await env.make_job(

@@ -35,7 +35,9 @@ async def test_open_run_opens_a_running_run_ids_increase(make_env: EnvMaker) -> 
     assert newest.finished_at is None
 
 
-async def test_finish_run_records_status_detail_delivered_chars_turn_id_finished_at(make_env: EnvMaker) -> None:
+async def test_finish_run_records_status_detail_delivered_chars_turn_id_finished_at(
+    make_env: EnvMaker,
+) -> None:
     """chốt lượt ghi đủ status/detail/deliveredChars/turnId/finishedAt"""
     env = make_env()
     job = await env.make_job(thread_id="t-b")

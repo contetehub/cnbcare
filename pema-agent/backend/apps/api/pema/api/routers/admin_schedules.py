@@ -19,7 +19,7 @@ from uuid import UUID
 
 from fastapi import Depends, Request, status
 
-from pema.api.deps import admin_router
+from pema.api.deps import admin_router, not_implemented
 from pema.scheduler.admin_service import ScheduleAdminService
 from pema_contracts.admin_agent import ScheduleCreate, ScheduleUpdate
 from pema_contracts.errors import DomainError, ErrorCode
@@ -37,10 +37,15 @@ class ScheduleContext:
 
 
 def get_schedule_context(request: Request) -> ScheduleContext:
-    clinic_id = getattr(request.state, "clinic_id", None)
     service = getattr(request.app.state, "schedule_admin", None)
-    if not isinstance(clinic_id, UUID) or not isinstance(service, ScheduleAdminService):
-        raise DomainError(ErrorCode.UNAUTHENTICATED, "Chưa đăng nhập hoặc chưa cấu hình dịch vụ lịch hẹn.")
+    if not isinstance(service, ScheduleAdminService):
+        # The composition root has not wired the scheduler yet: the route exists, the service does not, which
+        # is exactly what the skeleton answered before (501), so the skeleton tests keep their meaning until
+        # G wires.
+        not_implemented()
+    clinic_id = getattr(request.state, "clinic_id", None)
+    if not isinstance(clinic_id, UUID):
+        raise DomainError(ErrorCode.UNAUTHENTICATED, "Chưa đăng nhập.")
     actor = getattr(request.state, "actor", "dashboard")
     return ScheduleContext(clinic_id=clinic_id, actor=str(actor), service=service)
 

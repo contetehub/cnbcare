@@ -38,7 +38,7 @@ async def backend(request: pytest.FixtureRequest) -> AsyncIterator[LockBackend]:
         return
     if not REDIS_URL:
         pytest.skip("PEMA_TEST_REDIS_URL not set; no Redis to test against")
-    client = Redis.from_url(REDIS_URL)
+    client = Redis.from_url(REDIS_URL)  # pyright: ignore[reportUnknownMemberType]
     try:
         yield RedisLockBackend(client)
     finally:
@@ -49,7 +49,9 @@ def unique(prefix: str) -> str:
     return f"pema:test:{prefix}:{uuid.uuid4().hex}"
 
 
-async def test_acquire_is_exclusive_until_released_and_release_needs_the_owner_token(backend: LockBackend) -> None:
+async def test_acquire_is_exclusive_until_released_and_release_needs_the_owner_token(
+    backend: LockBackend,
+) -> None:
     """khoá loại trừ lẫn nhau tới khi nhả; chỉ chủ (token) mới nhả được"""
     key = unique("excl")
     token = await backend.acquire(key, 5000)
@@ -73,7 +75,9 @@ async def test_a_lock_expires_by_itself_and_remaining_ms_reports_the_time_left(b
     assert await backend.acquire(key, 150) is not None
 
 
-async def test_a_worker_cannot_release_a_lock_that_expired_and_was_taken_by_another(backend: LockBackend) -> None:
+async def test_a_worker_cannot_release_a_lock_that_expired_and_was_taken_by_another(
+    backend: LockBackend,
+) -> None:
     """worker chậm KHÔNG được nhả khoá đã hết hạn và đã bị worker khác giành (compare-and-delete)"""
     key = unique("stale")
     slow = await backend.acquire(key, 100)
@@ -99,7 +103,9 @@ async def test_tick_lease_gives_a_clinic_to_one_worker_per_tick(backend: LockBac
     assert tick_lease_key(clinic).endswith(str(clinic))
 
 
-async def test_send_gate_spaces_two_workers_sending_to_the_same_account_by_the_gap(backend: LockBackend) -> None:
+async def test_send_gate_spaces_two_workers_sending_to_the_same_account_by_the_gap(
+    backend: LockBackend,
+) -> None:
     """cổng gửi: 2 worker cùng gửi cho MỘT account cách nhau tối thiểu gap; account khác không bị chặn lẫn nhau"""
     clinic = uuid.uuid4()
     gate_a = LockSendGate(backend, poll_ms=10)

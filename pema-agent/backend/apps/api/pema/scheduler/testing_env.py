@@ -1,7 +1,8 @@
 """The per-test environment of the scheduler tests: a fresh clinic on a real Postgres plus the fakes of
 ``pema.scheduler.testing`` (new module, no zalo-agent source). Import in tests only.
 
-Lives in the package (not in ``conftest.py``) so the test modules can import ``Env`` and the constants for typing
+Lives in the package (not in ``conftest.py``) so the test modules can import ``Env`` and the constants
+for typing
 without relying on ``conftest`` being importable under ``--import-mode=importlib``.
 """
 
@@ -81,11 +82,11 @@ class Env:
         return patient_id
 
     def add_template(self, key: str, body: str, *, marketing: bool = False, approved: bool = True) -> None:
-        """A message template; ``approved=False`` stores it inactive and unapproved (the doctor has not signed)."""
+        """A message template; ``approved=False`` stores it inactive and unapproved (no doctor signature)."""
         with self.admin.begin() as conn:
             conn.execute(
                 text(
-                    "INSERT INTO clinic.message_template (clinic_id, template_key, title, body, marketing, active, "
+                    "INSERT INTO clinic.message_template (clinic_id, template_key, title, body, marketing, active, "  # noqa: E501
                     "approved_at) VALUES (:c, :key, :key, :body, :marketing, :active, "
                     "CASE WHEN :active THEN now() ELSE NULL END)"
                 ),

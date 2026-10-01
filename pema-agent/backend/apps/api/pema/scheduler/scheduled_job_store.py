@@ -337,7 +337,7 @@ class ScheduledJobStore:
     async def get_job_by_dedupe_key(
         self, clinic_id: UUID, dedupe_key: str, *, session: AsyncSession | None = None
     ) -> ScheduledJob | None:
-        """The job that holds ``dedupe_key`` in this clinic (the partial unique index makes it at most one)."""
+        """The job that holds ``dedupe_key`` in this clinic (the unique index allows at most one)."""
         async with use_session(self._db, clinic_id, session) as s:
             row = (
                 (

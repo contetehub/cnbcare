@@ -70,7 +70,9 @@ async def test_run_scheduled_job_trial_an_overdue_job_is_not_picked_by_a_real_ti
         now=datetime.now(UTC) - timedelta(minutes=30),
     )
     assert job.next_run_at is not None
-    assert datetime.fromisoformat(job.next_run_at.replace("Z", "+00:00")) < datetime.now(UTC), "job phải đang quá hạn"
+    assert datetime.fromisoformat(job.next_run_at.replace("Z", "+00:00")) < datetime.now(UTC), (
+        "job phải đang quá hạn"
+    )
 
     trial = asyncio.create_task(run_scheduled_job_trial(env.deps, job))
 
@@ -97,7 +99,9 @@ async def test_run_scheduled_job_trial_an_overdue_job_is_not_picked_by_a_real_ti
     assert len(env.channel.sent) == 1, "chỉ ĐÚNG 1 tin được gửi - không nhân đôi vì tick chen vào giữa"
     after = await env.deps.jobs.get_job_unscoped(env.clinic_id, job.id)
     assert after is not None
-    assert after.next_run_at == job.next_run_at, "next_run_at phải quay về ĐÚNG mốc quá hạn ban đầu để tick THẬT còn nhặt lại"
+    assert after.next_run_at == job.next_run_at, (
+        "next_run_at phải quay về ĐÚNG mốc quá hạn ban đầu để tick THẬT còn nhặt lại"
+    )
     assert after.enabled is True
     assert after.run_count == 0, "chạy thử không được tính là 1 lần chạy thật"
     assert after.delivery_attempts == 0
@@ -110,7 +114,9 @@ async def test_run_scheduled_job_trial_does_not_use_up_the_only_slot_of_a_once_j
     """gửi thật NHƯNG next_run_at/enabled/run_count của job KHÔNG đổi, kể cả chạy thử 2 lần liên tiếp"""
     env = make_env()
     job = await env.make_job(
-        thread_id="t-trial-twice", payload="Tin chạy thử nghiệm", schedule=OnceSchedule(run_at_utc="2099-01-01T00:00:00.000Z")
+        thread_id="t-trial-twice",
+        payload="Tin chạy thử nghiệm",
+        schedule=OnceSchedule(run_at_utc="2099-01-01T00:00:00.000Z"),
     )
 
     first = await run_scheduled_job_trial(env.deps, job)
@@ -124,7 +130,9 @@ async def test_run_scheduled_job_trial_does_not_use_up_the_only_slot_of_a_once_j
     after = await env.deps.jobs.get_job_unscoped(env.clinic_id, job.id)
     assert after is not None
     assert after.next_run_at == job.next_run_at
-    assert after.enabled is True, "job 'once' KHÔNG được tự tắt sau khi chạy thử (bug: maxRuns=1 dùng hết suất)"
+    assert after.enabled is True, (
+        "job 'once' KHÔNG được tự tắt sau khi chạy thử (bug: maxRuns=1 dùng hết suất)"
+    )
     assert after.run_count == 0
 
 
@@ -133,7 +141,9 @@ async def test_run_scheduled_job_trial_refuses_when_another_worker_took_the_occu
 ) -> None:
     """(nhiều worker) bản job của người gọi nói 'đã lên lịch' nhưng hàng đã bị worker khác giành (next_run_at=NULL): từ chối, không đua"""
     env = make_env()
-    job = await env.make_job(thread_id="t-trial-claimed", schedule=OnceSchedule(run_at_utc="2099-01-01T00:00:00.000Z"))
+    job = await env.make_job(
+        thread_id="t-trial-claimed", schedule=OnceSchedule(run_at_utc="2099-01-01T00:00:00.000Z")
+    )
     await env.deps.jobs.set_next_run(env.clinic_id, job.id, None)  # another worker's claim
 
     with pytest.raises(DomainError) as caught:
@@ -141,7 +151,9 @@ async def test_run_scheduled_job_trial_refuses_when_another_worker_took_the_occu
 
     assert caught.value.code is ErrorCode.INVALID_STATE
     assert env.channel.sent == []
-    assert await env.deps.runs.list_runs(env.clinic_id, job.id) == [], "giao dịch bị huỷ: không để lại dòng running"
+    assert await env.deps.runs.list_runs(env.clinic_id, job.id) == [], (
+        "giao dịch bị huỷ: không để lại dòng running"
+    )
 
 
 async def test_run_scheduled_job_trial_a_job_deleted_before_the_snapshot_runs_through_and_returns_no_run(

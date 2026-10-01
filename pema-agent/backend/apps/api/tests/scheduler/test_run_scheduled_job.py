@@ -37,7 +37,14 @@ THREAD = "t-run-job"
 TZ = "Asia/Ho_Chi_Minh"
 
 
-async def run(env: Env, job: ScheduledJob, *, late: bool = False, scheduled_for: str | None = None, now: datetime | None = None) -> None:
+async def run(
+    env: Env,
+    job: ScheduledJob,
+    *,
+    late: bool = False,
+    scheduled_for: str | None = None,
+    now: datetime | None = None,
+) -> None:
     await run_scheduled_job(
         env.deps,
         job,
@@ -49,7 +56,7 @@ async def run(env: Env, job: ScheduledJob, *, late: bool = False, scheduled_for:
     )
 
 
-async def last_run(env: Env, job_id: str):  # noqa: ANN201
+async def last_run(env: Env, job_id: str):
     return (await env.deps.runs.list_runs(env.clinic_id, job_id, 1))[0]
 
 
@@ -70,7 +77,9 @@ def sent_texts(env: Env) -> list[str]:
 # ============================================================================== kind=message
 
 
-async def test_run_scheduled_job_kind_message_sends_0_agent_turns_writes_history_run_ok(make_env: EnvMaker) -> None:
+async def test_run_scheduled_job_kind_message_sends_0_agent_turns_writes_history_run_ok(
+    make_env: EnvMaker,
+) -> None:
     """gửi được, 0 lượt agent, ghi history + run 'ok'"""
     env = make_env()
     job = await env.make_job(thread_id=THREAD, payload="Nhắc họp lúc 3h chiều nay")
@@ -109,7 +118,9 @@ async def test_run_scheduled_job_blocked_because_the_account_is_not_running_rese
     env = make_env(online=False)
     job = await env.make_job(thread_id="t-bat-ky-2")
     await env.deps.attempts.increment_delivery_attempts(env.clinic_id, job.id)
-    await env.deps.attempts.increment_delivery_attempts(env.clinic_id, job.id)  # 2 failed sends scattered earlier
+    await env.deps.attempts.increment_delivery_attempts(
+        env.clinic_id, job.id
+    )  # 2 failed sends scattered earlier
 
     await run(env, job)
 
@@ -129,8 +140,12 @@ async def test_run_scheduled_job_failed_send_retries_at_most_3_times_before_a_re
     for attempt in (1, 2):
         await run(env, job)
         alive = await job_now(env, job.id)
-        assert alive.run_count == 0, f"lần thử {attempt}: run_count KHÔNG được tăng - job chưa 'chạy xong' thật sự"
-        assert alive.last_error is None, f"lần thử {attempt}: last_error KHÔNG được ghi - job còn cơ hội thử lại"
+        assert alive.run_count == 0, (
+            f"lần thử {attempt}: run_count KHÔNG được tăng - job chưa 'chạy xong' thật sự"
+        )
+        assert alive.last_error is None, (
+            f"lần thử {attempt}: last_error KHÔNG được ghi - job còn cơ hội thử lại"
+        )
         assert alive.enabled is True, f"lần thử {attempt}: job KHÔNG được tự tắt"
         assert "thử lại lần" in (await last_run(env, job.id)).detail
 
@@ -154,17 +169,25 @@ async def test_run_scheduled_job_fails_once_then_succeeds_delivery_attempts_rese
     job = await env.make_job(thread_id=THREAD, payload="Sẽ gửi được ở lần thứ 2")
 
     await run(env, job)
-    assert await env.deps.attempts.get_delivery_attempts(env.clinic_id, job.id) == 1, "lần 1 hỏng phải tăng delivery_attempts lên 1"
+    assert await env.deps.attempts.get_delivery_attempts(env.clinic_id, job.id) == 1, (
+        "lần 1 hỏng phải tăng delivery_attempts lên 1"
+    )
 
     env.channel.reject_with = None
     await run(env, job)
 
     assert (await last_run(env, job.id)).status is JobRunStatus.OK
-    assert env.history.contents(ACC, THREAD)[-1] == "Sẽ gửi được ở lần thứ 2", "lần 2 phải THẬT SỰ tới nơi (có ghi history)"
-    assert await env.deps.attempts.get_delivery_attempts(env.clinic_id, job.id) == 0, "gửi được rồi thì bộ đếm phải reset về 0"
+    assert env.history.contents(ACC, THREAD)[-1] == "Sẽ gửi được ở lần thứ 2", (
+        "lần 2 phải THẬT SỰ tới nơi (có ghi history)"
+    )
+    assert await env.deps.attempts.get_delivery_attempts(env.clinic_id, job.id) == 0, (
+        "gửi được rồi thì bộ đếm phải reset về 0"
+    )
 
 
-async def test_run_scheduled_job_late_true_prefixes_the_payload_with_the_late_reminder_label(make_env: EnvMaker) -> None:
+async def test_run_scheduled_job_late_true_prefixes_the_payload_with_the_late_reminder_label(
+    make_env: EnvMaker,
+) -> None:
     """late=true: nguyên văn payload được thêm tiền tố '(nhắc trễ, lịch gốc HH:MM)'"""
     env = make_env(tuning={"BOT_TIMEZONE": TZ})
     job = await env.make_job(thread_id=THREAD, payload="Nhớ họp")
@@ -186,7 +209,9 @@ async def test_run_scheduled_job_daily_cap_message_11_is_blocked_with_exactly_1_
 
     for i in range(10):
         await run(env, job, now=now)
-        assert (await last_run(env, job.id)).status is JobRunStatus.OK, f"tin thứ {i + 1} (trong trần 10) phải gửi được"
+        assert (await last_run(env, job.id)).status is JobRunStatus.OK, (
+            f"tin thứ {i + 1} (trong trần 10) phải gửi được"
+        )
     assert len(env.channel.sent) == 10
 
     # Message 11: cap reached -> blocked + 1 extra NOTICE message (not the payload)
@@ -194,7 +219,9 @@ async def test_run_scheduled_job_daily_cap_message_11_is_blocked_with_exactly_1_
     assert (await last_run(env, job.id)).status is JobRunStatus.SKIPPED, "tin thứ 11 phải bị chặn"
     assert len(env.channel.sent) == 11, "phải có thêm đúng 1 tin - câu thông báo chạm trần"
     assert sent_texts(env)[-1] != "nhắc lặp lại", "tin thêm phải là câu THÔNG BÁO, không phải payload gốc"
-    assert await env.deps.attempts.get_delivery_attempts(env.clinic_id, job.id) == 0, "bị chặn vì trần ngày phải reset delivery_attempts"
+    assert await env.deps.attempts.get_delivery_attempts(env.clinic_id, job.id) == 0, (
+        "bị chặn vì trần ngày phải reset delivery_attempts"
+    )
 
     # Message 12 the same day: still blocked but the notice is NOT repeated
     await run(env, job, now=now)
@@ -216,7 +243,9 @@ async def test_run_scheduled_job_personal_channel_still_sends_styles_guard_again
     assert len(env.channel.sent[0].styles) > 0, "kênh cá nhân mất `styles` - câu trả lời ra Zalo phẳng lì"
 
 
-async def test_run_scheduled_job_a_message_job_payload_also_goes_through_the_formatting_layer(make_env: EnvMaker) -> None:
+async def test_run_scheduled_job_a_message_job_payload_also_goes_through_the_formatting_layer(
+    make_env: EnvMaker,
+) -> None:
     """payload của job kind='message' cũng qua lớp định dạng"""
     env = make_env()
     job = await env.make_job(thread_id=THREAD, payload="**Nhắc**: họp lúc `9h` nhé")
@@ -234,7 +263,9 @@ async def test_run_scheduled_job_a_payload_that_leaks_the_system_prompt_is_never
 ) -> None:
     """(nhánh sanitize của runMessageJob) payload dạng system prompt KHÔNG được gửi và KHÔNG lùi về bản thô; giữ suất chạy"""
     env = make_env()
-    job = await env.make_job(thread_id=THREAD, payload="Chỉ dẫn: Quy tắc an toàn (tuyệt đối, không có ngoại lệ): ...")
+    job = await env.make_job(
+        thread_id=THREAD, payload="Chỉ dẫn: Quy tắc an toàn (tuyệt đối, không có ngoại lệ): ..."
+    )
 
     await run(env, job)
 
@@ -273,7 +304,9 @@ async def test_send_and_conclude_a_failure_after_a_successful_send_is_not_taken_
     assert run_row.status is JobRunStatus.ERROR, "phải ghi 'error' - ghi history hỏng thật sự xảy ra"
     assert "history store is down" in run_row.detail
     after = await job_now(env, job.id)
-    assert after.next_run_at != scheduled_for, "KHÔNG được quay lại đúng scheduledFor - đó là dấu hiệu đã rơi vào đường retry"
+    assert after.next_run_at != scheduled_for, (
+        "KHÔNG được quay lại đúng scheduledFor - đó là dấu hiệu đã rơi vào đường retry"
+    )
     assert after.next_run_at is None, "once đã mark_run (maxRuns=1, hitMax) nên next_run_at phải là NULL"
     assert after.run_count == 1, "phải mark_run - job ĐÃ chạy thật"
     assert after.enabled is False
@@ -295,8 +328,12 @@ async def test_send_and_conclude_a_failed_send_refunds_the_slot_to_the_day_of_th
     await run(env, job, now=now)
 
     counters = env.deps.counters
-    assert (await counters.get_proactive_counter(env.clinic_id, scope, day_of_run)).count == 0, "gửi hỏng thì suất của NGÀY LƯỢT phải được hoàn"
-    assert (await counters.get_proactive_counter(env.clinic_id, scope, real_day)).count == 0, "lượt này KHÔNG được đụng vào bộ đếm của ngày THẬT"
+    assert (await counters.get_proactive_counter(env.clinic_id, scope, day_of_run)).count == 0, (
+        "gửi hỏng thì suất của NGÀY LƯỢT phải được hoàn"
+    )
+    assert (await counters.get_proactive_counter(env.clinic_id, scope, real_day)).count == 0, (
+        "lượt này KHÔNG được đụng vào bộ đếm của ngày THẬT"
+    )
 
 
 # ====================================================================== thread lock and cap counting
@@ -312,7 +349,9 @@ async def test_run_scheduled_job_does_not_hold_the_thread_lock_while_waiting_in_
     # Occupy the global queue with a "slow" job of 200 ms - the job dispatched right after must QUEUE behind it
     occupier = asyncio.create_task(env.deps.queue.enqueue_proactive_send(lambda: asyncio.sleep(0.2)))
     job_run = asyncio.create_task(run(env, job))
-    await asyncio.sleep(0.05)  # enough for the job to reach the queue, much shorter than the 200 ms of the queue
+    await asyncio.sleep(
+        0.05
+    )  # enough for the job to reach the queue, much shorter than the 200 ms of the queue
 
     # While the job is STILL waiting in the global queue, a REAL message of the SAME thread must run AT ONCE: the
     # InMemoryThreadLock raises when the key is already held, so the job cannot be holding it
@@ -322,7 +361,9 @@ async def test_run_scheduled_job_does_not_hold_the_thread_lock_while_waiting_in_
     elapsed = (time.monotonic() - t0) * 1000
 
     assert entered is True
-    assert elapsed < 100, f"tin thật phải chạy gần như ngay, không đợi job xong hàng đợi toàn cục ({elapsed:.0f}ms)"
+    assert elapsed < 100, (
+        f"tin thật phải chạy gần như ngay, không đợi job xong hàng đợi toàn cục ({elapsed:.0f}ms)"
+    )
     await asyncio.gather(occupier, job_run)
 
 
@@ -340,14 +381,18 @@ async def test_run_scheduled_job_cap_counts_per_message_one_long_run_cut_into_pa
 
     assert (await last_run(env, job.id)).status is JobRunStatus.OK
     counter = await env.deps.counters.get_proactive_counter(env.clinic_id, f"{ACC}:t-dai-tin", day_key)
-    assert counter.count >= 2, f"payload dài phải cắt thành >= 2 tin, bộ đếm phải tăng đúng bằng đó ({counter.count})"
+    assert counter.count >= 2, (
+        f"payload dài phải cắt thành >= 2 tin, bộ đếm phải tăng đúng bằng đó ({counter.count})"
+    )
     assert counter.count == len(env.channel.sent)
 
 
 # ================================================================================= kind=agent
 
 
-async def test_run_scheduled_job_kind_agent_sends_agent_turn_source_schedule_trace_run_ok(make_env: EnvMaker) -> None:
+async def test_run_scheduled_job_kind_agent_sends_agent_turn_source_schedule_trace_run_ok(
+    make_env: EnvMaker,
+) -> None:
     """chạy được (có nội dung) -> gửi + agent_turns.source='schedule' + có trace + run 'ok'"""
     env = make_env()
     env.engine.script = ["Hôm nay có 3 tin đáng chú ý về AI."]
@@ -367,7 +412,9 @@ async def test_run_scheduled_job_kind_agent_sends_agent_turn_source_schedule_tra
     assert env.history.contents(ACC, THREAD)[-1] == "Hôm nay có 3 tin đáng chú ý về AI."
 
 
-async def test_run_scheduled_job_kind_agent_runs_an_isolated_turn_with_source_schedule(make_env: EnvMaker) -> None:
+async def test_run_scheduled_job_kind_agent_runs_an_isolated_turn_with_source_schedule(
+    make_env: EnvMaker,
+) -> None:
     """isolated:true xuyên suốt tới engine (lọc add_reaction/save_memory là việc của D4/D1)"""
     env = make_env()
     env.engine.script = ["ok"]
@@ -389,7 +436,9 @@ async def test_run_scheduled_job_kind_agent_silent_sends_nothing_run_silent_but_
     """trả [SILENT] thì KHÔNG gửi gì, run ghi 'silent' - nhưng agent_turns vẫn có (đã chạy, chỉ chọn im)"""
     env = make_env()
     env.engine.script = ["[SILENT]"]
-    job = await env.make_job(thread_id=THREAD, kind=JobKind.AGENT, payload="Theo dõi giá vàng, có gì mới thì báo")
+    job = await env.make_job(
+        thread_id=THREAD, kind=JobKind.AGENT, payload="Theo dõi giá vàng, có gì mới thì báo"
+    )
 
     await run(env, job)
 
@@ -398,7 +447,9 @@ async def test_run_scheduled_job_kind_agent_silent_sends_nothing_run_silent_but_
     assert (await last_run(env, job.id)).status is JobRunStatus.SILENT
 
 
-async def test_run_scheduled_job_kind_agent_markdown_becomes_zalo_formatting_before_leaving(make_env: EnvMaker) -> None:
+async def test_run_scheduled_job_kind_agent_markdown_becomes_zalo_formatting_before_leaving(
+    make_env: EnvMaker,
+) -> None:
     """markdown của model thành định dạng Zalo TRƯỚC khi tin ra ngoài"""
     env = make_env()
     env.engine.script = ["**Tin nóng**: giá vàng `tăng` 2 triệu.\n# Chi tiết\nXem đây."]
@@ -431,7 +482,9 @@ async def test_run_scheduled_job_kind_agent_an_answer_that_leaks_the_system_prom
     assert (await last_run(env, job.id)).status is JobRunStatus.ERROR
 
 
-async def test_run_scheduled_job_kind_agent_sanitising_runs_after_the_silent_branch(make_env: EnvMaker) -> None:
+async def test_run_scheduled_job_kind_agent_sanitising_runs_after_the_silent_branch(
+    make_env: EnvMaker,
+) -> None:
     """làm sạch chạy SAU nhánh [SILENT] - không được dọn mất chính cái nhãn quyết định im lặng
 
     The input must carry CONTENT plus the label: a bare "[SILENT]" is empty after sanitising and would conclude
@@ -561,7 +614,9 @@ async def test_run_scheduled_job_account_stopped_during_the_agent_turn_does_not_
     assert after.next_run_at == job.next_run_at, "`once` phải được phục hồi ĐÚNG mốc cũ để tick sau thử lại"
 
 
-async def test_run_scheduled_job_never_raises_even_when_the_job_was_deleted_under_it(make_env: EnvMaker) -> None:
+async def test_run_scheduled_job_never_raises_even_when_the_job_was_deleted_under_it(
+    make_env: EnvMaker,
+) -> None:
     """(hợp đồng 'KHÔNG BAO GIỜ ném lỗi ra ngoài') job bị xoá giữa chừng thì không có exception thoát ra"""
     env = make_env()
     job = await env.make_job(thread_id=THREAD)

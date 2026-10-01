@@ -16,7 +16,6 @@ import pytest
 
 from pema.scheduler.schedule_parser import (
     ParseScheduleError,
-    ParseScheduleOk,
     ParseScheduleParams,
     ParseScheduleResult,
     parse_schedule,
@@ -59,7 +58,8 @@ def under_two_process_zones(fn: Callable[[], None]) -> None:
 
 
 def ok(result: ParseScheduleResult) -> ParsedSchedule:
-    assert isinstance(result, ParseScheduleOk), result.error if isinstance(result, ParseScheduleError) else ""
+    if isinstance(result, ParseScheduleError):
+        raise AssertionError(result.error)
     return result.schedule
 
 

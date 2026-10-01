@@ -55,7 +55,7 @@ def loop_of(env: Env, **kwargs: object) -> SchedulerLoop:
     return SchedulerLoop(env.deps, clinic_ids=ids, **kwargs)  # type: ignore[arg-type]
 
 
-async def last_run(env: Env, job_id: str):  # noqa: ANN201
+async def last_run(env: Env, job_id: str):
     runs = await env.deps.runs.list_runs(env.clinic_id, job_id, 1)
     return runs[0] if runs else None
 
@@ -100,7 +100,9 @@ class SlowChannel:
 # ====================================================================== startScheduler - SCHEDULER_ENABLED
 
 
-async def test_start_scheduler_enabled_false_registers_nothing_a_due_job_is_never_processed(make_env: EnvMaker) -> None:
+async def test_start_scheduler_enabled_false_registers_nothing_a_due_job_is_never_processed(
+    make_env: EnvMaker,
+) -> None:
     """=false thì không đăng ký gì - job đã đến hạn không bao giờ được xử lý"""
     env = make_env(tuning={**BASE, "SCHEDULER_ENABLED": False})
     job = await env.make_job(thread_id="t-tat-scheduler", schedule=once_due())
@@ -110,11 +112,15 @@ async def test_start_scheduler_enabled_false_registers_nothing_a_due_job_is_neve
     await asyncio.sleep(0.2)  # a negative: there is no event to wait for
 
     assert env.channel.sent == []
-    assert await env.deps.runs.list_runs(env.clinic_id, job.id) == [], "không được có run nào - tick chưa từng chạy"
+    assert await env.deps.runs.list_runs(env.clinic_id, job.id) == [], (
+        "không được có run nào - tick chưa từng chạy"
+    )
     await loop.stop()
 
 
-async def test_start_scheduler_disabled_midway_takes_effect_at_once_read_again_every_tick(make_env: EnvMaker) -> None:
+async def test_start_scheduler_disabled_midway_takes_effect_at_once_read_again_every_tick(
+    make_env: EnvMaker,
+) -> None:
     """tắt GIỮA CHỪNG (sau khi đã startScheduler) vẫn có tác dụng ngay - đọc lại mỗi tick, không chỉ lúc start
 
     SCHEDULER_ENABLED is hot-tunable: a safety switch that cannot really switch off is meaningless."""
@@ -144,7 +150,9 @@ async def test_start_scheduler_boot_run_still_running_from_a_killed_worker_is_ma
     With several workers only a run whose HEARTBEAT is stale belongs to a dead worker: the test sets it stale (the
     deps use a 120 s window)."""
     env = make_env(tuning=BASE)
-    job = await env.make_job(thread_id="t-boot-interrupt", schedule=OnceSchedule(run_at_utc="2099-01-01T00:00:00.000Z"))
+    job = await env.make_job(
+        thread_id="t-boot-interrupt", schedule=OnceSchedule(run_at_utc="2099-01-01T00:00:00.000Z")
+    )
     run_id = await env.deps.runs.open_run(env.clinic_id, job.id)  # opened and NEVER finished: a killed worker
     env.execute(
         "UPDATE agent.job_runs SET heartbeat_at = now() - interval '5 minutes' WHERE clinic_id = :c AND id = :i",
@@ -167,14 +175,18 @@ async def test_start_scheduler_boot_a_claimed_once_reminder_whose_worker_died_is
     env = make_env(tuning=BASE)
     run_at = to_iso_z(datetime.now(UTC) + timedelta(hours=1))
     job = await env.make_job(thread_id="t-boot-revive-claimed-once", schedule=OnceSchedule(run_at_utc=run_at))
-    await env.deps.jobs.set_next_run(env.clinic_id, job.id, None)  # the claim; the worker died before mark_run
+    await env.deps.jobs.set_next_run(
+        env.clinic_id, job.id, None
+    )  # the claim; the worker died before mark_run
     loop = loop_of(env)
 
     await loop.start()
     await loop.stop()
 
     after = await job_now(env, job.id)
-    assert after.next_run_at == run_at, "next_run_at phải được phục hồi về run_at - không thì lời nhắc mất vĩnh viễn"
+    assert after.next_run_at == run_at, (
+        "next_run_at phải được phục hồi về run_at - không thì lời nhắc mất vĩnh viễn"
+    )
     assert after.run_count == 0, "job chưa hề chạy - phục hồi không được đụng run_count"
 
 
@@ -212,7 +224,9 @@ async def test_recovery_a_live_worker_with_a_fresh_heartbeat_is_neither_interrup
     run_row = await last_run(env, job.id)
     assert run_row is not None
     assert run_row.status is JobRunStatus.RUNNING
-    assert (await job_now(env, job.id)).next_run_at is None, "job đang chạy ở worker khác, không được hồi sinh"
+    assert (await job_now(env, job.id)).next_run_at is None, (
+        "job đang chạy ở worker khác, không được hồi sinh"
+    )
 
 
 # ================================================================================== tick rhythm
@@ -247,7 +261,9 @@ async def test_stop_scheduler_resets_the_state_so_start_works_again_not_locked_b
     await env.make_job(thread_id="t-restart-sau-stop", schedule=once_due())  # created AFTER the stop
 
     await loop.start()
-    await doi_cho_so_luong(sent_count(env), 1, WaitOptions(tran_ms=2000, mo_ta="tin của tick lúc boot lần start thứ hai"))
+    await doi_cho_so_luong(
+        sent_count(env), 1, WaitOptions(tran_ms=2000, mo_ta="tin của tick lúc boot lần start thứ hai")
+    )
     await loop.stop()
     await loop.wait_idle()
 
@@ -299,7 +315,9 @@ async def test_clear_before_dispatch_a_once_job_is_cleared_to_null_at_dispatch_a
     await loop.run_tick(env.clinic_id, datetime.now(UTC))
     await loop.wait_idle()
 
-    assert len(await env.deps.runs.list_runs(env.clinic_id, job.id)) == 1, "chỉ đúng 1 lần chạy dù gọi tick() 2 lần liên tiếp"
+    assert len(await env.deps.runs.list_runs(env.clinic_id, job.id)) == 1, (
+        "chỉ đúng 1 lần chạy dù gọi tick() 2 lần liên tiếp"
+    )
 
 
 # ==================================================================== preflight - Finding 1
@@ -337,7 +355,9 @@ async def test_preflight_account_not_running_job_stays_alive_and_is_sent_by_the_
     assert (await job_now(env, job.id)).last_status == "ok", "dấu 'blocked' tự lành khi job chạy thật lần kế"
 
 
-async def test_preflight_thread_with_the_bot_disabled_job_stays_alive_without_mark_run(make_env: EnvMaker) -> None:
+async def test_preflight_thread_with_the_bot_disabled_job_stays_alive_without_mark_run(
+    make_env: EnvMaker,
+) -> None:
     """thread bot_enabled=0: job VẪN CÒN SỐNG sau tick, không markRun - đúng bất biến như ca account offline"""
     env = make_env(tuning=BASE)
     job = await env.make_job(thread_id="t-bot-tat-tick", schedule=once_due())
@@ -398,7 +418,9 @@ async def test_cap_at_tick_a_once_job_is_pushed_to_the_configured_hour_of_tomorr
     assert after.enabled is True
     assert after.next_run_at == deferred_run_at_utc(TZ, 8, now)
     # 8:00 Vietnam on 02/08 = 01:00Z 02/08 - NOT 17:00Z 01/08 (00:00 Vietnam, the midnight of the earlier version)
-    assert after.next_run_at == "2026-08-02T01:00:00.000Z", "phải là 8h sáng giờ VN ngày mai, KHÔNG dồn về nửa đêm"
+    assert after.next_run_at == "2026-08-02T01:00:00.000Z", (
+        "phải là 8h sáng giờ VN ngày mai, KHÔNG dồn về nửa đêm"
+    )
     run_row = await last_run(env, job.id)
     assert run_row is not None
     assert run_row.status is JobRunStatus.SKIPPED
@@ -420,7 +442,9 @@ async def test_cap_at_tick_the_right_to_announce_uses_the_day_key_of_the_simulat
     await loop.run_tick(env.clinic_id, now)
     await loop.wait_idle()
 
-    counter = await env.deps.counters.get_proactive_counter(env.clinic_id, f"{ACC}:{thread}", today_key(TZ, now))
+    counter = await env.deps.counters.get_proactive_counter(
+        env.clinic_id, f"{ACC}:{thread}", today_key(TZ, now)
+    )
     assert counter.notice_sent is True, "quyền báo phải ghi ĐÚNG day-key của `now` giả lập đang xử lý"
 
 
@@ -447,14 +471,18 @@ async def test_cap_at_tick_an_every_job_keeps_its_natural_next_slot_not_pushed_t
     assert run_row.status is JobRunStatus.SKIPPED
 
 
-async def test_cap_at_tick_a_kind_agent_job_creates_no_agent_turn_the_llm_never_ran(make_env: EnvMaker) -> None:
+async def test_cap_at_tick_a_kind_agent_job_creates_no_agent_turn_the_llm_never_ran(
+    make_env: EnvMaker,
+) -> None:
     """job kind='agent' bị trần chặn: KHÔNG tạo agent_turns nào - lượt LLM chưa từng chạy, tránh đốt token cho job chắc chắn không gửi được"""
     env = make_env(tuning={**BASE, "SCHEDULER_MAX_PROACTIVE_PER_DAY": 1})
     thread = "t-tick-tran-agent"
     now = datetime(2026, 8, 1, 3, 0, tzinfo=UTC)
     env.make_thread(thread)
     await reserve_all(env, thread, now)
-    job = await env.make_job(thread_id=thread, kind=JobKind.AGENT, schedule=EverySchedule(minutes=30), now=now)
+    job = await env.make_job(
+        thread_id=thread, kind=JobKind.AGENT, schedule=EverySchedule(minutes=30), now=now
+    )
     await env.deps.jobs.set_next_run(env.clinic_id, job.id, to_iso_z(now))
     loop = loop_of(env)
 
@@ -468,7 +496,7 @@ async def test_cap_at_tick_a_kind_agent_job_creates_no_agent_turn_the_llm_never_
     assert run_row.status is JobRunStatus.SKIPPED
 
 
-async def test_cap_at_tick_a_deferred_once_job_resent_keeps_the_label_with_the_ORIGINAL_time_not_the_deferred_one(
+async def test_cap_at_tick_a_deferred_once_job_resent_keeps_the_label_with_the_original_time_not_the_deferred_one(
     make_env: EnvMaker,
 ) -> None:
     """job 'once' bị trần chặn rồi được gửi lại: nhãn '(nhắc trễ, lịch gốc HH:MM)' phải giữ ĐÚNG GIỜ GỐC, không phải giờ hoãn (Mục 3, vòng 3)"""
@@ -477,7 +505,9 @@ async def test_cap_at_tick_a_deferred_once_job_resent_keeps_the_label_with_the_O
     run_at = datetime(2026, 8, 1, 16, 50, tzinfo=UTC)  # 23:50 Vietnam on 01/08
     env.make_thread(thread)
     await reserve_all(env, thread, run_at)  # same Vietnam day as run_at
-    job = await env.make_job(thread_id=thread, payload="Nhớ họp", schedule=OnceSchedule(run_at_utc=to_iso_z(run_at)))
+    job = await env.make_job(
+        thread_id=thread, payload="Nhớ họp", schedule=OnceSchedule(run_at_utc=to_iso_z(run_at))
+    )
     loop = loop_of(env)
 
     await loop.run_tick(env.clinic_id, run_at)  # blocked by the cap, pushed to 8:00 tomorrow
@@ -486,7 +516,9 @@ async def test_cap_at_tick_a_deferred_once_job_resent_keeps_the_label_with_the_O
     assert len(env.channel.sent) == 1, "chỉ có tin thông báo chạm trần ở lượt này"
 
     deferred = await job_now(env, job.id)
-    assert deferred.run_at == to_iso_z(run_at), "run_at (mốc GỐC) KHÔNG được đụng vào dù next_run_at đã bị đẩy"
+    assert deferred.run_at == to_iso_z(run_at), (
+        "run_at (mốc GỐC) KHÔNG được đụng vào dù next_run_at đã bị đẩy"
+    )
     assert deferred.next_run_at is not None
 
     # The notice of tick 1 consumed a slot of the day of ``run_at``; the new tick is on the NEXT day, but reset to
@@ -535,7 +567,9 @@ async def test_skip_forward_every_later_than_the_grace_skips_the_slot_without_se
     """every trễ quá cửa sổ grace: bỏ lượt (không gửi gì), ghi run 'skipped', next_run_at nhảy tới TƯƠNG LAI"""
     env = make_env(tuning=BASE)
     now = datetime.now(UTC)
-    job = await env.make_job(thread_id="t-skip-forward", schedule=EverySchedule(minutes=30), now=now - timedelta(seconds=2000))
+    job = await env.make_job(
+        thread_id="t-skip-forward", schedule=EverySchedule(minutes=30), now=now - timedelta(seconds=2000)
+    )
     # every 30 minutes -> grace = half a period = 900 s = 15 minutes; set next_run_at 2000 s late (> 900 s)
     await env.deps.jobs.set_next_run(env.clinic_id, job.id, to_iso_z(now - timedelta(seconds=2000)))
 
@@ -548,7 +582,9 @@ async def test_skip_forward_every_later_than_the_grace_skips_the_slot_without_se
     assert "grace" in run_row.detail
     updated = await job_now(env, job.id)
     assert updated.next_run_at is not None
-    assert datetime.fromisoformat(updated.next_run_at.replace("Z", "+00:00")) > now, "next_run_at phải nhảy tới tương lai"
+    assert datetime.fromisoformat(updated.next_run_at.replace("Z", "+00:00")) > now, (
+        "next_run_at phải nhảy tới tương lai"
+    )
 
 
 async def test_run_late_once_later_than_the_grace_still_dispatches_with_the_late_reminder_label(
@@ -558,7 +594,9 @@ async def test_run_late_once_later_than_the_grace_still_dispatches_with_the_late
     env = make_env(tuning=BASE)
     # 08:00Z = 15:00 Vietnam; 5 minutes late against "now" 08:05Z, beyond the 1 minute grace of the test
     job = await env.make_job(
-        thread_id="t-run-late", payload="Nhớ họp", schedule=OnceSchedule(run_at_utc="2026-08-01T08:00:00.000Z")
+        thread_id="t-run-late",
+        payload="Nhớ họp",
+        schedule=OnceSchedule(run_at_utc="2026-08-01T08:00:00.000Z"),
     )
     now = datetime(2026, 8, 1, 8, 5, tzinfo=UTC)
     loop = loop_of(env)
@@ -588,7 +626,7 @@ def second_worker(env: Env, name: str) -> SchedulerDeps:
         usage=env.usage,  # type: ignore[arg-type]
         engine=env.engine,
         outbound=FakeOutbound(),
-        thread_lock=InMemoryThreadLock(),
+        thread_lock=InMemoryThreadLock(),  # type: ignore[arg-type]  # fake of A: __aexit__ narrower than the protocol
         clinic_actions=env.actions,  # type: ignore[arg-type]
         wrap_untrusted=env.deps.wrap_untrusted,
         worker_id=name,
@@ -604,7 +642,8 @@ async def test_several_workers_ticking_the_same_clinic_at_once_run_every_due_job
     double run is the compare-and-swap of ``claim_due_job`` in Postgres."""
     env = make_env(tuning=BASE)
     jobs = [
-        await env.make_job(thread_id=f"t-multi-{n}", payload=f"tin {n}", schedule=once_due()) for n in range(30)
+        await env.make_job(thread_id=f"t-multi-{n}", payload=f"tin {n}", schedule=once_due())
+        for n in range(30)
     ]
     loops = [
         SchedulerLoop(env.deps),
@@ -626,7 +665,9 @@ async def test_several_workers_ticking_the_same_clinic_at_once_run_every_due_job
         assert (await job_now(env, job.id)).run_count == 1
 
 
-async def test_several_workers_never_exceed_the_daily_cap_when_racing_for_the_same_thread(make_env: EnvMaker) -> None:
+async def test_several_workers_never_exceed_the_daily_cap_when_racing_for_the_same_thread(
+    make_env: EnvMaker,
+) -> None:
     """(nhiều worker) 3 worker tranh nhau 12 job CÙNG thread, trần 5: đúng 5 tin job + tối đa 1 thông báo trần"""
     env = make_env(tuning={**BASE, "SCHEDULER_MAX_PROACTIVE_PER_DAY": 5})
     now = datetime.now(UTC)

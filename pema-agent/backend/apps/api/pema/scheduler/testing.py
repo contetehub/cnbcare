@@ -36,12 +36,12 @@ LEAK_MARKER = "Quy tắc an toàn (tuyệt đối, không có ngoại lệ)"
 
 
 def fake_wrap_untrusted(content: str, label: str) -> str:
-    """The shape of D4's ``wrapUntrustedContent``: a nonce-bounded block, closing tags of the content defused."""
+    """The shape of D4's ``wrapUntrustedContent``: a nonce-bounded block, closing tags defused."""
     import secrets
 
     nonce = secrets.token_hex(4)
     safe = content.replace("</noi_dung_ngoai>", "</noi_dung_ngoai-->")
-    return f"<noi_dung_ngoai_{nonce} nguon=\"{label}\">\n{safe}\n</noi_dung_ngoai_{nonce}>"
+    return f'<noi_dung_ngoai_{nonce} nguon="{label}">\n{safe}\n</noi_dung_ngoai_{nonce}>'
 
 
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
@@ -116,7 +116,7 @@ def _split(text: str, limit: int) -> list[str]:
 
 @dataclass
 class FakeHistory:
-    """``HistoryStore.append_message`` only; ``fail`` makes it raise (the "send ok, bookkeeping failed" case)."""
+    """``HistoryStore.append_message`` only; ``fail`` makes it raise ("send ok, bookkeeping failed")."""
 
     messages: list[tuple[UUID, str, str, StoredMessage]] = field(
         default_factory=list[tuple[UUID, str, str, StoredMessage]]
@@ -159,16 +159,20 @@ class FakeUsage:
 
 @dataclass
 class FakeEngine:
-    """``AgentEngine`` with scripted answers: a string, or an exception to raise. The last script entry repeats."""
+    """``AgentEngine`` with scripted answers: a string or an exception to raise (last entry repeats)."""
 
     script: list[str | BaseException] = field(default_factory=list[str | BaseException])
     requests: list[AgentTurnRequest] = field(default_factory=list[AgentTurnRequest])
     handed_off: str | None = None
     on_run: Callable[[], None] | None = None
     """Called inside ``run_turn``, for example to stop the account in the middle of the turn."""
-    usage: TokenUsage = field(default_factory=lambda: TokenUsage(input_tokens=60, output_tokens=15, total_tokens=75, steps=1))
+    usage: TokenUsage = field(
+        default_factory=lambda: TokenUsage(input_tokens=60, output_tokens=15, total_tokens=75, steps=1)
+    )
 
-    async def run_turn(self, request: AgentTurnRequest, callbacks: TurnCallbacks | None = None) -> AgentTurnResult:
+    async def run_turn(
+        self, request: AgentTurnRequest, callbacks: TurnCallbacks | None = None
+    ) -> AgentTurnResult:
         self.requests.append(request)
         if self.on_run is not None:
             self.on_run()
@@ -179,13 +183,15 @@ class FakeEngine:
         if callbacks is not None:
             callbacks.trace.append(StepTrace(step_number=1, text=entry, finish_reason="stop"))
         if self.handed_off is not None:
-            return AgentTurnResult(text="", usage=self.usage, handed_off=True, hand_off_reason=self.handed_off)
+            return AgentTurnResult(
+                text="", usage=self.usage, handed_off=True, hand_off_reason=self.handed_off
+            )
         return AgentTurnResult(text=entry, usage=self.usage)
 
 
 @dataclass
 class FakeClinicActions:
-    """``AgentFacingClinicActions.create_review_item`` only, idempotent on ``job_id`` like the SQL function."""
+    """``AgentFacingClinicActions.create_review_item`` only, idempotent on ``job_id`` (like the SQL)."""
 
     items: dict[str, ReviewItemCreate] = field(default_factory=dict[str, ReviewItemCreate])
     fail: bool = False

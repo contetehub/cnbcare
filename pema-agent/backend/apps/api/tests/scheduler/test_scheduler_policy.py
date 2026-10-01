@@ -61,19 +61,23 @@ async def run(env: Env, job: ScheduledJob) -> None:
     )
 
 
-async def last_run(env: Env, job_id: str):  # noqa: ANN201
+async def last_run(env: Env, job_id: str):
     return (await env.deps.runs.list_runs(env.clinic_id, job_id, 1))[0]
 
 
 # ============================================================================== patient_channel
 
 
-async def test_patient_channel_agent_job_only_drafts_it_never_sends_and_takes_no_cap_slot(make_env: EnvMaker) -> None:
+async def test_patient_channel_agent_job_only_drafts_it_never_sends_and_takes_no_cap_slot(
+    make_env: EnvMaker,
+) -> None:
     """patient_channel: kind agent chỉ soạn nháp -> review_item followup_draft, không gửi, không tốn suất trần"""
     env = make_env(PATIENT)
     env.engine.script = ["Chị nhớ tái khám sau 1 tuần nhé ạ."]
     patient_id = env.add_patient("P025")
-    job = await env.make_job(thread_id=THREAD, kind=JobKind.AGENT, payload="Nhắc tái khám", patient_id=patient_id)
+    job = await env.make_job(
+        thread_id=THREAD, kind=JobKind.AGENT, payload="Nhắc tái khám", patient_id=patient_id
+    )
 
     await run(env, job)
 
@@ -96,7 +100,9 @@ async def test_patient_channel_agent_job_only_drafts_it_never_sends_and_takes_no
     assert after.run_count == 1, "bản nháp đã giao cho người duyệt: lượt này đã chạy xong"
 
 
-async def test_patient_channel_message_job_sends_the_approved_template_body_as_a_draft(make_env: EnvMaker) -> None:
+async def test_patient_channel_message_job_sends_the_approved_template_body_as_a_draft(
+    make_env: EnvMaker,
+) -> None:
     """patient_channel: kind message lấy THÂN MẪU đã duyệt (payload là khoá mẫu) và cũng chỉ thành bản nháp"""
     env = make_env(PATIENT)
     env.add_template("followup-d1", "Chào chị, hôm qua chị đã làm thủ thuật, chị thấy thế nào ạ?")
@@ -137,7 +143,9 @@ async def test_patient_channel_message_job_with_an_unapproved_or_unknown_templat
     assert env.channel.sent == []
 
 
-async def test_patient_channel_marketing_template_is_skipped_for_a_patient_who_opted_out(make_env: EnvMaker) -> None:
+async def test_patient_channel_marketing_template_is_skipped_for_a_patient_who_opted_out(
+    make_env: EnvMaker,
+) -> None:
     """patient_channel: mẫu tiếp thị + bệnh nhân marketingOptOut -> bỏ lượt (đã tiêu suất), không tạo nháp"""
     env = make_env(PATIENT)
     env.add_template("khuyen-mai-thang-9", "Ưu đãi tháng 9 dành cho chị", marketing=True)
@@ -185,7 +193,9 @@ async def test_patient_channel_the_same_occurrence_never_creates_two_review_item
     assert next(iter(env.actions.items)) == f"{job.id}@{job.next_run_at}"
 
 
-async def test_patient_channel_a_failing_review_service_counts_as_not_handled_and_retries(make_env: EnvMaker) -> None:
+async def test_patient_channel_a_failing_review_service_counts_as_not_handled_and_retries(
+    make_env: EnvMaker,
+) -> None:
     """patient_channel: không tạo được mục duyệt = chưa xử lý: đếm delivery_attempts, KHÔNG mark_run"""
     env = make_env(PATIENT)
     env.add_template("followup-d7", "Chào chị, chị cần hỗ trợ gì thêm không ạ?")
@@ -207,7 +217,9 @@ async def test_patient_channel_does_not_send_the_daily_cap_notice_to_a_patient(m
     env = make_env(PATIENT, tuning={"SCHEDULER_MAX_PROACTIVE_PER_DAY": 1})
     env.add_template("followup-d1", "Chào chị")
     job = await env.make_job(thread_id=THREAD, payload="followup-d1", schedule=EverySchedule(minutes=30))
-    await env.deps.guard.record_proactive_send(env.clinic_id, f"{ACC}:{THREAD}", "Asia/Ho_Chi_Minh", 1, datetime.now(UTC))
+    await env.deps.guard.record_proactive_send(
+        env.clinic_id, f"{ACC}:{THREAD}", "Asia/Ho_Chi_Minh", 1, datetime.now(UTC)
+    )
 
     await run(env, job)
 
@@ -240,11 +252,13 @@ class OutboundHooks(PermissivePolicyHooks):
         self.seen.append((origin, proactive))
         return OutboundDecision(action=self.action, reason=self.reason)
 
-    async def before_llm(self, ctx: PolicyContext, batch: Sequence[InboundMessage]):  # noqa: ANN201
+    async def before_llm(self, ctx: PolicyContext, batch: Sequence[InboundMessage]):
         return await super().before_llm(ctx, batch)
 
 
-async def test_staff_assistant_check_job_deny_at_run_time_skips_and_spends_the_slot(make_env: EnvMaker) -> None:
+async def test_staff_assistant_check_job_deny_at_run_time_skips_and_spends_the_slot(
+    make_env: EnvMaker,
+) -> None:
     """check_job = deny lúc chạy: bỏ lượt, tiêu suất (quyết định chính sách không lặp lại mỗi tick), không gửi"""
     env = make_env(hooks=DenyHooks())
     job = await env.make_job(thread_id=THREAD, payload="Nhắc")
@@ -293,7 +307,9 @@ async def test_staff_assistant_on_outbound_drop_concludes_skipped_and_sends_noth
     run_row = await last_run(env, job.id)
     assert run_row.status is JobRunStatus.SKIPPED
     assert run_row.detail == "marketing_opt_out"
-    expected = OutboundOrigin.SCHEDULED_AGENT if origin_kind is JobKind.AGENT else OutboundOrigin.SCHEDULED_MESSAGE
+    expected = (
+        OutboundOrigin.SCHEDULED_AGENT if origin_kind is JobKind.AGENT else OutboundOrigin.SCHEDULED_MESSAGE
+    )
     assert hooks.seen == [(expected, True)], "on_outbound được gọi với proactive=True và đúng nguồn"
 
 
@@ -325,7 +341,9 @@ async def test_staff_assistant_default_permissive_hooks_still_send_directly_like
 # ================================================================================ SchedulerPort.create_job
 
 
-async def test_scheduler_port_create_job_is_denied_by_the_policy_hook_with_policy_denied(make_env: EnvMaker) -> None:
+async def test_scheduler_port_create_job_is_denied_by_the_policy_hook_with_policy_denied(
+    make_env: EnvMaker,
+) -> None:
     """SchedulerPort.create_job: check_job = deny -> DomainError(policy_denied), không ghi gì"""
     env = make_env(hooks=DenyHooks())
     port = PgSchedulerStore(env.deps)
@@ -370,7 +388,9 @@ async def test_scheduler_port_run_trial_under_patient_channel_ends_in_a_review_d
     """SchedulerPort.run_trial: dưới patient_channel chạy thử chỉ có thể ra bản nháp, không bao giờ gửi thật"""
     env = make_env(PATIENT)
     env.add_template("followup-d1", "Chào chị")
-    job = await env.make_job(thread_id=THREAD, payload="followup-d1", schedule=OnceSchedule(run_at_utc="2099-01-01T00:00:00.000Z"))
+    job = await env.make_job(
+        thread_id=THREAD, payload="followup-d1", schedule=OnceSchedule(run_at_utc="2099-01-01T00:00:00.000Z")
+    )
     port = PgSchedulerStore(env.deps)
 
     record = await port.run_trial(env.clinic_id, job.id)
@@ -378,11 +398,15 @@ async def test_scheduler_port_run_trial_under_patient_channel_ends_in_a_review_d
     assert record.status is JobRunStatus.OK
     assert env.channel.sent == []
     assert len(env.actions.items) == 1
-    assert next(iter(env.actions.items)).endswith(f"#trial{record.id}"), "bản nháp của lần chạy thử không chiếm khoá của lượt thật"
+    assert next(iter(env.actions.items)).endswith(f"#trial{record.id}"), (
+        "bản nháp của lần chạy thử không chiếm khoá của lượt thật"
+    )
     assert uuid.UUID(str(env.clinic_id))
 
 
-def _create_input(env: Env, *, dedupe_key: str | None = None, account_id: str = ACC) -> CreateScheduledJobInput:
+def _create_input(
+    env: Env, *, dedupe_key: str | None = None, account_id: str = ACC
+) -> CreateScheduledJobInput:
     return CreateScheduledJobInput(
         clinic_id=env.clinic_id,
         account_id=account_id,
@@ -414,5 +438,7 @@ async def test_scheduler_port_b2_can_find_and_switch_off_a_job_by_its_dedupe_key
     off = await port.get_job_by_dedupe_key(env.clinic_id, "d3:P025:visit-9")
     assert off is not None
     assert off.enabled is False
-    assert [j.id for j in await env.deps.jobs.list_due_jobs(env.clinic_id, datetime(2100, 1, 1, tzinfo=UTC))] == []
+    assert [
+        j.id for j in await env.deps.jobs.list_due_jobs(env.clinic_id, datetime(2100, 1, 1, tzinfo=UTC))
+    ] == []
     assert await port.set_enabled_by_dedupe_key(env.clinic_id, "khong-co", False) is False
