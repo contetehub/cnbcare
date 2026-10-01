@@ -67,6 +67,31 @@ class Env:
                 {"c": self.clinic_id, "t": thread_id, "b": enabled},
             )
 
+    def add_patient(self, code: str, *, marketing_opt_out: bool = False) -> uuid.UUID:
+        """A synthetic patient (code + opt-out only: the scheduler never reads anything else)."""
+        patient_id = uuid.uuid4()
+        with self.admin.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO clinic.patient (id, clinic_id, code, full_name, marketing_opt_out) "
+                    "VALUES (:id, :c, :code, 'Synthetic Patient', :opt)"
+                ),
+                {"id": patient_id, "c": self.clinic_id, "code": code, "opt": marketing_opt_out},
+            )
+        return patient_id
+
+    def add_template(self, key: str, body: str, *, marketing: bool = False, approved: bool = True) -> None:
+        """A message template; ``approved=False`` stores it inactive and unapproved (the doctor has not signed)."""
+        with self.admin.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO clinic.message_template (clinic_id, template_key, title, body, marketing, active, "
+                    "approved_at) VALUES (:c, :key, :key, :body, :marketing, :active, "
+                    "CASE WHEN :active THEN now() ELSE NULL END)"
+                ),
+                {"c": self.clinic_id, "key": key, "body": body, "marketing": marketing, "active": approved},
+            )
+
     def go_offline(self) -> None:
         self.registry.unregister(self.clinic_id, ACC)
 

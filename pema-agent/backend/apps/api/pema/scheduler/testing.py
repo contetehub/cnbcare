@@ -12,7 +12,7 @@ at a space into several parts, a text that contains a known system-prompt marker
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from uuid import UUID, uuid4
 
@@ -56,18 +56,19 @@ class FakeOutbound:
         return SanitizedText(text=text.strip())
 
     def format_if_enabled(self, text: str) -> tuple[str, list[TextStyle]]:
-        styles: list[TextStyle] = []
-        out = text
+        spans: list[tuple[int, int]] = []  # (start, length) in the CURRENT text, kept right after each edit
+        out = _CODE.sub(lambda m: m.group(1), text)
         for pattern in (_HEADING, _BOLD):
             while True:
                 match = pattern.search(out)
                 if match is None:
                     break
                 inner = match.group(1)
+                removed = (match.end() - match.start()) - len(inner)
+                spans = [(st + 0 if st < match.start() else st - removed, ln) for st, ln in spans]
                 out = out[: match.start()] + inner + out[match.end() :]
-                styles.append(TextStyle(start=match.start(), length=len(inner), style="b"))
-        out = _CODE.sub(lambda m: m.group(1), out)
-        return out, sorted(styles, key=lambda s: s.start)
+                spans.append((match.start(), len(inner)))
+        return out, [TextStyle(start=st, length=ln, style="b") for st, ln in sorted(spans)]
 
     async def send_reply_in_parts(
         self, target: ReplyTarget, text: str, styles: Sequence[TextStyle] = ()
@@ -163,10 +164,14 @@ class FakeEngine:
     script: list[str | BaseException] = field(default_factory=list[str | BaseException])
     requests: list[AgentTurnRequest] = field(default_factory=list[AgentTurnRequest])
     handed_off: str | None = None
+    on_run: Callable[[], None] | None = None
+    """Called inside ``run_turn``, for example to stop the account in the middle of the turn."""
     usage: TokenUsage = field(default_factory=lambda: TokenUsage(input_tokens=60, output_tokens=15, total_tokens=75, steps=1))
 
     async def run_turn(self, request: AgentTurnRequest, callbacks: TurnCallbacks | None = None) -> AgentTurnResult:
         self.requests.append(request)
+        if self.on_run is not None:
+            self.on_run()
         index = min(len(self.requests) - 1, len(self.script) - 1)
         entry: str | BaseException = self.script[index] if self.script else ""
         if isinstance(entry, BaseException):
