@@ -121,3 +121,25 @@ class ReviewReject(ApiModel):
 class ReviewEscalate(ApiModel):
     version: int
     note: str | None = Field(default=None, max_length=1000)
+
+
+class AgentEscalationCreate(ApiModel):
+    """Posted by the AI worker through ``POST /agent/escalations`` when it must hand a conversation
+    to a doctor without a draft (red flag, or no knowledge-base source to answer from)."""
+
+    job_id: UUID
+    clinic_id: UUID
+    patient_ref: str
+    conversation_ref: str
+    reason: str = Field(min_length=1, max_length=1000, description="Masked summary for the doctor.")
+    red_flags: list[str] = Field(default_factory=list[str])
+    classification: str | None = None
+    model: str | None = None
+    prompt_version: str | None = None
+
+
+class ConversationEscalate(ApiModel):
+    """Staff hands a conversation to a doctor (``POST /conversations/{id}/escalate``)."""
+
+    reason: str = Field(min_length=1, max_length=1000)
+    red_flags: list[str] = Field(default_factory=list[str])

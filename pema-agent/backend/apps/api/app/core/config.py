@@ -30,10 +30,23 @@ class Settings(BaseSettings):
     """Bearer token the AI worker presents to the BE (``/agent/*``)."""
 
     jwt_secret: SecretStr | None = None
+    """HS256 signing key. Required outside ``dev``; in ``dev`` an ephemeral key is generated."""
     session_cookie_name: str = "pema_session"
     session_ttl_minutes: int = 480
+    session_max_minutes: int = 10080
+    """Absolute lifetime of a login: ``/auth/refresh`` slides the expiry but never past this."""
+    cookie_secure: bool | None = None
+    """``None`` means a Secure cookie everywhere except ``environment == 'dev'``."""
+    login_max_failures: int = 5
+    login_lockout_minutes: int = 15
 
     zalo_personal_enabled: bool = False
+
+    @property
+    def cookie_secure_effective(self) -> bool:
+        if self.cookie_secure is not None:
+            return self.cookie_secure
+        return self.environment != "dev"
 
 
 @lru_cache

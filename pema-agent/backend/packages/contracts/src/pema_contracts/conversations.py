@@ -95,6 +95,9 @@ class ConversationUpdate(ApiModel):
     version: int
     status: ConversationStatus | None = None
     assigned_user_id: UUID | None = None
+    patient_id: UUID | None = Field(
+        default=None, description="Link the conversation (and its channel identity) to a patient."
+    )
 
 
 class WebhookAck(ApiModel):

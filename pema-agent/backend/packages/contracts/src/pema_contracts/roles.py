@@ -60,3 +60,7 @@ class Permission(StrEnum):
     ADMIN_LOGS = "admin.logs"
     AGENT_SUBMIT = "agent.submit"
     """Held by the AI worker's service token only: create review items, read minimal context."""
+    CONVERSATION_INGEST = "conversation.ingest"
+    """Held by the system actor of channel webhooks: store an inbound patient message."""
+    AGENT_DISPATCH = "agent.dispatch"
+    """Held by system/scheduler actors: build the masked job payload for the AI worker."""

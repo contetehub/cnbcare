@@ -96,6 +96,16 @@ class TreatmentSessionOut(ApiModel):
     status: str
 
 
+class TreatmentSessionCreate(ApiModel):
+    """A doctor records a performed session. The clinical ``note`` is stored but never echoed back."""
+
+    performed_at: VnDatetime
+    plan_id: UUID | None = None
+    protocol_id: str | None = Field(default=None, max_length=60)
+    title: str = Field(min_length=1, max_length=200)
+    note: str | None = Field(default=None, max_length=4000)
+
+
 class ConsentOut(ApiModel):
     id: UUID
     kind: ConsentKind
