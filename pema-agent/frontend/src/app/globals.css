@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+/* Brand tokens (PLAN-AI01 section 5.5): primary #0B4F94, navy #083A6E, sky #3CAAE5, Be Vietnam Pro. */
+@theme {
+  --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+
+  --color-primary: #0b4f94;
+  --color-primary-hover: #0a4381;
+  --color-primary-soft: #e8f1fa;
+  --color-navy: #083a6e;
+  --color-sky: #3caae5;
+  --color-sky-soft: #e6f4fc;
+
+  --color-canvas: #f3f6fa;
+  --color-surface: #ffffff;
+  --color-ink: #14233a;
+  --color-muted: #566579;
+  --color-line: #dbe3ed;
+
+  --color-danger: #b42318;
+  --color-danger-soft: #fdecea;
+  --color-warn: #8a5a00;
+  --color-warn-soft: #fff4dc;
+  --color-ok: #17794d;
+  --color-ok-soft: #e4f5ec;
+
+  --breakpoint-xs: 26rem;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: anywhere;
+}
+
+/* Visible keyboard focus everywhere; touch targets are sized in the components (min 44px). */
+:focus-visible {
+  outline: 2px solid var(--color-sky);
+  outline-offset: 2px;
+}
+
+dialog::backdrop {
+  background: rgb(8 58 110 / 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

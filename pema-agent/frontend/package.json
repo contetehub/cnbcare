@@ -2,14 +2,45 @@
   "name": "pema-agent-frontend",
   "version": "0.1.0",
   "private": true,
-  "description": "Pema CSKH agent dashboard. Stage A ships only the OpenAPI type generator; package E adds Next.js.",
+  "description": "Pema CSKH agent dashboard (Next.js App Router). UI only: all business rules and permissions live in the BE.",
   "type": "module",
   "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit",
+    "check:types": "tsc --noEmit",
     "gen:types": "openapi-typescript ../backend/apps/api/openapi.json -o src/lib/api/schema.d.ts",
-    "check:types": "tsc --noEmit"
+    "mock": "tsx mock/server.ts",
+    "shots": "tsx scripts/screenshots.ts"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.3",
+    "@types/node": "^26.6.3",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^10.11.0",
+    "eslint-config-next": "^16.3.7",
     "openapi-typescript": "^7.4.0",
+    "playwright-core": "^1.63.0",
+    "postcss": "^8.5.28",
+    "prettier": "^3.9.9",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "@fontsource/be-vietnam-pro": "^5.3.0",
+    "@tanstack/react-query": "^5.104.0",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.49.0",
+    "next": "^16.3.7",
+    "openapi-fetch": "^0.17.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
   }
 }
