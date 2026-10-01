@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
+from app.adapters.zalo.wiring import install_zalo_webhooks
 from app.api.errors import install_error_handlers
 from app.api.router import TAGS_METADATA, build_api_router, build_system_router, unique_operation_id
 from app.core.config import get_settings
@@ -30,6 +31,7 @@ def create_app() -> FastAPI:
         separate_input_output_schemas=False,
     )
     install_error_handlers(app)
+    install_zalo_webhooks(app)
     app.include_router(build_system_router())
     app.include_router(build_api_router())
     return app
