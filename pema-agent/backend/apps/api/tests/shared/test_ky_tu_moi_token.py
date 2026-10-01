@@ -39,11 +39,8 @@ def test_there_is_only_one_chars_to_token_constant(relative: str, pattern: str) 
     """không nơi nào tự chia cho một số ký tự/token khác
 
     The paid-for bug: a cross rule wrote ``/ 4`` (the English figure) while the real estimator ran at 2.5.
-    This guard is active as soon as D1 (token_estimate) and D1/D2 (runtime_tuning_settings) land their files;
-    until then the file does not exist and the case is skipped.
+    Both guarded files exist now (``agent/token_estimate.py`` landed with D1), so no case is skipped.
     """
     path = PEMA_ROOT / relative
-    if not path.exists():
-        pytest.skip(f"{relative} not ported yet")
     found = re.search(pattern, path.read_text(encoding="utf-8"))
     assert found is None, f'{relative} divides a length by a literal ("{found and found.group(0)}")'

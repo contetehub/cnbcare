@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from pema.api.routers.admin_stores_testing import Harness, open_harness
+from pema.config.testing_settings import settings_env
 from pema.conversation.pg_testing import ClinicEnv, PgTestServer
 
 
@@ -37,3 +38,6 @@ async def env(pg_server: PgTestServer) -> AsyncIterator[ClinicEnv]:
 async def h(env: ClinicEnv, tmp_path: Path) -> AsyncIterator[Harness]:
     async with open_harness(env, tmp_path / "media-root") as harness:
         yield harness
+
+
+__all__ = ["settings_env"]
