@@ -235,6 +235,17 @@ class SchedulerPort(Protocol):
         """Admin view; ``account_id=None`` lists every account of the clinic."""
         ...
 
+    async def get_job_by_dedupe_key(self, clinic_id: UUID, dedupe_key: str) -> ScheduledJob | None:
+        """The job created with this ``dedupe_key`` (CRM rule + patient + source event), or ``None``. Lets the
+        CRM engine find the job it created without storing its id."""
+        ...
+
+    async def set_enabled_by_dedupe_key(self, clinic_id: UUID, dedupe_key: str, enabled: bool) -> bool:
+        """Switch off (or on) the job of a ``dedupe_key``: the CRM engine disables a waiting job when its
+        task is done, superseded, opted out or its template was revoked. ``False`` when no job holds the key.
+        A job that already ran stays as it is (``once`` jobs switch themselves off after their run)."""
+        ...
+
     async def set_enabled(
         self, clinic_id: UUID, account_id: str, thread_id: str, job_id: str, enabled: bool
     ) -> bool: ...
