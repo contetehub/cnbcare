@@ -122,7 +122,7 @@ def test_the_worker_runs_the_agent_scope_and_the_api_process_the_clinic_scope() 
 
 def test_the_migration_chain_has_one_head() -> None:
     heads = ScriptDirectory.from_config(Config(str(API_DIR / "alembic.ini"))).get_heads()
-    assert heads == ["h2_0007_retention"]
+    assert heads == ["h_0008_merge_heads"]
 
 
 def test_no_retention_sql_names_the_audit_log_in_a_delete() -> None:
