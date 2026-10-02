@@ -53,6 +53,14 @@ ENDPOINTS: tuple[Endpoint, ...] = (
         ALL,
         lambda w: {"current_password": "not-the-password", "new_password": "another-password-1"},
     ),
+    # resetting ANOTHER user's password is the owner's alone (admin.users); the fake id is a 404 for the owner
+    Endpoint(
+        "reset_user_password",
+        "POST",
+        f"/admin/users/{FAKE}/password",
+        frozenset({OWNER}),
+        lambda w: {"new_password": "another-password-1"},
+    ),
     Endpoint("list_patients", "GET", "/patients", ALL),
     Endpoint(
         "create_patient",

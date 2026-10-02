@@ -26,6 +26,14 @@ class ChangePasswordRequest(ApiModel):
     new_password: SecretStr = Field(max_length=1024)
 
 
+class ResetPasswordRequest(ApiModel):
+    """The owner sets a new password for ANOTHER staff account (``POST /admin/users/{user_id}/password``).
+    The floor of the new password (8 characters) is checked by the action, like ``ChangePasswordRequest``,
+    so the refusal carries the Vietnamese message. No current password: the owner does not know it."""
+
+    new_password: SecretStr = Field(max_length=1024)
+
+
 class UserSummary(ApiModel):
     id: UUID
     display_name: str
