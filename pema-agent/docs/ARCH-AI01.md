@@ -148,6 +148,7 @@ Các tầng độc lập: bỏ lọt ở tầng này (ví dụ tên viết thư�
 
 ## 9. Mô hình và tri thức
 
+- **Trạng thái 2026-10-02:** agent gọi API LLM bên thứ ba qua cùng ba adapter (`openai-compatible`, `anthropic`, `google`), cấu hình trên màn Quản trị > Model hoặc `LLM_*` trong `infra/.env`. Ollama và embedding `bge-m3` **tạm tắt** (nhãn `TẠM TẮT LLM LOCAL` trong compose, Makefile, `.env.example`, preset FE; `PEMA_EMBEDDING_ENABLED` mặc định `false`), nên KB chỉ tìm từ khóa. Các ghi chú Ollama dưới đây mô tả cấu hình khi bật lại.
 - LLM qua provider `openai-compatible` (Ollama hoặc llama-server); thêm adapter Anthropic và Gemini. Quyết định chốt: Qwen3-8B Q5_K_M và `bge-m3`. Luôn gọi bằng tên `pema-chat` (do `pull-models.sh` và dịch vụ `ollama-pull` tạo, có `num_ctx` 16384): gọi thẳng tên GGUF mà không đặt `num_ctx` thì Ollama nạp ngữ cảnh 40960, mô hình phình 13 GB và 18% chạy trên CPU (F đã đo).
 - **Đã đo (F)**: Q5_K_M, `num_ctx 16384`, `OLLAMA_NUM_PARALLEL=2`, KV q8_0, Ollama trong Docker trên RTX 3060 12 GB (Windows, GPU dùng chung với màn hình): `pema-chat` 8,2 GB và `bge-m3` 664 MB, 100% GPU, tổng 9,5 GB. **Chưa đo**: Ubuntu không màn hình, Q6_K, chất lượng gọi tool và tiếng Việt của mô hình với engine này (cần chạy `evals`).
 - KB: Postgres FTS (`ts_rank_cd` trên cột bỏ dấu) + pgvector hợp nhất bằng RRF; phần vector là mở rộng duy nhất so với bản gốc. `PEMA_EMBEDDING_ENABLED=false` thì chỉ tìm từ khóa.

@@ -6,7 +6,7 @@ roadmap, Tailscale/WireGuard, firewall, backups, UPS). Owner: package F (infrast
 
 ```
 infra/
-  docker-compose.yml        postgres+pgvector, redis, migrate, api  | profiles: worker, frontend, bridge, ollama, app
+  docker-compose.yml        postgres+pgvector, redis, migrate, api  | profiles: worker, frontend, bridge, app (ollama paused)
   .env.example              every variable, placeholders only (copy to .env, never commit it)
   docker/                   api.Dockerfile (api + worker + migrate), frontend.Dockerfile, bridge.Dockerfile
                             (+ <name>.Dockerfile.dockerignore, BuildKit picks them up)
@@ -40,7 +40,7 @@ Without `make` (Windows): the recipes are plain `docker compose -f infra/docker-
 | `worker` | `worker`, `app` | `python -m pema.workers.main`; same image as the API | |
 | `frontend` | `frontend`, `app` | Next.js standalone server; the API address is the build argument `PEMA_API_INTERNAL_URL` (Next.js bakes rewrites at build time), healthcheck `/login` | api |
 | `zalo-personal-bridge` | `bridge` | Node 22 + zca-js run by tsx (no build step; tsx is a runtime dependency), internal only (`expose`, never published; listens on 0.0.0.0 inside the container so the API can reach it), healthcheck `/health`, risk of Zalo account lock. Disabled unless `PEMA_ZALO_PERSONAL_ENABLED=true` | |
-| `ollama`, `ollama-pull` | `ollama` | GPU container + model download; needs the NVIDIA Container Toolkit. The native install of the guide is the usual route | |
+| `ollama`, `ollama-pull` | `ollama` | **TẠM TẮT LLM LOCAL (2026-10-02)**: commented out in `docker-compose.yml`; the agent uses a third-party LLM API (`LLM_*` in `.env`). When re-enabled: GPU container + model download; needs the NVIDIA Container Toolkit | |
 
 One image serves `api`, `worker` and `migrate` (`pema-agent-api:${PEMA_IMAGE_TAG}`): multi-stage, uv
 `--locked` install, non-root user (uid 10001), no compiler. `uv sync --locked` fails the build when

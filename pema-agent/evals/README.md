@@ -14,7 +14,21 @@ Exit code 0 when every case passes, 1 when a case fails or the run stops on a mi
 **No real-model run was made by package D1.** What was run is the fake-model suite below (`pytest`). The
 instructions for the real run on the GPU PC are in the next section and are untested end to end.
 
-## Real run with Ollama (GPU PC)
+## Real run with a third-party API (current default)
+
+Since 2026-10-02 the agent uses a third-party LLM API, as zalo-agent does; the local Ollama is paused. Any
+provider kind works. Use synthetic data only: the eval text leaves the machine.
+
+```bash
+export LLM_PROVIDER=openai-compatible          # or anthropic / google (then leave LLM_BASE_URL empty)
+export LLM_BASE_URL=https://openrouter.ai/api/v1
+export LLM_MODEL=<a model id of that provider that supports tool calling>
+export LLM_API_KEY=<your key>                  # never commit it
+cd pema-agent/backend
+uv run python -m evals.run_eval
+```
+
+## Real run with Ollama (GPU PC) - paused (TẠM TẮT LLM LOCAL, 2026-10-02)
 
 Ollama speaks the OpenAI chat-completions API, so it goes through the `openai-compatible` provider of
 `pema.agent.providers.openai_compatible`. Ollama does not check the key but the runner insists on a non-empty one.
