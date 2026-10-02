@@ -83,6 +83,13 @@ def _schema_is_current(admin: str) -> bool:
                 and conn.execute(
                     text("SELECT to_regclass('clinic_agent.review_item_summary') IS NOT NULL")
                 ).scalar()
+                and conn.execute(
+                    text(
+                        "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE "
+                        "table_schema = 'clinic' AND table_name = 'auth_session' "
+                        "AND column_name = 'absolute_expires_at')"
+                    )
+                ).scalar()
             )
     except Exception:
         return False
