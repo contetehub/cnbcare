@@ -18,7 +18,11 @@ from pema.clinic.actions import (
     crm_tasks,
     patient_360,
     patients,
+    protocols,
+    resources,
     review_items,
+    services,
+    studio,
     templates,
 )
 from pema.clinic.actions.agent_facing import ClinicAgentFacingActions
@@ -40,6 +44,10 @@ __all__ = [
     "crm_tasks",
     "patient_360",
     "patients",
+    "protocols",
+    "resources",
     "review_items",
+    "services",
+    "studio",
     "templates",
 ]
