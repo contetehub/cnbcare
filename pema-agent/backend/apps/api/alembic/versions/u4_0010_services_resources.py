@@ -27,7 +27,7 @@ D+7 and the D+30 review). Single tenant (``st_0009_single_tenant``): no row leve
 Only ``be_app`` gets privileges (the worker reads none of this).
 
 Revision ID: u4_0010_services_resources
-Revises: m_0002_paused_reminders
+Revises: u3_0010_sessions_plans_media
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "u4_0010_services_resources"
-down_revision = "m_0002_paused_reminders"
+down_revision = "u3_0010_sessions_plans_media"
 branch_labels = None
 depends_on = None
 
