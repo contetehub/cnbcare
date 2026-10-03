@@ -34,7 +34,9 @@ from pema.api.routers import (
     care,
     conversations,
     crm,
+    dashboard,
     live,
+    patient_care,
     patients,
     resources,
     review_items,
@@ -48,7 +50,12 @@ from pema.api.routers import (
 TAGS_METADATA: list[dict[str, str]] = [
     {"name": "auth", "description": "Session, current user, permissions. (B1)"},
     {"name": "patients", "description": "Patients, Patient 360, consent. (B1)"},
+    {
+        "name": "patient-care",
+        "description": "Plans, sessions, consult notes and clinical photos of a patient. (U3)",
+    },
     {"name": "appointments", "description": "Scheduling and reception transitions. (B1)"},
+    {"name": "dashboard", "description": "Clinic KPIs for the owner and the desk. (U2)"},
     {"name": "services", "description": "Service catalog with versioned price and rate terms. (U4)"},
     {"name": "protocols", "description": "Follow-up protocols: milestone days the CRM rules read. (U4)"},
     {"name": "resources", "description": "Doctors, rooms and room blocks. (U4)"},
@@ -91,7 +98,9 @@ def build_api_router() -> APIRouter:
     for router in (
         auth.router,
         patients.router,
+        patient_care.router,
         appointments.router,
+        dashboard.router,
         services.router,
         services.protocols_router,
         resources.router,

@@ -126,7 +126,14 @@ describe("visibleSections", () => {
 
 describe("homeFor", () => {
   it("opens_the_first_screen_that_exists_and_is_allowed", () => {
-    expect(homeFor((needs) => needs.includes("crm.task.read"))).toBe("/today");
+    expect(homeFor((needs) => needs.includes("crm.task.read"))).toBe("/dashboard");
+    expect(homeFor((needs) => needs.includes("appointment.read"))).toBe("/dashboard");
+  });
+
+  it("sends_the_care_role_to_the_cskh_queue_like_the_old_web", () => {
+    const care = new Set(["crm.task.read", "crm.task.resolve", "appointment.read"]);
+
+    expect(homeFor((needs) => needs.some((p) => care.has(p)))).toBe("/today");
   });
 
   it("skips_planned_screens_even_when_they_come_first", () => {
