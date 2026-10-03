@@ -130,7 +130,9 @@ describe("homeFor", () => {
   });
 
   it("skips_planned_screens_even_when_they_come_first", () => {
-    expect(homeFor((needs) => needs.includes("appointment.read"))).toBe("/login");
+    const plannedNeeds = items.filter((i) => i.planned).map((i) => i.needs);
+
+    expect(homeFor((needs) => plannedNeeds.includes(needs))).toBe("/login");
   });
 
   it("goes_to_login_when_nothing_is_allowed", () => {
