@@ -98,6 +98,8 @@ function DoctorCard({
       <div className="mt-5">
         <Link
           href={`/schedule?doctor=${doctor.user_id}`}
+          // The schedule page is built by another step; no prefetch, so a missing page is not requested on load.
+          prefetch={false}
           className={buttonClass("secondary")}
           aria-label={`Xem lịch bác sĩ ${doctor.name}`}
         >
