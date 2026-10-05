@@ -1,10 +1,19 @@
-# HANDOFF — Pema Agent (clinic CSKH agent + CRM), repo `E:\Desktop\cnbphongkham`
+# HANDOFF — Pema Agent (clinic CSKH agent + CRM), repo `E:\Desktop\cnbphongkham` (old machine) and
+`C:\Users\phanx\Documents\Codex\2026-09-11\create-an-image-of\cnbphongkham` (fresh clone, 2026-10-04, **no U4**)
 
 Language of the user: Vietnamese. Reply in Vietnamese.
+<<<<<<< HEAD
 Last updated: 2026-10-03 (package M section added). **Two parallel branches** (user decision): `feat/ai-agent-backend` (multi-tenant, tip
 `294e4dc`, frozen) and `feat/single-tenant` (one system = one clinic, the branch to work on; new features go here first).
 Status: **single-tenant conversion and the three multi-user fixes are built, merged and tested** on
 `feat/single-tenant`. Wait for the user's next instruction before starting anything.
+=======
+Last updated: 2026-10-04 (package W built and merged; git history of `feat/single-tenant` rewritten and merged to `dev`; frontend design rules, agent and hook added). **Branches:**
+`feat/ai-agent-backend` (multi-tenant, tip `294e4dc`, frozen); `feat/single-tenant` (one system = one clinic, tip `3493f10`, merged to `origin/dev`
+by PR #11 as `e972af3`); `feat/ui-parity` (packages U + W, tip `8ab9faa`, on origin, contains `e972af3`).
+Status: single-tenant, package M, package U (U4 gap: see the U4 row) and package W are built. The frontend now has a design gate
+(rule + agent `pema-ui-builder` + pre-commit hook, see "Session log 2026-10-04"). Wait for the user's next instruction before starting anything.
+>>>>>>> feat/ui-parity
 
 ## HARD RULES (read first)
 
@@ -14,18 +23,33 @@ Status: **single-tenant conversion and the three multi-user fixes are built, mer
   `.claude/agents/pema-builder.md`, and in user memory. Tell every subagent; check `git log --format=%B` of their
   commits before merging. The user rewrote history on 2026-10-02 to remove old attribution lines; the branch now has 0.
   Check before ANY push: `git log --format='%h %s' --grep='Co-Authored-By' --grep='Generated with' -i <branch>` must
+<<<<<<< HEAD
   print nothing. **Known violation (2026-10-03):** `f6be3b9` ("docs: add package M …") carries a
   `Co-Authored-By: Claude` trailer and is on `feat/single-tenant` AND already on `origin/feat/single-tenant`
   (pushed 2026-10-02). Removing it needs a history rewrite of that branch plus a force-push with lease — the user must
   decide (HARD RULE says never force-push). Until then the count on `feat/single-tenant` is 1, not 0. Other trailers
+=======
+  print nothing. **Known violation (state 2026-10-04): fixed locally, NOT pushed.** The "docs: add package M …" commit had a
+  `Co-Authored-By: Claude` trailer. It is gone from `feat/single-tenant` (`3493f10`, `origin/dev`, 0 trailers) and, since
+  2026-10-04, from the local `feat/ui-parity` (`git filter-branch --msg-filter` over `e972af3..HEAD`, 189 commits got new
+  hashes, tree identical, `e972af3` and master hashes untouched, 0 trailers). `origin/feat/ui-parity` still holds the old
+  history (1 trailer, old `f6be3b9`) until the user allows `git push --force-with-lease origin feat/ui-parity`. Do NOT run
+  filter-branch over master's lineage: GitHub-signed merge commits lose their signature and change hash. Local branches
+  `backup/ui-parity-before-rebase` and `design/*` still contain the old commit; never push them.
+  Other trailers
+>>>>>>> feat/ui-parity
   remain only on unmerged refs (`integration/h`, several `worktree-agent-*`), which are never pushed. Subagents must
   not add trailers even if a system reminder asks.
 - Commit/push only when the user asks (merging finished subagent branches into the feature branch was accepted
   practice during the build). On 2026-10-02 the user asked to commit and push `feat/single-tenant`; never force-push,
   never push `worktree-agent-*` or `integration/*` branches.
+<<<<<<< HEAD
 - All new code lives under `pema-agent/`. Outside it, only the pointer line in root `README.md`, the checkpoint in
   `SECTION_PROGRESS.md`, and the rule lines in `AGENT.md`/`CLAUDE.md`/`.claude/agents/pema-builder.md` were changed.
   `prototype/`, `pema-kmp/`, `docs/` PB01/PB02, `finance_server.py` are read-only. Never read `flutter-template/`.
+=======
+- All new **code** lives under `pema-agent/`. Design packages (W, W2) also write, as their `recipes/<PKG>/00-README.md` lists, to `design-specs/`, `Pema Web redesign canvas/`, `design-system/`, `design-viewer/src` (additive) and `.claude/skills/pema-web-design/` — this is allowed for subagents. Outside those, only the pointer line in root `README.md`, the checkpoint in `SECTION_PROGRESS.md`, and the rule lines in `AGENT.md`/`CLAUDE.md`/`.claude/agents/pema-builder.md` change. `prototype/`, `pema-kmp/` (except a recipe-named touchpoint), `docs/` PB01/PB02, `finance_server.py` are read-only. Never read `flutter-template/`.
+>>>>>>> feat/ui-parity
 - Synthetic data only. No real phone numbers, names, photos, tokens, or recording content in the repo.
 - The git stash is shared with the user (`stash@{0}` "WIP on codex/catalog-orders-a5" is theirs). Do not use bare
   `git stash`/`pop`; prefer temporary WIP commits.
@@ -266,7 +290,37 @@ How to run it (when the user says so):
 6. M6 numbers (D5 recall 100% with zero LLM calls, p50/p95 latency on the RTX 3060) go into
    `pema-agent/evals/care/report.md` and a line here.
 
+<<<<<<< HEAD
 ## Package U — UI parity with the old Pema web + port of the missing screens (planned; recipes ready; NOTHING built)
+=======
+## Package U — UI parity with the old Pema web + port of the missing screens (IN PROGRESS on `feat/ui-parity`, 2026-10-04)
+
+### Progress log (director-run gate per step: FE vitest/lint/tsc/build + `pnpm inventory` + `pnpm visual`, BE full pytest
+incl. evals + ruff + pyright + import-linter, 0 attribution lines; merged into `feat/ui-parity` only, NOT pushed)
+
+| Step | Branch / commit | Merged as | Gate result | Notes |
+|---|---|---|---|---|
+| U0 design foundation | `ui/u0` `f6bd955` | `ed0ba2d` | FE vitest 591; BE 5256 / 10 / 0 | tokens.css + generated tokens.json, kit, AppShell with old sidebar order, `pnpm visual`; fixed 2 inherited contrast failures |
+| U1 restyle + inventory | `ui/u1` 5 commits | `eb70b80` | FE vitest 602, inventory 40 routes, visual 190/0; BE 5256 / 10 / 0 | `FEATURE-INVENTORY.md` + `pnpm inventory`, `pnpm smoke`; admin tables still scroll on phone (owner decision) |
+| U2 dashboard + schedule | `ui/u2` `0c326b0` | `2cf3cc1` | FE vitest 672 (first run 11 files did not report under load; rerun green), visual 200/0; BE 5282 / 10 / 0 | no migration; open: check-in only on the visit's day?, dashboard for reception/CSKH?, at-risk/abandoned KPIs need a read model |
+| U3 Patient 360 five tabs | `ui/u3` → retry 1 `ui/u3-fix` `c41d622` + merge `d743145` | `1c734b2` | attempt 1 FAILED (M2c test downgraded "-1"); retry: FE vitest 753, visual 220/0; BE 5315 / 10 / 0 | migration `u3_0010`; open: photo retention, consent wording, manager photo access, storage location |
+| U7 guide / ask / CRM | `ui/u7` → retry 1 `1e19f34` → retry 2 `ui/u7-fix2` `5488d3f` | `81057ed` | attempts 1–2 FAILED (relative downgrade; then two alembic heads); retry 2: FE vitest 820, visual 235/0; BE 5359 / 10 / 0 | migration `u7_0001` restacked on `u3_0010`; "Hỏi Pema" = passage search (no LLM); label changed "Ask Pema" → "Hỏi Pema" |
+| U4 services / resources / studio | `ui/u4` → retry 1 `ui/u4-fix` `24dfd1c` | (sync merge in `ui/u4-sync`, 2026-10-05) | attempt 1 FAILED (two heads after merge); retry 1: FE vitest 875, inventory 48, visual 250/0; sync with `feat/ui-parity` (W2 + master): FE vitest 875, inventory 48, smoke 46/0, visual 250/0, build/lint/tsc green; BE 5386 passed / 10 skipped / 2 failed (`test_care_routing_store.py` on-call tests: seed `valid_from` is the DB clock, the test's fixed `NOW` is 2026-10-05 03:00 UTC, so they fail whenever the run is later the same day; M package, not U4) | migration `u4_0010` restacked on `u7_0001` (chain m_0002 → u3_0010 → u7_0001 → u4_0010, one head). **2026-10-04: U4 is NOT on origin and NOT on the fresh clone** (`24dfd1c` unknown there, no `ui/u4*` branch, no `/studio` `/resources` `/services`, no `u4_0010`); it exists only on the old machine `E:\Desktop\cnbphongkham`. Push `ui/u4-fix` from there, or redo U4 from its recipe on top of `u7_0001`. BE gate result never recorded. |
+| U5 cashier / orders | — | — | — | waits for U4 merge |
+| U6 finance | — | — | — | waits for U5 |
+| U8 parity audit | — | — | — | waits for all; PARITY-AI01-U.md |
+
+Lessons for the remaining steps: every new migration must stack on the current single head (`alembic heads` = 1) or
+`test_the_migration_chain_has_one_head` fails; migration tests must downgrade to a named revision, never "-1". Parallel
+steps conflict on `openapi.json`/`schema.d.ts` (regenerate with `uv run python -m pema.api.export_openapi` and
+`pnpm gen:types`), `router.py`, `actions/__init__.py`, `models/__init__.py`, `nav.tsx`/`nav.test.ts`,
+`FEATURE-INVENTORY.md`. The director merges `feat/ui-parity` into a finished step's worktree, resolves, and gates the
+merged tree before merging back. Gate scripts used: `fe-gate.sh <worktree> <log> <app-port> <mock-port>` (vitest, lint,
+tsc, inventory, build, then `dev:mock` on its own ports + `pnpm visual`) and `be-gate.sh` (full pytest on a throwaway
+`pgvector/pgvector:pg17 -c fsync=off` + `redis:7`). Parallel agents need their own PORT/MOCK_PORT. Worktrees are made by
+hand (`git worktree add E:/... -b ui/<step> <base>`) because tool-made worktrees start from old `master`.
+
+>>>>>>> feat/ui-parity
 
 Owner decision 2026-10-03: port the old Clinic Web features that the Next.js FE lacks (dashboard, schedule, Patient 360
 tabs consult/plan/session/photos, studio/resources/services, cashier/orders/catalog/A5 print, finance PB02, guide/ask,
@@ -285,6 +339,136 @@ Gates before merging a worktree: FE vitest ≥ 407 and `pnpm inventory`/`pnpm vi
 BE pytest/ruff/pyright/import-linter, no attribution in `git log --format=%B`, report filed. Migrations use prefix
 `u<step>_`; U8 adds the merge head. Photos: upload/view with consent only, no image analysis (scope unchanged).
 
+<<<<<<< HEAD
+=======
+## Package W — design of the old Pema web: screenshots, screen specs, web canvas (BUILT 2026-10-04: 211 screens incl. Patient Mobile; merged into `feat/ui-parity` and pushed; W5 push to claude.ai/design optional)
+
+Why: the app has a canvas (`Pema App.dc.html`, 82 mobile screens), generated specs (`design-specs/screens/`), the MCP
+server `pema-design` and two skills. The old web has only its code in `prototype/`. Package U ports the old web by
+reading that code directly, and `pema-agent/frontend/visual-ref/old/` is empty on this clone. The capture script
+`prototype/review-desktop.cjs` requires Playwright from another machine's path.
+
+Owner request 2026-10-04: build all three layers with subagents following recipes:
+1. Screenshots of every old-web screen at 5 viewports.
+2. Specs per web screen, served by the MCP server.
+3. A web canvas on claude.ai/design whose blocks map 1:1 to `pema-agent/frontend/src/ui`, plus a skill
+   `pema-web-design`.
+
+**Owner rule (2026-10-04, final, replaces an earlier "app first" reading): the result must contain EVERY piece of
+UI the old web has** — every page, tab, modal, dialog, state, field, action, status, filter and text. Nothing is
+filtered or dropped. The app design supplies only the look: tokens, block shapes, kit components, sample data.
+Where old web and app disagree on wording or a step, keep the old web's UI and record the app's version in
+`design-specs/web/notes.json` (`differences`); the owner decides later (D8). `app_canvas` is a cross-reference,
+never a filter.
+
+Plan: `pema-agent/docs/PLAN-AI01-W.md` (scope, paths, gate, acceptance, decisions D1–D8). Recipes:
+`pema-agent/recipes/W/` (`00-README.md`, `_REPORT-TEMPLATE.md`, `01-W0` … `07-W5`).
+- Order: `W0 inventory → (W1 shots ‖ W2 specs+MCP) → W3a canvas foundation → W3b canvas screens → W4 skill/docs/audit
+  → W5 push`.
+- W5 is done by the director with the user (`/design-sync`). It is not a subagent step.
+- Screen ids are `W<A-H><n>`, frozen in `design-specs/web/inventory.json` by W0.
+
+Decisions waiting for the owner, with the plan's defaults:
+- D1: write outside `pema-agent/` (only `design-specs/web/`, `Pema Web redesign canvas/`,
+  `.claude/skills/pema-web-design/`, an additive MCP change, a pointer section in `CLAUDE.md`).
+- D2: branch `feat/web-design` from `feat/ui-parity` `821f813`.
+- D3: no Next.js-only screens in the canvas yet.
+- D4: frames are 1440×900, plus 1920 and 390 for pages.
+- D5: PNGs are not committed; `manifest.json` is committed.
+- D6: the web canvas becomes the design-first source for Next.js, with a change-log rule.
+- D7: new claude.ai/design project.
+- D8: on a disagreement, keep the old web's UI, note the app's version in `notes.json`.
+
+How to run, once approved:
+1. Create the branch.
+2. Start the shared services: old web on 4173, finance on 4174, design-viewer on 4180.
+3. Per step, make a hand-made worktree (`git worktree add C:/wt/pema-<step> -b design/<step> feat/web-design`).
+4. Spawn one `pema-builder` per step with `PLAYWRIGHT_MODULE` set to the main checkout's
+   `pema-agent/frontend/node_modules/playwright` (Chromium installed 2026-10-03).
+5. Gate per plan §5 before each `--no-ff` merge.
+6. Never push until the user says so.
+
+Machine note (2026-10-04): this checkout is `C:\Users\phanx\Documents\Codex\2026-09-11\create-an-image-of\cnbphongkham`,
+a fresh clone, not `E:\Desktop\cnbphongkham`.
+- It has no U4 commits: `ui/u4-fix` `24dfd1c` exists only on the old machine.
+- `feat/ui-parity` IS on origin (`821f813`).
+- The real Docker stack was started here: `pema-agent/infra/.env` was generated (git-ignored), and `seed_demo` was
+  loaded (users `owner@example.test` and others; the password was given in the session, not stored here). The stack
+  runs on ports 3000/8000.
+
+Known gaps (2026-10-04):
+- Empty-state texts with no scripted state in the old web were not given ids ("Inbox đã sạch", "Không còn việc CSKH mở", "Đã xếp hết danh sách chờ", `#crm-error`, booking rule errors); native confirm/prompt/print dialogs are only described in notes.
+- 390 top-bar title still truncates on long page names; `.k-stack>.bt` selectors share the `display:contents` flaw.
+- Kit gaps vs `pema-agent/frontend/src/ui` (hero, timeline, board, weekGrid, a5, photos, avatar, …): listed in `blocks-web.md`.
+- `design-specs.cjs --check` fails on this clone because git-ignored `pema-kmp/design-ref/*.png` are absent (not CRLF); `pending.cjs` needs baseline commit `1564115`.
+- `feat/web-design` is merged into `feat/ui-parity` (pushed). Branches `design/*`, worktrees `C:/wt/*` and `feat/web-design` still exist locally; nothing was deleted.
+- The 1150 PNG shots in `visual-ref/old/` and `pema-agent/infra/.env` are git-ignored: they exist only on this machine.
+
+### Progress log
+
+| Step | Branch / commit | Merged as | Gate result | Notes |
+|---|---|---|---|---|
+| W0 inventory + skill skeleton | `design/w0` `072e457`+`bfcd847` | `17c36fb` | `web-inventory.cjs --check` 0 twice; scope clean | 81 ids (14 page, 11 tab, 6 modal, 13 dialog, 37 state), 8 groups, 132 entry points; clock 2026-09-20, role owner-tam |
+| W1 old web shots | `design/w1` 4 commits | `b460eb2` | 405 shots (81×5) + 80 legacy + 10 print; 0 page errors | agent stopped by director after ~2.5 h (single browser, flaky `http.server`); finished state verified; PNGs git-ignored, in main checkout `pema-agent/frontend/visual-ref/old/`; manifest SHAs re-synced from disk (112 had drifted) |
+| W2 specs + MCP | `design/w2` 6 commits | `8a966e1` | `web-specs.cjs --check` 0 (81 specs, 0 missing); `get_screen("A1")` byte-identical | 4 MCP tools + resource + prompt added; 55 unmatched colours |
+| W3a canvas foundation | `design/w3a` `168d15a`+`e35f1c3` | `02793f7` | `web-canvas-build.cjs --check` 0; WA1+WB1 proof | canvas generated from `parts/*.js` so 8 agents can work in parallel |
+| W3b WA…WH (8 agents) | `design/w3b-wa` … `w3b-wh` | `9a1fe5d` WA, `43555e0` WE, `58ae88a` WD, `bd64183` WH, `77cae65` WG, `768912a` WF, WB, `453e114` WC | each group `--complete` check 0 | `notes.json` conflicts resolved by structured JSON merge |
+| W3c template fixes | `design/w3c` | `c40ba22` | all 81: errors/overflow/unresolved/missing empty; `web-specs --check` 0; 154 `demo_data` exemptions → 0 | bell by role, money nowrap, hero actions, dialog close label, table row variants, card tint, board buffer, notice bullets |
+| W4 skill, docs, audit | `design/w4` 6 commits | merge on `feat/web-design` | inventory/specs/canvas/coverage all 81; counts table equal | `pema-web-design` SKILL.md, `coverage-web.md`, `web-design-changes.md` + `pending-web.cjs`, CLAUDE.md section, `design-specs/README.md` row, SECTION_PROGRESS |
+| W6a gap audit: Patient Mobile web (group WI) + every parked state | `design/w6a` 4 commits | merge on `feat/web-design` | `web-inventory.cjs --check` 0 (4 min 33 s): 211 ids (+130), static guard 0 unclaimed of 226 UI items (before: 123) | owner rule repeated 2026-10-04: no screen may be missing; WI = 42 Patient Mobile ids (9 pages, 9 next-step cards, empty/toast/error/approved/pending variants); 11 `non_screens` each proven unreachable by a grep; native confirm/prompt/print/download/select get ids with `native_dialog` |
+| W6b shots (4 agents) + specs (3 agents) for the 130 new ids | `design/w6b-shots-a…d`, `design/w6b-specs-1…3` | merged; manifest and snapshot/notes merged by script (`web-snapshot.cjs --merge=`) | manifest 1150 rows, 1150 PNG on disk, SHA 0 mismatch; `web-specs.cjs --check` 0 (211 specs, 0 missing) | each agent used its own old-web server (4173, 4175–4180); PNGs copied into the main checkout folder; `web-shots.cjs` records `native_dialog` messages |
+| W6c-0 phone frame + Patient Mobile blocks | `design/w6c0` | `88bdfcf` | proofs WI1, WI9, WI23 | `mob()` 390×844 frame, `native()` dialog frame, `errLine`, blocks appt/events/bubbles/upload/stepper/quick/rx |
+| W6c frames for 130 new ids (5 agents: WI-1, WI-2, OPS, REST-1, REST-2) | `design/w6c-wi1` … `rest2` | `f00e068` | **all 211 ids**: `web-canvas.cjs check … --complete --viewport=all --frames` exit 0, total 211/211, 263 frames, errors/overflow/unresolved/missing empty; `web-specs.cjs --check` 0; `web-coverage.cjs --check` ok (1150 files) | one-line fix in `canvas-layout.cjs` (dialog toast listed in Layout) |
+| Local viewer (Docker) | `feat/web-design` | — | image builds, `http://127.0.0.1:4191/` serves `Pema Web.dc.html` (462 KB), 0 page errors | `docker compose up -d --build pema-web-design-viewer` from the repo root; `design-viewer/Dockerfile` takes `CANVAS_DIR` (default app canvas, port 4190); the "Pema Web" tab is next to "Pema Web blocks" |
+
+| W5 push to claude.ai/design | — | — | — | OPTIONAL now (only to share on claude.ai): needs the user to create the project and run `/design-sync`; see `recipes/W/07-W5-push-design.md` |
+
+## Session log 2026-10-04 (after package W)
+
+- **Rebase of `feat/single-tenant` onto master `073b21f`** (tree of `feat/ai-agent-backend`): conflicts resolved in `kb_ingest_worker.py`,
+  `router.py`, `openapi.json`, the care package files, frontend live files and three docs. The resolved tree differed from the old
+  tip `4296064` in 11 files (two live tests were lost); the fix-up commit restores them, so the tree equals `4296064` (checked with
+  `git diff`). PR #11 merged into `dev` as `e972af3`; `origin/feat/single-tenant` = `3493f10`.
+- **Attribution fix:** the "package M" commit lost its trailer by an interactive reword (script dropped lines with
+  co-authored-by / claude / anthropic / generated with). Check over `073b21f..HEAD` = 0.
+- **`feat/ui-parity` and master:** `pull --rebase origin dev` replays the old single-tenant commits (old hashes) and conflicts.
+  Do not use it. Because `e972af3` has the same tree as `4296064`, the branch took `git merge -s ours e972af3`
+  (`8ab9faa`, pushed): tree unchanged, history contains master. Backup of the tip before this: local branch
+  `backup/ui-parity-before-rebase`. Not run on the rebased branches: backend pytest/ruff (this machine has no `uv`) and the frontend gate.
+- **Design gate for the frontend (uncommitted at the time of writing):** `CLAUDE.md` and `AGENT.md` carry the same "Screen specs" and
+  "Web design canvas" sections; the web canvas rule is now MANDATORY for `pema-agent/frontend/src/{app,ui,components}` (read spec and
+  canvas image first, new `pnpm visual` shot compared with canvas and old shot, ids named in the report). New agent
+  `.claude/agents/pema-ui-builder.md`. New git hook `.githooks/pre-commit` runs `pending-web.cjs` and blocks a commit with
+  `✗ NOT LOGGED`; each clone must run `git config core.hooksPath .githooks` once (already set on this machine). The hook cannot
+  check that an agent really compared the images; that depends on its report. Screen counts in the docs now say 211 (was 81).
+- **Open:** force-push of the cleaned `feat/ui-parity` (see HARD RULES); cleanup of worktrees and `design/*` branches;
+  run lint and tests on the merged branches.
+
+## Package W2 — design the Next.js-only screens, one Design System, one claude.ai/design project (planned 2026-10-05; NOTHING built)
+
+Check result 2026-10-05: the web canvas covers the old web completely (211 ids WA–WI, specs and frames consistent), but
+by decision D3 **no Next.js-only screen is designed**: `/admin/*` (26 routes), `/care/*` (5), `/templates`, `/login`
+(~33 routes, ~70–100 frames with states/dialogs). No Design System artifact exists. The account has **no published
+artifact** (neither canvas is on claude.ai/design). App canvas (82) and web canvas (211) are separate files with no
+reverse index.
+
+Owner decisions 2026-10-05: (1) Patient Mobile web (group WI, 42 screens) is dropped as a Next.js target — designs stay
+for KMP/Zalo, INDEX rows marked `served by KMP/Zalo`; revisit as a Zalo-opened web only when a Zalo OA exists.
+(2) Publishing to claude.ai/design is **deferred** until the owner asks; W2 stays in the repo. (4, 2026-10-05) **Old-web canvas stays pure**: WJ/WK/WL frames go to a separate `Pema Web (Next.js).dc.html`; the local viewer gets a dropdown "Web cũ" (default) / "Màn mới" / "Cả hai". W10 worktrees in flight keep writing `parts/*`; the director applies the two-file build and the viewer dropdown when merging W10 (recipe `04-W10` updated). (3) Keep two canvas files; unify through one
+Design System source and one cross-index (`design-specs/INDEX.md`).
+
+Where: plan `pema-agent/docs/PLAN-AI01-W2.md`; recipes `pema-agent/recipes/W2/` (`00-README.md`, `_REPORT-TEMPLATE.md`,
+`01-W7` inventory → `02-W8` shots ‖ `03-W9` specs → `04-W10` frames+blocks → `05-W11` design-system source →
+`06-W12` unify). No publish step. Reuses package-W scripts in `.claude/skills/pema-web-design/scripts/`.
+Writes only to `design-specs/`, `Pema Web redesign canvas/`, new `design-system/`, that skill folder, and `pema-agent/docs|recipes`.
+No FE/BE code changes; U0/U1 implement the new blocks from `BLOCKS.md`.
+
+How to run (when the user says so): branch `feat/ui-parity`; one `pema-builder` per recipe in its own worktree; prompt
+"Follow pema-agent/recipes/W2/<file>.md on branch feat/ui-parity. Return the report in _REPORT-TEMPLATE.md format."
+Gate: `web-inventory.cjs --check` 0; `web-canvas.cjs check --complete --viewport=all --frames` 0 for all ids;
+`web-coverage.cjs` counts equal; viewer 0 page errors; no attribution in commits. Merge into `feat/ui-parity` only.
+
+>>>>>>> feat/ui-parity
 ## Next Steps (only when the user asks)
 
 1. Small leftovers: rate limit on `PATCH /admin/users`; stale sentence in `frontend/README` saying change-password is
