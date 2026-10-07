@@ -631,7 +631,24 @@ person as a collaborator and tell them to `git switch crm/ideas`, then run `pnpm
   `pema-pg-u6` container named in the sections above are on the other machine.
 - Nothing was run in this check (no tests, no gate).
 
+## Package Z — open channels: anyone is answered, staff hand control back to the AI (PLANNED 2026-10-07 on `feat/open-channels`; NOTHING built)
+
+Branch `feat/open-channels` from `dev` `27bd22cd`. Owner decisions 2026-10-07: (1) no channel flags —
+`PEMA_ZALO_PERSONAL_ENABLED` and the "Bật kênh" gate go away, personal / Bot / OA usable by default (a channel
+management table comes later); (2) anyone who messages is received and the AI may answer, patient record or not;
+(3) staff holding a conversation pause the AI, "Trả lại cho AI" resumes it, no patient needed; (4) review before send
+off "for now" (AI and staff send directly; the review machinery stays in code). Kept on purpose: red-flag hand-off
+before the LLM, PII masking, media to staff, patient data only for a verified link, caps/windows/gaps/kill switch,
+O2 send lock. Zalo OA is still a stub: ungated but cannot carry messages until an OA adapter exists.
+
+Where: plan `pema-agent/docs/PLAN-AI01-Z.md`; recipes `pema-agent/recipes/Z/`: `01-Z1` channels always on ‖
+`02-Z2` open conversations, direct send → `03-Z3` hand back to the AI (per-conversation AI switch on
+`agent.threads.bot_enabled`, tied to O2 claim/release) → `04-Z4` front end, docs, end-to-end (`pema-ui-builder`).
+Migrations `z<step>_*` on the single head. Gate in `recipes/Z/00-README.md`.
+
 ## Next Steps (only when the user asks)
+
+0c. **Package Z (open channels)** is planned on `feat/open-channels` — run it when the user says go (section above).
 
 0. **Run next: the full gate on `dev` `74bc37c5`** (nothing merged since U9 has been gated): BE ruff/format/pyright/import-linter,
    full pytest on a throwaway `pgvector/pgvector:pg17 -c fsync=off` + `redis:7` (`PEMA_TEST_DATABASE_URL`/`PEMA_TEST_REDIS_URL`),
