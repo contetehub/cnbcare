@@ -8,21 +8,22 @@ key ``SCHEDULER_MAX_PROACTIVE_PER_DAY`` and the scheduler guard only). It sits I
 a message is counted once by each and neither interferes with the other. The bridge adds a third, independent
 backstop (hard per-account ceilings).
 
+Package Z1: the process flag and the ``channel_setting.enabled`` gate are gone (channels are always on); the
+kill switch, window, friend rule, cap and gap below stay exactly as they were.
+
 Checks, in this order, first failure wins (a rejected ``SendResult`` with an ``ErrorCode``, never an
 exception):
 
-1. the process flag ``PEMA_ZALO_PERSONAL_ENABLED`` (``flag_enabled``): ``channel_unavailable``
-2. the clinic switch ``channel_setting.enabled``: ``channel_unavailable``
-3. the KILL SWITCH ``channel_setting.kill_switch_on``, read from the row on EVERY send (no cache), so
+1. the KILL SWITCH ``channel_setting.kill_switch_on``, read from the row on EVERY send (no cache), so
    flipping it in the admin UI stops the next message in every process: ``channel_kill_switch_on``
-4. the send window ``send_window_start``..``send_window_end`` in the bot time zone (may wrap midnight):
+2. the send window ``send_window_start``..``send_window_end`` in the bot time zone (may wrap midnight):
    ``channel_outside_send_window``
-5. ``requires_friend``: a direct-thread recipient must be a friend (live list from the bridge, cached 10
+3. ``requires_friend``: a direct-thread recipient must be a friend (live list from the bridge, cached 10
    minutes; an unreachable bridge means rejected, fail closed): ``channel_recipient_not_reachable``
-6. the DAILY CAP per (account, thread, day): ``channel_setting.daily_cap`` or, when unset, the tuning key
+4. the DAILY CAP per (account, thread, day): ``channel_setting.daily_cap`` or, when unset, the tuning key
    ``SCHEDULER_MAX_PROACTIVE_PER_DAY`` (default 10), reserved ATOMICALLY and refunded when the send fails:
    ``channel_daily_cap_reached``
-7. the random GAP between two proactive sends of the account (``min_gap_seconds``..``max_gap_seconds``), so a
+5. the random GAP between two proactive sends of the account (``min_gap_seconds``..``max_gap_seconds``), so a
    burst of due jobs reads like a person typing, not a bot flushing a queue.
 
 ``ProactiveSendGuard`` (the atomic counter) is injected: production passes package S's Postgres
@@ -120,7 +121,6 @@ class ProactiveGate:
         account_id: str,
         reader: ChannelPolicyReader,
         api: ZaloApi,
-        flag_enabled: Callable[[], bool],
         counter: ProactiveSendGuard | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
@@ -131,7 +131,6 @@ class ProactiveGate:
         self._account_id = account_id
         self._reader = reader
         self._api = api
-        self._flag_enabled = flag_enabled
         self._counter: ProactiveSendGuard = counter or InMemoryProactiveCounter()
         self._now = now
         self._sleep = sleep
@@ -153,12 +152,8 @@ class ProactiveGate:
         return self.snapshot
 
     async def admit(self, thread_id: str, thread_kind: ThreadKind) -> Admission:
-        """Run checks 1-6 and RESERVE a cap slot. The caller must ``settle`` after the send."""
-        if not self._flag_enabled():
-            return _reject(ErrorCode.CHANNEL_UNAVAILABLE, "flag_off")
+        """Run checks 1-4 and RESERVE a cap slot. The caller must ``settle`` after the send."""
         settings = await self.refresh()
-        if not settings.enabled:
-            return _reject(ErrorCode.CHANNEL_UNAVAILABLE, "channel_disabled")
         if settings.kill_switch_on:
             return _reject(ErrorCode.CHANNEL_KILL_SWITCH_ON, "kill_switch_on")
 

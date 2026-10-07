@@ -1,8 +1,10 @@
 # Hướng dẫn dựng Pema Agent trên Ubuntu cài hẳn (không WSL2)
 
 > **TẠM TẮT LLM LOCAL (2026-10-02).** Agent đang dùng API LLM của bên thứ ba (đặt `LLM_*` trong `infra/.env`
-> hoặc trên màn Quản trị > Model). Các mục về driver NVIDIA, Ollama, `bge-m3` và llama-server chưa cần làm; giữ
-> lại để bật LLM local sau này (bỏ chú thích service `ollama` trong `docker-compose.yml` và target `up-ollama`).
+> hoặc trên màn Quản trị > Model). Các mục về driver NVIDIA, mô hình chat và llama-server chưa cần làm; giữ lại để
+> bật LLM local sau này (phần kéo mô hình chat đang chú thích trong service `ollama-pull` của `docker-compose.yml`).
+> Từ 2026-10-07 (gói Z5) compose luôn có service `ollama` chạy bằng CPU, chỉ để tính vector `bge-m3` cho kho tri thức
+> (không cần GPU hay NVIDIA Container Toolkit; khối `deploy` GPU nằm sẵn dạng chú thích).
 
 Dành cho người quản trị máy. Gói F viết, dựa trên `docker-compose.yml` và các script trong `infra/`.
 
@@ -114,7 +116,7 @@ Giới hạn nhật ký container để đĩa không đầy: tạo `/etc/docker/
 
 rồi `sudo systemctl restart docker`.
 
-**NVIDIA Container Toolkit** chỉ cần nếu dùng Ollama *trong* compose (`--profile ollama`). Nếu chạy Ollama trực
+**NVIDIA Container Toolkit** chỉ cần nếu bật khối GPU (`deploy`) của service `ollama` trong compose. Nếu chạy Ollama trực
 tiếp trên máy (mục 5) thì bỏ qua. Cài theo hướng dẫn chính thức của NVIDIA (kho apt `nvidia-container-toolkit`),
 sau đó:
 
@@ -145,8 +147,9 @@ mật khẩu từ biến môi trường, `alembic upgrade heads` tạo MỘT ph�
 `clinic.clinic` đúng một dòng và in tên), rồi `api`. Xem tên đã tạo: `docker compose -f infra/docker-compose.yml
 --env-file infra/.env logs migrate | grep clinic` (dòng `migrate: clinic '...' (id ...), exactly one row`). Chạy lại
 `make db-migrate` an toàn: không đổi tên và không đổi mã của phòng khám đã có. `PEMA_CLINIC_ID` (UUID, tùy chọn) chỉ cần khi
-muốn cố định mã cài đặt, ví dụ dựng lại hệ thống từ bản sao lưu. Worker, frontend, bridge Zalo cá nhân và
-Ollama nằm trong *profile* và **chỉ bật khi gói tương ứng đã có mã**:
+muốn cố định mã cài đặt, ví dụ dựng lại hệ thống từ bản sao lưu. Bridge Zalo cá nhân và service `ollama` (embedding)
+luôn chạy cùng stack lõi, không có profile (bridge không có cờ bật/tắt; chưa quét QR thì chưa đăng nhập gì). Worker và
+frontend nằm trong *profile* và **chỉ bật khi gói tương ứng đã có mã**:
 
 | Profile | Lệnh | Phụ thuộc |
 |---|---|---|
@@ -154,8 +157,6 @@ Ollama nằm trong *profile* và **chỉ bật khi gói tương ứng đã có m
 | `frontend` | `--profile frontend` | ứng dụng Next.js của gói E (`output: "standalone"`) |
 | `app` | `make up-app` | worker + frontend |
 | `proxy` | `make up-proxy` | Caddy (TLS) đứng trước api và dashboard; xem mục 8a |
-| `bridge` | `--profile bridge` | gói C2 (và chấp nhận rủi ro khóa tài khoản Zalo) |
-| `ollama` | `make up-ollama` | NVIDIA Container Toolkit (mục 3) |
 
 **Zalo Bot API cần địa chỉ HTTPS công khai nếu dùng webhook.** Stack này không mở cổng ra internet. Cách ít rủi ro
 nhất cho giai đoạn đầu là dùng chế độ **polling** của gói C1 (chỉ gọi ra ngoài, không cần cổng vào). Nếu bắt buộc
@@ -244,13 +245,13 @@ Khai báo trong `infra/.env` (hoặc trên dashboard, giá trị dashboard thắ
 
 | Tình huống | `LLM_BASE_URL` |
 |---|---|
-| Ollama trong compose (`--profile ollama`) | `http://ollama:11434/v1` |
+| Ollama trong compose (service `ollama`) | `http://ollama:11434/v1` |
 | Ollama chạy trực tiếp, cùng máy với stack | `http://host.docker.internal:11434/v1` (compose cần `extra_hosts: host.docker.internal:host-gateway`; xem dưới) |
 | Ollama ở máy GPU khác, nối bằng Tailscale | `http://pema-gpu:11434/v1` (tên MagicDNS) hoặc `http://100.x.y.z:11434/v1` |
 
 Mặc định Ollama chỉ nghe `127.0.0.1`, container không với tới. Gói F đặt `OLLAMA_HOST=0.0.0.0:11434` trong
 drop-in systemd và **dựa vào tường lửa** (mục 8) để chặn mọi nguồn trừ `tailscale0` và cầu nối Docker. Nếu không
-muốn phụ thuộc tường lửa, dùng một trong hai cách thay thế: (a) chạy Ollama trong compose (profile `ollama`, cổng
+muốn phụ thuộc tường lửa, dùng một trong hai cách thay thế: (a) chạy Ollama trong compose (service `ollama`, cổng
 chỉ publish ra `127.0.0.1`); (b) đặt `OLLAMA_HOST` bằng đúng địa chỉ IP Tailscale của máy.
 
 Với `host.docker.internal` trên Linux, thêm vào dịch vụ `api` và `worker` (chưa có sẵn trong compose vì mô hình B/C

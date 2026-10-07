@@ -21,10 +21,12 @@ from pema.channels.zalo_personal.channel_settings import (
     ChannelSettingsRepository,
     WorkerChannelPolicyReader,
 )
+from pema.channels.zalo_personal.proactive_gate import ProactiveGate
+from pema.channels.zalo_personal.testing import FakeZaloApi
 from pema.core.db import ClinicDatabase
 from pema_contracts.actions import ActionContext, ActionSource
 from pema_contracts.admin import BridgeState, ChannelSettingsUpdate
-from pema_contracts.channel import ChannelKind
+from pema_contracts.channel import ChannelKind, ThreadKind
 from pema_contracts.errors import DomainError, ErrorCode
 from pema_contracts.roles import ActorType, Role
 
@@ -49,12 +51,12 @@ async def audit_actions(db: ClinicDatabase, clinic_id: uuid.UUID) -> list[str]:
         return [r[0] for r in rows]
 
 
-async def test_hang_chua_ton_tai_thi_doc_ra_mac_dinh_tat_fail_closed(
+async def test_hang_chua_ton_tai_thi_doc_ra_mac_dinh_khong_co_kill_switch_va_khong_co_cong_tac_kenh(
     be_db: ClinicDatabase, clinic_id: uuid.UUID
 ) -> None:
     repo = ChannelSettingsRepository(be_db)
     settings = await repo.get(clinic_id, ChannelKind.ZALO_OA)
-    assert (settings.enabled, settings.kill_switch_on, settings.version) == (False, False, 0)
+    assert (settings.kill_switch_on, settings.version) == (False, 0)
 
 
 async def test_update_tao_hang_khoa_lac_quan_va_ghi_audit(
@@ -68,7 +70,6 @@ async def test_update_tao_hang_khoa_lac_quan_va_ghi_audit(
         PERSONAL,
         ChannelSettingsUpdate(
             version=0,
-            enabled=True,
             daily_cap=12,
             send_window_start="08:00",
             send_window_end="18:30",
@@ -78,7 +79,6 @@ async def test_update_tao_hang_khoa_lac_quan_va_ghi_audit(
     )
 
     assert created.version == 1
-    assert created.enabled is True
     assert created.daily_cap == 12
     assert (created.send_window_start, created.send_window_end) == (time(8, 0), time(18, 30))
     assert created.requires_friend is True, "tài khoản cá nhân mặc định phải là bạn bè"
@@ -117,7 +117,7 @@ async def test_kill_switch_ghi_audit_va_worker_thay_ngay_qua_view(
     assert after.kill_switch_changed_at is not None
     seen_by_worker = await reader.get_policy(clinic, PERSONAL)
     assert seen_by_worker.kill_switch_on is True, "worker đọc lại ở lần gửi kế tiếp thì thấy ngay"
-    assert (seen_by_worker.daily_cap, seen_by_worker.enabled) == (12, True)
+    assert seen_by_worker.daily_cap == 12
     assert "channel.kill_switch" in await audit_actions(be_db, clinic)
 
     await repo.set_kill_switch(staff(clinic), PERSONAL, on=False, reason=None)
@@ -191,3 +191,43 @@ async def test_audit_sink_ghi_mot_dong_chi_co_ten_truong_va_ma(
     sink = SqlAuditSink(be_db)
     await sink.record(staff(clinic_id), "account.update", "account", "zp-1", {"fields": ["label"]})
     assert "account.update" in await audit_actions(be_db, clinic_id)
+
+
+async def test_z1_cot_enabled_la_false_van_gui_duoc_va_chi_kill_switch_moi_chan(
+    be_db: ClinicDatabase, worker_db: ClinicDatabase, clinic_id: uuid.UUID
+) -> None:
+    """(Z1) acceptance: with ``enabled = false`` in the row the proactive gate still admits, and the kill
+    switch still refuses; an ``enabled`` sent by the page is ignored."""
+    repo = ChannelSettingsRepository(be_db)
+    await repo.set_kill_switch(staff(clinic_id), PERSONAL, on=False, reason=None)
+    async with be_db.session() as session:
+        await session.execute(
+            text("UPDATE clinic.channel_setting SET enabled = false WHERE channel = :c"),
+            {"c": PERSONAL.value},
+        )
+    current = await repo.get(clinic_id, PERSONAL)
+    after_put = await repo.update(
+        staff(clinic_id), PERSONAL, ChannelSettingsUpdate(version=current.version, enabled=True, daily_cap=7)
+    )
+    assert after_put.daily_cap == 7
+    async with be_db.session() as session:
+        stored = (
+            await session.execute(
+                text("SELECT enabled FROM clinic.channel_setting WHERE channel = :c"), {"c": PERSONAL.value}
+            )
+        ).scalar_one()
+    assert stored is False, "the update no longer writes the column"
+
+    gate = ProactiveGate(
+        clinic_id=clinic_id,
+        account_id="zp-1",
+        reader=WorkerChannelPolicyReader(worker_db),
+        api=FakeZaloApi(),
+    )
+    admitted = await gate.admit("thread-1", ThreadKind.GROUP)
+    assert admitted.admitted is True
+
+    await repo.set_kill_switch(staff(clinic_id), PERSONAL, on=True, reason="khẩn cấp")
+    refused = await gate.admit("thread-1", ThreadKind.GROUP)
+    assert refused.rejection is not None
+    assert refused.rejection.error_code is ErrorCode.CHANNEL_KILL_SWITCH_ON

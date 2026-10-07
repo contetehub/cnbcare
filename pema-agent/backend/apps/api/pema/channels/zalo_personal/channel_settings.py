@@ -16,9 +16,9 @@ The kill switch is checked on EVERY proactive send by reading the row again (no 
 the admin
 UI is effective for the next message, in every process.
 
-A missing row means "feature off": ``enabled=False`` (fail closed). The first ``PUT
-/admin/channels/{channel}``
-creates it.
+A missing row means "channel on" (package Z1: channels are always on). The column ``enabled`` is kept for the
+future channel management table and is **not read since Z1**: nothing gates traffic on it. The first ``PUT
+/admin/channels/{channel}`` creates the row.
 """
 
 from __future__ import annotations
@@ -47,7 +47,6 @@ AUTO_KILL_REASON_SESSION_DEAD = "bridge_session_dead"
 @dataclass(frozen=True)
 class ChannelSettings:
     channel: ChannelKind
-    enabled: bool = False
     kill_switch_on: bool = False
     kill_switch_reason: str | None = None
     kill_switch_changed_at: datetime | None = None
@@ -71,12 +70,12 @@ class ChannelPolicyReader(Protocol):
 
 
 _COLUMNS = (
-    "channel, enabled, kill_switch_on, kill_switch_reason, kill_switch_changed_at, kill_switch_changed_by, "
+    "channel, kill_switch_on, kill_switch_reason, kill_switch_changed_at, kill_switch_changed_by, "
     "daily_cap, send_window_start, send_window_end, min_gap_seconds, max_gap_seconds, requires_friend, "
     "bridge_state, updated_at, version"
 )
 _WORKER_COLUMNS = (
-    "channel, enabled, kill_switch_on, daily_cap, send_window_start, send_window_end, min_gap_seconds, "
+    "channel, kill_switch_on, daily_cap, send_window_start, send_window_end, min_gap_seconds, "
     "max_gap_seconds, requires_friend"
 )
 
@@ -86,7 +85,6 @@ def _row_to_settings(mapping: Mapping[Any, Any]) -> ChannelSettings:
     bridge_state = row.get("bridge_state")
     return ChannelSettings(
         channel=ChannelKind(row["channel"]),
-        enabled=bool(row["enabled"]),
         kill_switch_on=bool(row["kill_switch_on"]),
         kill_switch_reason=row.get("kill_switch_reason"),
         kill_switch_changed_at=row.get("kill_switch_changed_at"),
@@ -156,8 +154,6 @@ class ChannelSettingsRepository:
     ) -> ChannelSettings:
         """Optimistic update (``patch.version`` must be the stored one; ``0`` creates the row)."""
         changes: dict[str, object] = {}
-        if patch.enabled is not None:
-            changes["enabled"] = patch.enabled
         if patch.daily_cap is not None:
             changes["daily_cap"] = patch.daily_cap
         if patch.send_window_start is not None:

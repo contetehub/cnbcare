@@ -51,7 +51,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 pema \
     && useradd --system --uid 10001 --gid pema --home-dir /app --shell /usr/sbin/nologin pema \
-    && mkdir -p /var/lib/pema /opt/pema/scripts \
+    && mkdir -p /var/lib/pema /var/lib/pema/logs /opt/pema/scripts \
     && chown -R pema:pema /var/lib/pema
 
 COPY --from=builder /opt/venv /opt/venv

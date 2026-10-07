@@ -93,19 +93,28 @@ def test_only_clinic_internal_addresses_are_accepted_by_default() -> None:
         OllamaEmbeddingClient(EmbeddingSettings(base_url="https://embeddings.example.com/v1"))
 
 
-def test_embeddings_are_off_by_default_while_the_local_llm_is_paused(
+def test_the_embedder_is_always_built_from_the_base_url_and_model_of_the_environment(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Tạm tắt LLM local: không đặt PEMA_EMBEDDING_ENABLED thì không dựng embedder (chỉ tìm theo từ khóa)."""
+    """No on/off switch (Z5): the worker and the API both build an embedder from PEMA_EMBEDDING_BASE_URL / MODEL."""
+    from pema.composition.runtime import _embedder_from_env  # pyright: ignore[reportPrivateUsage]
     from pema.workers.kb_ingest_worker import tao_embedder
 
-    monkeypatch.delenv("PEMA_EMBEDDING_ENABLED", raising=False)
     monkeypatch.chdir(tmp_path)  # no stray .env file
-    assert EmbeddingSettings().enabled is False
-    assert tao_embedder() is None
+    monkeypatch.setenv("PEMA_EMBEDDING_BASE_URL", "http://ollama:11434/v1")
+    monkeypatch.setenv("PEMA_EMBEDDING_MODEL", "bge-m3")
+    assert not hasattr(EmbeddingSettings(), "enabled")
+    assert isinstance(tao_embedder(), OllamaEmbeddingClient)
+    assert isinstance(_embedder_from_env(), OllamaEmbeddingClient)
 
 
-def test_embeddings_can_be_switched_back_on_by_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Bật lại bằng PEMA_EMBEDDING_ENABLED=true mà không sửa code."""
-    monkeypatch.setenv("PEMA_EMBEDDING_ENABLED", "true")
-    assert EmbeddingSettings().enabled is True
+def test_a_public_host_is_still_refused_without_allow_remote(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Clinic text stays on the clinic network: the safety rule is not a switch and stays (Z5)."""
+    from pema.workers.kb_ingest_worker import tao_embedder
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PEMA_EMBEDDING_BASE_URL", "https://embeddings.example.com/v1")
+    with pytest.raises(EmbeddingError, match="ngoài mạng nội bộ"):
+        tao_embedder()

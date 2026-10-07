@@ -157,7 +157,7 @@ class StaticPolicyReader:
     """``ChannelPolicyReader`` over a mutable row: change ``settings`` to flip the kill switch."""
 
     settings: ChannelSettings = field(
-        default_factory=lambda: ChannelSettings(channel=ChannelKind.ZALO_PERSONAL, enabled=True, version=1)
+        default_factory=lambda: ChannelSettings(channel=ChannelKind.ZALO_PERSONAL, version=1)
     )
     reads: int = 0
 
@@ -171,14 +171,13 @@ def make_personal_channel(
     *,
     config: AccountConfig | None = None,
     reader: StaticPolicyReader | None = None,
-    flag: bool = True,
     counter: ProactiveSendGuard | None = None,
     now: Callable[[], datetime] | None = None,
     sleep: Callable[[float], Awaitable[None]] | None = None,
     uniform: Callable[[float, float], float] | None = None,
     secret: str | None = "bridge-test-secret-0123456789",  # noqa: S107 - a fake secret
 ) -> ZaloPersonalChannel:
-    """A ``ZaloPersonalChannel`` over fakes. The policy row defaults to ``enabled`` with no kill switch."""
+    """A ``ZaloPersonalChannel`` over fakes. The policy row defaults to no kill switch."""
     fake_api = api or FakeZaloApi()
     cfg = config or fake_account_config(channel=ChannelKind.ZALO_PERSONAL, id=fake_api.account_id)
     extra: dict[str, object] = {}
@@ -193,7 +192,6 @@ def make_personal_channel(
         account_id=cfg.id,
         reader=reader or StaticPolicyReader(),
         api=fake_api,
-        flag_enabled=lambda: flag,
         counter=counter,
         **extra,  # type: ignore[arg-type]
     )

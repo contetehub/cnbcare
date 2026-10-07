@@ -135,7 +135,7 @@ def _dong(level: str, scope: str, msg: str, **fields: object) -> str:
 
 
 class Harness:
-    def __init__(self, tmp_path: Path, *, log_enabled: bool) -> None:
+    def __init__(self, tmp_path: Path, *, write_log: bool = True) -> None:
         self.usage = FakeUsage()
         self.traces = FakeTraces()
         self.accounts = InMemoryAccountStore(
@@ -144,17 +144,18 @@ class Harness:
         )
         self.channels = InMemoryChannelRegistry()
         self.channels.register(FAKE_CLINIC_ID, FakeChannel(caps=make_caps(), account="acc-online"))
-        (tmp_path / "bot.log").write_text(
-            "\n".join(
-                [
-                    _dong("debug", "agent-loop", "chi tiết step"),
-                    _dong("info", "message-turn", "xử lý lượt", thread_id="t-9"),
-                    _dong("error", "account-manager", "mất kết nối Zalo"),
-                ]
+        if write_log:
+            (tmp_path / "bot.log").write_text(
+                "\n".join(
+                    [
+                        _dong("debug", "agent-loop", "chi tiết step"),
+                        _dong("info", "message-turn", "xử lý lượt", thread_id="t-9"),
+                        _dong("error", "account-manager", "mất kết nối Zalo"),
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
             )
-            + "\n",
-            encoding="utf-8",
-        )
         app = FastAPI()
         api_errors.install_error_handlers(app)
         for router in (admin_usage.router, admin_usage.traces_router, admin_usage.logs_router):
@@ -166,7 +167,7 @@ class Harness:
             (admin_usage.provide_usage, self.usage),
             (admin_usage.provide_traces, self.traces),
             (admin_usage.provide_channels, self.channels),
-            (admin_usage.provide_log_source, admin_usage.LogSource(tmp_path, log_enabled)),
+            (admin_usage.provide_log_source, admin_usage.LogSource(tmp_path)),
         ):
             app.dependency_overrides[dependency] = _provider(value)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
@@ -182,7 +183,7 @@ def _provider(value: Any) -> Any:
 @pytest.fixture
 async def h(tmp_path: Path) -> AsyncIterator[Harness]:
     install_tuning_provider(StaticTuningProvider({}))
-    harness = Harness(tmp_path, log_enabled=True)
+    harness = Harness(tmp_path)
     yield harness
     await harness.client.aclose()
     reset_tuning_provider()
@@ -404,13 +405,15 @@ async def test_logs_paging_with_a_cursor_returns_the_rest_without_repeats(h: Har
     assert rest["next_cursor"] is None
 
 
-async def test_logs_file_logging_off_says_so_instead_of_an_empty_page(tmp_path: Path) -> None:
-    """ghi log ra file đang tắt thì nói rõ, không trả trang rỗng im lặng"""
-    harness = Harness(tmp_path, log_enabled=False)
+async def test_logs_before_the_first_log_line_is_an_empty_page_without_a_disabled_hint(
+    tmp_path: Path,
+) -> None:
+    """file log luôn bật: chưa có dòng nào thì trang rỗng, không còn gợi ý "đang tắt" """
+    harness = Harness(tmp_path, write_log=False)
     try:
         body = (await harness.client.get("/admin/logs/app")).json()
     finally:
         await harness.client.aclose()
-    assert body["disabled"] is True
+    assert body["disabled"] is False
     assert body["entries"] == []
-    assert body["hint"]
+    assert body["hint"] is None

@@ -245,14 +245,6 @@ async def start_qr_login(account_id: str, request: Request) -> QrLoginStatus:
         raise DomainError(
             ErrorCode.VALIDATION_FAILED, "Tài khoản bot không đăng nhập QR - nhập token ở phần Sửa"
         )
-    # Off means no traffic: neither the process flag nor the clinic switch may be off.
-    if not services.flag_enabled():
-        raise DomainError(ErrorCode.CHANNEL_UNAVAILABLE, "Tài khoản cá nhân đang bị tắt bằng cờ cấu hình.")
-    settings = await services.settings.get(ctx.clinic_id, ChannelKind.ZALO_PERSONAL)
-    if not settings.enabled:
-        raise DomainError(
-            ErrorCode.CHANNEL_UNAVAILABLE, "Bật kênh Zalo cá nhân ở trang Kênh trước khi quét QR."
-        )
     await services.qr.start_qr_login(ctx.clinic_id, account_id)
     await services.audit.record(ctx, "account.qr_login_start", "account", account_id, None)
     state = services.qr.get_qr_login_status(ctx.clinic_id, account_id)

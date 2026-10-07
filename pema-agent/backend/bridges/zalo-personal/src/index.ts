@@ -1,9 +1,9 @@
 /**
  * Boot of the bridge.
  *
- * - Refuses to start when enabled without a secret of at least 16 characters.
- * - Disabled (the code default): serves only `GET /health` and 503 for the rest; zca-js is never loaded.
- * - Enabled: nothing logs in until the API calls `/start` or an operator scans a QR code.
+ * - Refuses to start without a secret of at least 16 characters.
+ * - Always on (package Z1: no flag): nothing logs in until the API calls `/start` or an operator scans a QR
+ *   code.
  *
  * Run it with `pnpm start` (tsx).
  */
@@ -37,13 +37,6 @@ async function main(): Promise<void> {
       { host: config.host },
       "The bridge is not bound to loopback: keep it off any public network",
     );
-  }
-
-  if (!config.enabled) {
-    const { createDisabledApp } = await import("./app-disabled.js");
-    serve({ fetch: createDisabledApp(config).fetch, hostname: config.host, port: config.port });
-    log.warn({ port: config.port }, "PEMA_ZALO_PERSONAL_ENABLED is false: only /health is served");
-    return;
   }
 
   const [{ createBridge }, { createZcaGateway }, { HttpEventPublisher }] = await Promise.all([

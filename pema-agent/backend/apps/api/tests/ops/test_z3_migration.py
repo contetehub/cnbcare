@@ -1,7 +1,7 @@
 """The Z3 migration: one head, the data step, the notice function, grants, up/down/up (package Z, step Z3).
 
 New tests (no zalo-agent original). Need ``PEMA_TEST_DATABASE_URL``. The downgrade goes to the NAMED previous
-revision (``o3_0010_notifications``), never ``-1``, with rows that only matter to the new schema in place
+revision (``z1_0010_channels_on``), never ``-1``, with rows that only matter to the new schema in place
 (an ``inbound.held`` outbox row).
 """
 
@@ -24,7 +24,7 @@ from pema.core.db import ClinicDatabase
 pytestmark = pytest.mark.db
 
 REVISION = "z3_0010_ai_follows_holder"
-PREVIOUS = "o3_0010_notifications"
+PREVIOUS = "z1_0010_channels_on"
 FUNCTION = "clinic_agent.notify_inbound_held(text, text)"
 
 
@@ -40,7 +40,7 @@ def _scalar(engine: Engine, sql: str, **params: Any) -> Any:
         return conn.execute(text(sql), params).scalar()
 
 
-def test_there_is_one_head_and_it_stacks_on_o3(pg_url: str) -> None:
+def test_there_is_one_head_and_it_stacks_on_z1(pg_url: str) -> None:
     script = ScriptDirectory.from_config(_config(pg_url))
     assert len(script.get_heads()) == 1, "one alembic head"
     revision = script.get_revision(REVISION)

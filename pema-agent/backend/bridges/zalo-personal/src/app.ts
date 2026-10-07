@@ -2,23 +2,36 @@
  * The Hono application of the bridge.
  *
  * New module (no TS original: the original had no HTTP surface for zca-js). `GET /health` is the only
- * unsigned route. When the bridge is disabled every other route answers 503 `bridge_disabled` and no
- * dependency (so no zca-js) is ever touched. When enabled, every route under `/v1` needs a valid HMAC
- * (see `auth.ts`).
+ * unsigned route; every route under `/v1` needs a valid HMAC (see `auth.ts`). There is no on/off flag
+ * (package Z1).
  */
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER, verifySignature } from "./auth.js";
 import type { BridgeConfig } from "./config.js";
-import { createBaseApp, createDisabledApp } from "./app-disabled.js";
 import type { AppDeps } from "./deps.js";
-import { fail, type AppEnv } from "./http.js";
-import { createLogger } from "./logger.js";
+import { fail, jsonResponse, ok, type AppEnv } from "./http.js";
+import { createLogger, errorInfo } from "./logger.js";
 import { accountRoutes } from "./routes-accounts.js";
 import { directoryRoutes } from "./routes-directory.js";
 import { messagingRoutes } from "./routes-messaging.js";
 
 const log = createLogger("app");
+
+/** `GET /health` is the only unsigned route and returns nothing but `ok` and the account count. */
+function createBaseApp(activeAccounts: () => number): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
+  app.get("/health", () => ok({ accounts: activeAccounts() }));
+  app.notFound(() => fail("bad_request", "Unknown route", { status: 404 }));
+  app.onError((err) => {
+    log.error(errorInfo(err), "Unhandled error");
+    return jsonResponse(500, {
+      ok: false,
+      error: { kind: "transport", message: "Internal bridge error" },
+    });
+  });
+  return app;
+}
 
 /** Largest request body: a 10 MB attachment is ~13.4 MB as base64. */
 export const MAX_BODY_BYTES = 16 * 1024 * 1024;
@@ -42,18 +55,12 @@ function hmacMiddleware(secret: string, clock: () => number): MiddlewareHandler<
   };
 }
 
-/**
- * `deps` is required when `config.enabled`; a disabled bridge passes none, so nothing that could reach
- * Zalo exists in that process.
- */
 export function createApp(
   config: BridgeConfig,
-  deps?: AppDeps,
+  deps: AppDeps,
   clock: () => number = () => Date.now(),
 ): Hono<AppEnv> {
-  if (!config.enabled || !deps) return createDisabledApp(config);
-
-  const app = createBaseApp(config, () => deps.accounts.activeCount());
+  const app = createBaseApp(() => deps.accounts.activeCount());
 
   app.use(
     "/v1/*",

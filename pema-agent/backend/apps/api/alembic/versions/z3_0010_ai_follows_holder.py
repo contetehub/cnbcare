@@ -17,10 +17,10 @@ Source: ``recipes/Z/03-Z3-handback-to-ai.md`` and ``docs/PLAN-AI01-Z.md`` sectio
 
 Downgrade: drops the function. The switches that the upgrade turned off stay off (the earlier schema cannot tell
 which ones were on before, and an AI that stays quiet is the safe side); the downgrade target is
-``o3_0010_notifications``.
+``z1_0010_channels_on``.
 
 Revision ID: z3_0010_ai_follows_holder
-Revises: o3_0010_notifications
+Revises: z1_0010_channels_on
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "z3_0010_ai_follows_holder"
-down_revision = "o3_0010_notifications"
+down_revision = "z1_0010_channels_on"
 branch_labels = None
 depends_on = None
 

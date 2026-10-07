@@ -28,15 +28,17 @@ vectors within a few seconds.
 ## Hybrid search and the embedding model
 
 Search is Postgres full-text (keyword, diacritics folded) fused by RRF with pgvector (meaning) when an
-embedding endpoint is configured. Without one it still works on keywords alone, so everything above runs on a
-machine with no GPU. To use the real model (`bge-m3`, 1024 dimensions) through Ollama:
+embedding endpoint answers. Embeddings are always on (no switch): when the endpoint is unreachable, search runs
+on keywords alone, chunks are stored without a vector and the KB ingest worker fills the vectors in once the
+endpoint answers again, so everything above runs on a machine with no GPU. The compose stack already starts an
+`ollama` service with `bge-m3` (CPU). To use the real model (`bge-m3`, 1024 dimensions) through an Ollama of your
+own:
 
 ```bash
 ollama pull bge-m3                       # once, on the machine that runs Ollama
 # environment of the worker AND of the API process (names are prefixed PEMA_EMBEDDING_):
 PEMA_EMBEDDING_BASE_URL=http://localhost:11434/v1     # OpenAI-compatible root of Ollama (or llama-server)
 PEMA_EMBEDDING_MODEL=bge-m3
-# PEMA_EMBEDDING_ENABLED=false           # keyword-only mode
 ```
 
 The URL must be a machine inside the clinic network (loopback, private range, Tailscale `100.64.0.0/10`, a

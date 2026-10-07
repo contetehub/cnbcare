@@ -2,7 +2,7 @@
   "name": "@pema/zalo-personal-bridge",
   "version": "0.1.0",
   "private": true,
-  "description": "Node sidecar around zca-js for the Pema personal-account Zalo channel (flag off by default, secondary account only).",
+  "description": "Node sidecar around zca-js for the Pema personal-account Zalo channel (always on, secondary account only).",
   "license": "MIT",
   "type": "module",
   "engines": {

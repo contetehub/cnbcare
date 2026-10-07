@@ -21,7 +21,6 @@ export const SECRET = "test-secret-0123456789";
 
 export function makeConfig(overrides: Partial<BridgeConfig> = {}): BridgeConfig {
   return {
-    enabled: true,
     secret: SECRET,
     host: "127.0.0.1",
     port: 8200,

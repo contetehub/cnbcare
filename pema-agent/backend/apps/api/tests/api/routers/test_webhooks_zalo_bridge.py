@@ -100,16 +100,6 @@ async def test_khong_co_header_chu_ky_bi_tu_choi(make_client: ClientFactory) -> 
     assert res.status_code == 401
 
 
-async def test_co_tien_trinh_tat_thi_bridge_bi_tu_choi_503_ke_ca_khi_chu_ky_dung(
-    make_client: ClientFactory,
-) -> None:
-    rig = rig_with_account(flag=False)
-    raw, headers = signed(message_event())
-    res = await make_client(rig).post(URL, content=raw, headers=headers)
-    assert res.status_code == 503
-    assert rig.batched == []
-
-
 async def test_duong_dan_khong_mang_phong_kham_va_duong_dan_cu_khong_con(make_client: ClientFactory) -> None:
     rig = rig_with_account()
     client = make_client(rig)

@@ -464,14 +464,13 @@ async def test_preflight_the_kill_switch_blocks_every_proactive_send(make_env: E
     assert "dừng khẩn cấp" in result.reason
 
 
-async def test_preflight_a_disabled_channel_blocks(make_env: EnvMaker) -> None:
-    """(clinic) kênh chưa bật cho phòng khám thì chặn"""
+async def test_preflight_a_row_with_enabled_false_does_not_block(make_env: EnvMaker) -> None:
+    """(Z1) channels are always on: ``channel_setting.enabled`` is not read, a row with ``false`` passes"""
     env = make_env(tuning=TUNING)
     make_thread(env, "t-1")
     _channel_setting(env, enabled=False)
     result = await env.deps.guard.check_account_and_thread_ready(env.clinic_id, ACC, "t-1", NOW)
-    assert result.ok is False
-    assert "chưa được bật" in result.reason
+    assert result.ok is True
 
 
 async def test_preflight_the_send_window_blocks_outside_and_allows_inside_in_vietnam_time(
