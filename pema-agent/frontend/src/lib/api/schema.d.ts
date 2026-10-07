@@ -4643,7 +4643,7 @@ export interface components {
             daily_cap?: number | null;
             /**
              * Enabled
-             * @description Feature flag (e.g. ZALO_PERSONAL_ENABLED); off means no traffic.
+             * @description Always true since Z1: channels are always on; kept for the client.
              */
             enabled: boolean;
             /** Kill Switch Changed At */
@@ -4690,7 +4690,10 @@ export interface components {
         ChannelSettingsUpdate: {
             /** Daily Cap */
             daily_cap?: number | null;
-            /** Enabled */
+            /**
+             * Enabled
+             * @description Ignored since Z1 (channels are always on).
+             */
             enabled?: boolean | null;
             /** Max Gap Seconds */
             max_gap_seconds?: number | null;
@@ -6169,7 +6172,7 @@ export interface components {
             channel: components["schemas"]["ChannelKind"];
             /**
              * Channel Enabled
-             * @description ``clinic.channel_setting.enabled`` of this channel.
+             * @description Always true since Z1: channels are always on; kept for the client.
              */
             channel_enabled: boolean;
             effective: components["schemas"]["EffectiveLimits"];

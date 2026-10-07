@@ -48,7 +48,7 @@ READ_PERMISSIONS = (Permission.ROSTER_READ, Permission.IDENTITY_MANAGE)
 
 _IDENTITY_SQL = """
     SELECT a.id, a.label, a.channel, a.purpose, a.enabled, a.send_gap_min_s, a.send_gap_max_s, a.daily_cap,
-    s.enabled AS channel_enabled, s.kill_switch_on, s.bridge_state, s.min_gap_seconds AS channel_gap_min,
+    s.kill_switch_on, s.bridge_state, s.min_gap_seconds AS channel_gap_min,
     s.max_gap_seconds AS channel_gap_max, s.daily_cap AS channel_daily_cap FROM agent.accounts a LEFT JOIN
     clinic.channel_setting s ON s.clinic_id = a.clinic_id AND s.channel = a.channel
      WHERE a.clinic_id = :clinic_id"""
@@ -80,7 +80,7 @@ def _identity_out(row: Any) -> IdentityOut:
         channel=ChannelKind(row.channel),
         purpose=IdentityPurpose(row.purpose),
         enabled=bool(row.enabled),
-        channel_enabled=bool(row.channel_enabled) if row.channel_enabled is not None else False,
+        channel_enabled=True,
         kill_switch_on=bool(row.kill_switch_on) if row.kill_switch_on is not None else False,
         bridge_state=row.bridge_state,
         overrides=overrides,

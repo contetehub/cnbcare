@@ -29,7 +29,7 @@ help:
 	@echo "db-upgrade  alembic upgrade heads for ctx, clinic, clinic_agent, agent (reads infra/.env)"
 	@echo "infra-secrets  create infra/.env with random secrets (refuses to overwrite)"
 	@echo "infra-config   docker compose config (every profile, also proxy with the override; uses infra/.env or a throwaway one)"
-	@echo "up / down      start / stop postgres, redis, migrate, api (profiles: worker, frontend, bridge)"
+	@echo "up / down      start / stop postgres, redis, migrate, api (profiles: worker, frontend; the Zalo bridge starts with the stack)"
 	@echo "up-app         up + worker + frontend"
 	@echo "up-proxy       stack behind Caddy (profile proxy + worker + docker-compose.proxy.yml); down-proxy stops it"
 	@echo "               LLM = third-party API (LLM_* in infra/.env); Ollama serves embeddings only"
@@ -83,9 +83,9 @@ infra-secrets:
 infra-config:
 	@f=infra/.env; \
 	if [ ! -f "$$f" ]; then d=$$(mktemp -d); f="$$d/env"; infra/scripts/gen-secrets.sh "$$f" >/dev/null; fi; \
-	docker compose -f infra/docker-compose.yml --env-file "$$f" --profile app --profile bridge config --quiet && \
-	docker compose -f infra/docker-compose.yml -f infra/docker-compose.proxy.yml --env-file "$$f" --profile proxy --profile worker --profile bridge config --quiet && \
-	echo "compose file valid (default+app+bridge, and proxy with the override)"
+	docker compose -f infra/docker-compose.yml --env-file "$$f" --profile app config --quiet && \
+	docker compose -f infra/docker-compose.yml -f infra/docker-compose.proxy.yml --env-file "$$f" --profile proxy --profile worker config --quiet && \
+	echo "compose file valid (default+app, and proxy with the override)"
 
 up:
 	$(COMPOSE) up -d --build

@@ -38,13 +38,11 @@ def test_kenh_ca_nhan_dung_cac_protocol_nang_luc_tuy_chon() -> None:
 def test_kenh_ca_nhan_capabilities_mang_dinh_dang_va_tran_ngay() -> None:
     channel = make_personal_channel(
         reader=StaticPolicyReader(
-            ChannelSettings(
-                channel=ChannelKind.ZALO_PERSONAL, enabled=True, daily_cap=7, requires_friend=True
-            )
+            ChannelSettings(channel=ChannelKind.ZALO_PERSONAL, daily_cap=7, requires_friend=True)
         )
     )
     channel.gate.snapshot = channel.gate.snapshot.__class__(
-        channel=ChannelKind.ZALO_PERSONAL, enabled=True, daily_cap=7, requires_friend=True
+        channel=ChannelKind.ZALO_PERSONAL, daily_cap=7, requires_friend=True
     )
 
     caps = channel.capabilities()

@@ -222,7 +222,6 @@ async def open_loop(
         redis_url=redis_url,
         data_dir=data_dir,
         crm_runner_interval_seconds=0,
-        zalo_personal_enabled=False,
     )
     await _flush_redis(redis_url)
     account_id = f"bot-{uuid4().hex[:8]}"

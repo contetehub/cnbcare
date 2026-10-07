@@ -2,9 +2,9 @@
 """Test names are the snake_case form of ``describe_it``; the original Vietnamese title is the docstring.
 
 Sổ ``running`` phải mô tả được KÊNH, không riêng ``ZaloApi``. This file ports the personal-account half of the
-original (the Bot half belongs to package C1's ``bot_account_runner``) and adds the clinic safety switches:
+original (the Bot half belongs to package C1's ``bot_account_runner``) and adds the clinic safety rules:
 
-* the process flag and the clinic switch must both be on;
+* no process flag and no clinic switch gate the start (package Z1: channels are always on);
 * nothing starts without a stored credential (the channel is dormant until a QR scan);
 * an account the bridge already runs is attached, not logged in again.
 """
@@ -32,24 +32,20 @@ CLINIC: UUID = FAKE_CLINIC_ID
 
 
 class Rig:
-    def __init__(self, *, enabled: bool = True, flag: bool = True, with_credential: bool = True) -> None:
+    def __init__(self, *, with_credential: bool = True) -> None:
         self.accounts = InMemoryAccountStore(
             fake_account_config(id=CA_NHAN, channel=ChannelKind.ZALO_PERSONAL, label="Cá nhân")
         )
         self.bridge = FakeBridge()
         self.registry = InMemoryChannelRegistry()
-        self.reader = StaticPolicyReader(
-            ChannelSettings(channel=ChannelKind.ZALO_PERSONAL, enabled=enabled, version=1)
-        )
+        self.reader = StaticPolicyReader(ChannelSettings(channel=ChannelKind.ZALO_PERSONAL, version=1))
         self.vault = CredentialVault(self.accounts, encrypt=lambda s: "enc:" + s, decrypt=lambda s: s[4:])
-        self.flag = flag
         self.manager = AccountManager(
             accounts=self.accounts,
             vault=self.vault,
             bridge=self.bridge,
             registry=self.registry,
             policy_reader=self.reader,
-            flag_enabled=lambda: self.flag,
             bridge_secret=lambda: "secret-0123456789abcdef",
         )
         self.with_credential = with_credential
@@ -154,20 +150,13 @@ async def test_start_account_co_credential_thi_dua_cho_bridge_va_vao_so(rig: Rig
     assert rig.manager.is_account_running(CLINIC, CA_NHAN)
 
 
-async def test_start_account_cong_tac_phong_kham_tat_hoac_co_tat_thi_khong_khoi_dong() -> None:
-    """(mới) cờ tiến trình và công tắc phòng khám đều phải bật"""
-    off_flag = Rig(flag=False)
-    await off_flag.seed_credential()
-    with pytest.raises(DomainError) as flag_error:
-        await off_flag.manager.start_account(CLINIC, CA_NHAN)
-    assert flag_error.value.code is ErrorCode.CHANNEL_UNAVAILABLE
-
-    off_switch = Rig(enabled=False)
-    await off_switch.seed_credential()
-    with pytest.raises(DomainError) as switch_error:
-        await off_switch.manager.start_account(CLINIC, CA_NHAN)
-    assert switch_error.value.code is ErrorCode.CHANNEL_UNAVAILABLE
-    assert off_flag.bridge.started == off_switch.bridge.started == []
+async def test_start_account_khong_can_co_tien_trinh_hay_cong_tac_kenh() -> None:
+    """(Z1) không còn cờ tiến trình và công tắc `enabled` của kênh không còn chặn: có credential là khởi động"""
+    rig = Rig()
+    await rig.seed_credential()
+    await rig.manager.start_account(CLINIC, CA_NHAN)
+    assert [started[0] for started in rig.bridge.started] == [CA_NHAN]
+    assert rig.manager.is_account_running(CLINIC, CA_NHAN)
 
 
 async def test_start_account_bridge_da_chay_san_thi_gan_vao_khong_dang_nhap_lai(rig: Rig) -> None:
@@ -188,7 +177,6 @@ async def test_start_account_kill_switch_dang_bat_duoc_day_xuong_bridge_cung_lan
     rig = Rig()
     rig.reader.settings = ChannelSettings(
         channel=ChannelKind.ZALO_PERSONAL,
-        enabled=True,
         kill_switch_on=True,
         kill_switch_reason="bridge_blocked",
         version=2,
@@ -219,13 +207,12 @@ async def test_attach_account_la_la_chan_cuoi_khong_gan_tai_khoan_bot() -> None:
         await rig.manager.attach_account(CLINIC, bot, "x")
 
 
-async def test_start_all_accounts_co_tat_thi_khong_khoi_dong_account_nao() -> None:
-    """(mới) cờ tắt -> start_all không chạm bridge"""
-    rig = Rig(flag=False)
+async def test_start_all_accounts_khoi_dong_account_da_co_thong_tin_dang_nhap() -> None:
+    """(Z1) không cờ nào chặn: start_all khởi động account đã có credential"""
+    rig = Rig()
     await rig.seed_credential()
     await rig.manager.start_all_accounts()
-    assert rig.bridge.started == []
-    assert rig.bridge.stop_all_calls == 0
+    assert [started[0] for started in rig.bridge.started] == [CA_NHAN]
 
 
 async def test_start_all_accounts_loi_mot_account_khong_chan_account_khac() -> None:
@@ -264,7 +251,6 @@ async def test_the_gate_of_an_attached_account_uses_the_counter_of_its_clinic(ri
         bridge=rig.bridge,
         registry=rig.registry,
         policy_reader=rig.reader,
-        flag_enabled=lambda: True,
         bridge_secret=lambda: "secret-0123456789abcdef",
         counter_for=counter_for,
     )

@@ -4,8 +4,7 @@ The bridge POSTs each Zalo event (message, friend event, credential update, acco
 signature
 (``PEMA_ZALO_BRIDGE_SECRET``, ``X-Pema-Timestamp`` + ``X-Pema-Signature``); the signature is verified in
 constant
-time over the RAW body before anything else happens. Off unless ``PEMA_ZALO_PERSONAL_ENABLED`` is true.
-The outbound
+time over the RAW body before anything else happens. There is no on/off flag (package Z1). The outbound
 direction (send, QR login, friends) is API -> bridge.
 
 The path carries no clinic (single tenant: one installation is one clinic) and never a secret; the body of a
@@ -42,9 +41,6 @@ async def receive_zalo_bridge_event(
     request: Request,
 ) -> WebhookAck:
     services = get_c2(request)
-    if not services.flag_enabled():
-        raise DomainError(ErrorCode.CHANNEL_UNAVAILABLE, "Tài khoản cá nhân đang bị tắt bằng cờ cấu hình.")
-
     secret = services.bridge_secret()
     raw = await request.body()
     if not secret or not verify_signature(secret, request.headers, raw):

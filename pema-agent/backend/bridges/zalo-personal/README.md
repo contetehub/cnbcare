@@ -28,7 +28,7 @@ Rules that follow from this, and that the code enforces where it can:
 
 | Layer             | What it does                                                                                                                                                                                                                                                                                                               |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Flag              | `PEMA_ZALO_PERSONAL_ENABLED` is `false` in code. When false every route except `GET /health` answers `503 bridge_disabled` and `zca-js` is never instantiated. `.env.example` sets it to `true`, but **nothing runs until somebody scans a QR code** (or the API pushes a stored credential).                              |
+| Always on         | No flag. The bridge has no on/off switch (package Z1, owner decision 2026-10-07): it always runs with the stack and `PEMA_ZALO_BRIDGE_SECRET` (at least 16 characters) is required, otherwise it refuses to boot. **Nothing logs in until somebody scans a QR code** (or the API pushes a stored credential).              |
 | Secondary account | See the warning above. The admin UI creates personal accounts with the `patient_channel` policy profile by default (every outgoing text is reviewed by a person).                                                                                                                                                          |
 | Daily cap         | The API caps proactive messages per (account, thread, day) with `SCHEDULER_MAX_PROACTIVE_PER_DAY` (default 10, configurable per channel in the admin UI). The bridge adds its own ceiling, `ZALO_BRIDGE_MAX_PROACTIVE_PER_DAY_PER_ACCOUNT` (default 100), and `ZALO_BRIDGE_MAX_SENDS_PER_MINUTE_PER_ACCOUNT` (default 20). |
 | Kill switch       | Instant. Off by default. Set from the admin UI, from the API, or straight on the bridge (`pnpm kill-switch on`). Scope `proactive` blocks every proactive message, scope `all` blocks every send.                                                                                                                          |
@@ -48,8 +48,8 @@ decides when sending resumes. After a `logged_out` or `session_dead` the account
 
 ## How to scan the QR code
 
-1. In the admin UI open **Channels** and enable the Zalo personal channel (flag `enabled`). Create the account in
-   **Accounts** (channel `zalo_personal`, a secondary account).
+1. In the admin UI create the account in **Accounts** (channel `zalo_personal`, a secondary account). No channel
+   switch has to be turned on first (package Z1).
 2. Open the account and press **Login**. The API calls `POST /v1/accounts/:id/login/qr` on the bridge and the UI polls
    the state. The QR code is valid for about 3 minutes; when it expires the bridge produces a new one.
 3. On the phone open Zalo, **Scan QR** (the QR icon of the search bar), scan the code shown on the screen.
@@ -65,7 +65,7 @@ The QR image is the key to the account: it only travels through the authenticate
 Fastest first. Any one of them stops the sending.
 
 1. **Admin UI**: Channels > Zalo personal > **Kill switch** (stops proactive sends in every process at once, and tells
-   the bridge). To stop replies too, switch the channel flag `enabled` off: every account is stopped.
+   the bridge). To stop replies too, use step 3 or 4 below: there is no channel switch any more.
 2. **From a terminal on the bridge host**, without the API or the UI:
 
    ```sh
@@ -79,7 +79,7 @@ Fastest first. Any one of them stops the sending.
 
 3. **Stop every account** (listeners closed, credentials dropped from the bridge's memory): a signed
    `POST /v1/accounts/stop-all`.
-4. **Disable the bridge**: set `PEMA_ZALO_PERSONAL_ENABLED=false` and restart it.
+4. **Stop the bridge**: `docker compose stop zalo-personal-bridge` (there is no flag to turn it off).
 5. **Kill the process**.
 6. Last resort, on the phone: Zalo > Settings > Account and security > **logged-in devices** > log the web session out.
 
@@ -90,10 +90,10 @@ All routes are under `/v1`, JSON, signed in both directions.
 **Auth.** Headers `X-Pema-Timestamp` (unix seconds) and `X-Pema-Signature` = lowercase hex
 `HMAC-SHA256(secret, "<timestamp>.<raw body bytes>")` (a request without a body signs the empty string). A bad
 signature, a body that does not match, or `|now - timestamp| > 300 s` answers `401 unauthorized`. `GET /health` is the
-only unsigned route and returns `{ok, enabled, accounts}`.
+only unsigned route and returns `{ok, accounts}`.
 
 **Answers.** Success `{ok: true, ...}`. Failure `{ok: false, error: {kind, message, code?}}` with `kind` one of
-`zalo_rejected` (a `ZaloApiError`: `code` is its numeric code, HTTP 502), `transport` (502), `bridge_disabled` (503),
+`zalo_rejected` (a `ZaloApiError`: `code` is its numeric code, HTTP 502), `transport` (502),
 `kill_switch` (409), `rate_limited` (429), `blocked` (409), `not_running` (409), `bad_request` (400/422),
 `unauthorized` (401). The Python side retries without styles/quote only for `zalo_rejected` (the Zalo server answered
 and nothing was delivered).

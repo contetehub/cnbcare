@@ -214,5 +214,6 @@ def test_up_down_up_survives_rows_that_use_the_new_schema(
         conn.execute(text(INSERT_OUTBOX), {"c": world.clinic_id, "k": "x", "rk": "on_call"})
 
     command.upgrade(config, "heads")
-    assert _scalar(admin, "SELECT version_num FROM public.alembic_version_pema") == REVISION
+    head = ScriptDirectory.from_config(config).get_current_head()  # later steps stack on this one
+    assert _scalar(admin, "SELECT version_num FROM public.alembic_version_pema") == head
     assert _scalar(admin, "SELECT attempts FROM clinic.notification_outbox") == 0

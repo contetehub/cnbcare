@@ -203,9 +203,8 @@ async def _run(
         # The accounts of this process register their channels in ``rt.channels`` (the registry the turn
         # processor, the scheduler and the tools look channels up in).
         await bot.manager.start_all()
-        if rt.settings.zalo_personal_enabled:
-            await personal.manager.start_all_accounts()
-            stop_friend_sweep = _friend_sweep(rt, personal)
+        await personal.manager.start_all_accounts()
+        stop_friend_sweep = _friend_sweep(rt, personal)
 
         loop = asyncio.get_running_loop()
         # These three end by themselves when ``stop`` is set (a turn in flight is finished, not cut).
@@ -252,8 +251,7 @@ async def _run(
             stop_friend_sweep()
         await rt.mcp.manager.stop()
         await bot.manager.stop_all()
-        if rt.settings.zalo_personal_enabled:
-            await personal.manager.stop_all_accounts()
+        await personal.manager.stop_all_accounts()
         await personal.bridge.aclose()
         await rt.close()
         log.info("worker stopped")

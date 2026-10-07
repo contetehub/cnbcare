@@ -75,8 +75,6 @@ class MemorySettings:
         if current.version != patch.version:
             raise DomainError(ErrorCode.VERSION_CONFLICT, "Cài đặt kênh đã được người khác thay đổi.")
         changes: dict[str, object] = {}
-        if patch.enabled is not None:
-            changes["enabled"] = patch.enabled
         if patch.daily_cap is not None:
             changes["daily_cap"] = patch.daily_cap
         updated = replace(current, version=current.version + 1, updated_at=datetime.now(UTC), **changes)  # type: ignore[arg-type]
@@ -199,20 +197,15 @@ class TestRig:
     batched: list[Batched]
     denied: set[Permission]
     asked: list[Permission]
-    flag: dict[str, bool]
     listeners_called: list[tuple[UUID, str, str]]
 
     __test__ = False  # not a pytest class
-
-    def set_flag(self, value: bool) -> None:
-        self.flag["on"] = value
 
 
 def build_test_rig(
     *,
     accounts: list[AccountConfig] | None = None,
-    channel_enabled: bool = True,
-    flag: bool = True,
+    channel_row: bool = True,
     clinic_id: UUID = FAKE_CLINIC_ID,
 ) -> TestRig:
     """The ``C2Services`` container over fakes, plus handles on every fake. Install ``rig.services`` as
@@ -222,15 +215,14 @@ def build_test_rig(
     bridge = FakeBridge()
     registry = InMemoryChannelRegistry()
     settings = MemorySettings()
-    if channel_enabled:
+    if channel_row:
         settings.rows[ChannelKind.ZALO_PERSONAL] = replace(
-            default_settings(ChannelKind.ZALO_PERSONAL), enabled=True, version=1
+            default_settings(ChannelKind.ZALO_PERSONAL), version=1
         )
     friends = MemoryFriends()
     audit = RecordingAudit()
     conversation = FakeConversation()
     batched: list[Batched] = []
-    flag_box = {"on": flag}
     denied: set[Permission] = set()
     asked: list[Permission] = []
     blocked_calls: list[tuple[UUID, str, str]] = []
@@ -242,7 +234,6 @@ def build_test_rig(
         bridge=bridge,
         registry=registry,
         policy_reader=settings,
-        flag_enabled=lambda: flag_box["on"],
         bridge_secret=lambda: BRIDGE_SECRET,
     )
 
@@ -327,7 +318,6 @@ def build_test_rig(
         )
 
     services = C2Services(
-        flag_enabled=lambda: flag_box["on"],
         bridge_secret=lambda: BRIDGE_SECRET,
         authorize=authorize,
         accounts=account_store,
@@ -354,6 +344,5 @@ def build_test_rig(
         batched=batched,
         denied=denied,
         asked=asked,
-        flag=flag_box,
         listeners_called=blocked_calls,
     )

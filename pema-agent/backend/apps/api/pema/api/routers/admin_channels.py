@@ -4,11 +4,8 @@ The kill switch is the instant emergency stop of proactive sends: the row of ``c
 is updated
 (every process reads it again on its next send, no cache) AND the bridge is told at once (it enforces the
 switch on
-its own, as a second layer). Both writes are audited. Turning the channel flag ``enabled`` off stops
-every account
-of the personal channel and drops the credentials from the bridge's memory (the stored encrypted
-credential stays,
-so switching it on again needs no new QR scan unless Zalo logged the account out).
+its own, as a second layer). Both writes are audited. Since package Z1 the channels have no on/off switch:
+``enabled`` is reported as true and an ``enabled`` sent in an update is ignored.
 """
 
 from __future__ import annotations
@@ -32,7 +29,7 @@ log = create_logger("admin.channels")
 def to_out(settings: ChannelSettings) -> ChannelSettingsOut:
     return ChannelSettingsOut(
         channel=settings.channel,
-        enabled=settings.enabled,
+        enabled=True,
         kill_switch_on=settings.kill_switch_on,
         kill_switch_reason=settings.kill_switch_reason,
         kill_switch_changed_at=settings.kill_switch_changed_at,
@@ -76,20 +73,7 @@ async def update_channel(
 ) -> ChannelSettingsOut:
     services = get_c2(request)
     ctx = await services.authorize(request, Permission.ADMIN_CHANNELS)
-    before = await services.settings.get(ctx.clinic_id, channel)
-    updated = await services.settings.update(ctx, channel, body)
-
-    if channel is ChannelKind.ZALO_PERSONAL and body.enabled is not None and body.enabled != before.enabled:
-        if not body.enabled:
-            # The flag is the "off means no traffic" switch: stop everything NOW.
-            await services.manager.stop_all_accounts()
-        else:
-            # Nothing starts without a stored credential (a QR scan); an account that has one comes back.
-            try:
-                await services.manager.start_all_accounts()
-            except Exception as err:
-                log.error("starting the personal accounts after enabling the channel failed", err=err)
-    return to_out(updated)
+    return to_out(await services.settings.update(ctx, channel, body))
 
 
 @router.post(

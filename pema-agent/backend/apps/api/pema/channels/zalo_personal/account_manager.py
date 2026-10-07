@@ -12,11 +12,9 @@ Forced deviations:
 * zca-js lives in the Node bridge. ``start_account`` hands the stored credential to the bridge
 (``/start``), the
   bridge owns the listener and reconnect. The reconnect planner and the listener moved with it.
-* a process-level flag (``PEMA_ZALO_PERSONAL_ENABLED``) and the clinic switch
-(``channel_setting.enabled``) must
-  both be on, otherwise nothing starts. Nothing starts either without a stored credential, which only a
-  QR scan
-  produces: **the channel is dormant until somebody scans a QR code**.
+* no process flag and no clinic switch gate the start (package Z1: channels are always on). Nothing starts
+  without a stored credential, which only a QR scan produces: **the channel is dormant until somebody scans
+  a QR code**.
 * ``start_account`` does NOT log in again when the bridge already runs the account (``connected``): it
 attaches.
   Every Zalo login is a risk of a lock, and several processes (API, worker) each want a channel object.
@@ -75,7 +73,6 @@ class AccountManager:
         bridge: BridgeGateway,
         registry: InMemoryChannelRegistry,
         policy_reader: ChannelPolicyReader,
-        flag_enabled: Callable[[], bool],
         bridge_secret: Callable[[], str | None],
         counter: ProactiveSendGuard | None = None,
         counter_for: Callable[[UUID], ProactiveSendGuard] | None = None,
@@ -85,7 +82,6 @@ class AccountManager:
         self._bridge = bridge
         self._registry = registry
         self._policy_reader = policy_reader
-        self._flag_enabled = flag_enabled
         self._bridge_secret = bridge_secret
         self._counter = counter
         self._counter_for = counter_for
@@ -139,7 +135,6 @@ class AccountManager:
             account_id=config.id,
             reader=self._policy_reader,
             api=api,
-            flag_enabled=self._flag_enabled,
             counter=self._counter_for(clinic_id) if self._counter_for is not None else self._counter,
         )
         await gate.refresh()
@@ -158,10 +153,6 @@ class AccountManager:
 
     async def start_account(self, clinic_id: UUID, account_id: str) -> None:
         """Start bằng credentials đã lưu - dùng lúc boot và khi bật lại từ dashboard."""
-        if not self._flag_enabled():
-            raise DomainError(
-                ErrorCode.CHANNEL_UNAVAILABLE, "Tài khoản cá nhân đang bị tắt bằng cờ cấu hình."
-            )
         config = await self._accounts.get_account(clinic_id, account_id)
         if config is None:
             raise DomainError(ErrorCode.NOT_FOUND, f'Account "{account_id}" không tồn tại')
@@ -171,10 +162,6 @@ class AccountManager:
             raise DomainError(ErrorCode.INVALID_STATE, f'Account "{account_id}" không phải tài khoản cá nhân')
 
         policy = await self._policy_reader.get_policy(clinic_id, ChannelKind.ZALO_PERSONAL)
-        if not policy.enabled:
-            raise DomainError(
-                ErrorCode.CHANNEL_UNAVAILABLE, "Kênh Zalo cá nhân đang tắt trong cài đặt phòng khám."
-            )
         kill = KillSwitchState(on=policy.kill_switch_on, scope="proactive", reason=policy.kill_switch_reason)
 
         # The bridge may already hold a live session (another process started it, or the QR login just ended):
@@ -223,9 +210,6 @@ class AccountManager:
     async def start_all_accounts(self) -> None:
         """Không account nào chạy vẫn KHÔNG chết: dashboard cần sống để user thêm account + quét QR ngay trên
         web."""
-        if not self._flag_enabled():
-            log.info("Tài khoản cá nhân tắt bằng cờ - không khởi động account nào")
-            return
         configured = [
             a
             for a in await self._accounts.list_all_enabled_accounts()

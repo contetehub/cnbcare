@@ -111,7 +111,6 @@ class ThreadStatusReader(Protocol):
 class ChannelPolicy:
     """One row of ``clinic_agent.channel_policy`` (the clinic-wide switchboard per channel kind)."""
 
-    enabled: bool
     kill_switch_on: bool
     daily_cap: int | None
     send_window_start: str | None

@@ -78,21 +78,20 @@ async function errorOf(response: Response) {
   return { status: response.status, kind: body.error?.kind, code: body.error?.code, body };
 }
 
-describe("app: health and the disabled flag", () => {
-  it("health_is_unsigned_and_returns_only_ok_enabled_and_the_account_count", async () => {
+describe("app: health", () => {
+  it("health_is_unsigned_and_returns_only_ok_and_the_account_count", async () => {
     const { bridge } = build();
 
     const response = await bridge.app.request("/health");
 
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ok: true, enabled: true, accounts: 0 });
+    assert.deepEqual(await response.json(), { ok: true, accounts: 0 });
   });
 
   it("health_counts_the_accounts_that_are_not_stopped", async () => {
     const { bridge, sender } = await running();
     assert.deepEqual(await (await bridge.app.request("/health")).json(), {
       ok: true,
-      enabled: true,
       accounts: 1,
     });
     await sender.post("/v1/accounts/acc-1/stop", {});
@@ -100,33 +99,6 @@ describe("app: health and the disabled flag", () => {
       ((await (await bridge.app.request("/health")).json()) as { accounts: number }).accounts,
       0,
     );
-  });
-
-  it("a_disabled_bridge_answers_503_bridge_disabled_for_every_route_and_never_calls_zalo", async () => {
-    const { bridge, gateway, sender } = build({ enabled: false, secret: "" });
-
-    const routes = [
-      sender.post("/v1/accounts/acc-1/start", startBody),
-      sender.get("/v1/accounts"),
-      sender.post("/v1/accounts/acc-1/send", sendBody()),
-      sender.post("/v1/accounts/acc-1/login/qr", {}),
-      sender.post("/v1/kill-switch", { on: true }),
-      bridge.app.request("/v1/accounts"),
-    ];
-    const results = await Promise.all(routes.map(async (pending) => errorOf(await pending)));
-
-    results.forEach((result) => {
-      assert.equal(result.status, 503);
-      assert.equal(result.kind, "bridge_disabled");
-    });
-    assert.equal(gateway.loginCalls.length, 0);
-    assert.equal(gateway.qrControls.length, 0);
-  });
-
-  it("a_disabled_bridge_still_serves_health_with_enabled_false", async () => {
-    const { bridge } = build({ enabled: false, secret: "" });
-    const response = await bridge.app.request("/health");
-    assert.deepEqual(await response.json(), { ok: true, enabled: false, accounts: 0 });
   });
 });
 

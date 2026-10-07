@@ -17,7 +17,6 @@ export type AppContext = Context<AppEnv>;
 export type ErrorKind =
   | "zalo_rejected"
   | "transport"
-  | "bridge_disabled"
   | "kill_switch"
   | "rate_limited"
   | "blocked"
@@ -28,7 +27,6 @@ export type ErrorKind =
 const STATUS_BY_KIND: Readonly<Record<ErrorKind, number>> = {
   zalo_rejected: 502,
   transport: 502,
-  bridge_disabled: 503,
   kill_switch: 409,
   rate_limited: 429,
   blocked: 409,
