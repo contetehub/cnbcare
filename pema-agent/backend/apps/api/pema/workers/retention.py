@@ -97,8 +97,7 @@ def main_cli() -> None:
     config = get_settings()
     configure_logging(
         config.log_level,
-        file_enabled=config.log_file_enabled,
-        log_dir=config.log_dir,
+        log_dir=config.log_dir / "retention",
         keep_days=config.log_file_keep_days,
     )
     sys.exit(asyncio.run(run_cli(settings=config)))

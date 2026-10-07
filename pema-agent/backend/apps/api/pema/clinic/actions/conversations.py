@@ -11,7 +11,8 @@ here. Rules:
   in a second one (``outbound.deliver_queued_message``). ``Idempotency-Key`` is stored as the message's
   ``update_id`` (``staff:<key>``), so the unique index of ``clinic.message`` makes a retry return the first
   message instead of sending twice;
-* a proactive reply needs a linked patient with a granted messaging consent;
+* a proactive reply is allowed on a conversation with no patient; on a linked patient it is refused only
+  when the newest messaging consent says ``granted = false`` (no row = allowed, owner decision 2026-10-07);
 * package O, step O2: only the holder of a thread replies (``thread_locked`` 409 otherwise); the first
   reply on an unassigned thread claims it; a change of "Phụ trách" is an assignment (history, outbox
   notice, live event).
@@ -385,7 +386,7 @@ async def list_messages(
     return Page[MessageOut](items=items, total=total, limit=limit, offset=offset)
 
 
-async def _messaging_consented(session: AsyncSession, ctx: ActionContext, patient_id: UUID) -> bool:
+async def _messaging_refused(session: AsyncSession, ctx: ActionContext, patient_id: UUID) -> bool:
     newest = await session.scalar(
         select(Consent.granted)
         .where(
@@ -396,7 +397,7 @@ async def _messaging_consented(session: AsyncSession, ctx: ActionContext, patien
         .order_by(Consent.created_at.desc(), Consent.id.desc())
         .limit(1)
     )
-    return bool(newest)
+    return newest is False
 
 
 async def send_message(
@@ -433,16 +434,14 @@ async def send_message(
             # the send lock (O2): the row is locked, so a takeover that is being applied waits for this send
             # to finish, and the next send of the old holder is refused
             claimed = await enforce_reply_lock(session, ctx, conv)
-            if payload.proactive:
-                if conv.patient_id is None:
-                    raise DomainError(
-                        ErrorCode.IDENTITY_NOT_VERIFIED,
-                        "Chưa xác minh bệnh nhân của hội thoại này nên không nhắn chủ động.",
-                    )
-                if not await _messaging_consented(session, ctx, conv.patient_id):
-                    raise DomainError(
-                        ErrorCode.CONSENT_REQUIRED, "Bệnh nhân chưa đồng ý nhận tin nhắn từ phòng khám."
-                    )
+            if (
+                payload.proactive
+                and conv.patient_id is not None
+                and await _messaging_refused(session, ctx, conv.patient_id)
+            ):
+                raise DomainError(
+                    ErrorCode.CONSENT_REQUIRED, "Bệnh nhân đã từ chối nhận tin nhắn từ phòng khám."
+                )
             row = Message(
                 clinic_id=ctx.clinic_id,
                 conversation_id=conv.id,

@@ -54,7 +54,6 @@ def create_app(*, runtime: Runtime | None = None, bot_client_factory: ClientFact
     settings = get_settings()
     configure_logging(
         settings.log_level,
-        file_enabled=settings.log_file_enabled,
         log_dir=settings.log_dir,
         keep_days=settings.log_file_keep_days,
     )

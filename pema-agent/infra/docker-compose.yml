@@ -13,9 +13,9 @@
 #   profile proxy         Caddy reverse proxy (TLS, security headers) plus the dashboard behind it. The only service
 #                         that publishes 80/443. Run it with the override file docker-compose.proxy.yml, which turns
 #                         the loopback ports of api and frontend into `expose` (see infra/README.md, "Reverse proxy").
-#   profile ollama        TẠM TẮT LLM LOCAL (2026-10-02): the `ollama` and `ollama-pull` services are commented out
-#                         at the end of this file. Ollama with an NVIDIA GPU, or natively on the GPU PC
-#                         (see infra/ubuntu/HUONG-DAN-UBUNTU.md).
+#   (no profile)          `ollama` + `ollama-pull` (Z5): the embedding endpoint of the knowledge base (bge-m3, CPU by
+#                         default; the GPU block is commented in the service). Chat LLM stays a third-party API;
+#                         the local chat model is still paused (commented in `ollama-pull`).
 #   profile app           worker + frontend together (convenience)
 #
 # Run from pema-agent/ (the Makefile does this):
@@ -38,7 +38,6 @@ x-backend-build: &backend-build
 x-backend-env: &backend-env
   PEMA_ENVIRONMENT: ${PEMA_ENVIRONMENT:-prod}
   PEMA_LOG_LEVEL: ${PEMA_LOG_LEVEL:-INFO}
-  PEMA_LOG_FILE_ENABLED: ${PEMA_LOG_FILE_ENABLED:-false}
   PEMA_LOG_FILE_KEEP_DAYS: ${PEMA_LOG_FILE_KEEP_DAYS:-14}
   PEMA_DATA_DIR: /var/lib/pema
   # The one clinic of this installation (single tenant). Name: shown in the dashboard, used only when the database has
@@ -61,12 +60,11 @@ x-backend-env: &backend-env
   # Zalo Bot API: `polling` (the worker listens) or `webhook` (the API listens; needs the public https URL).
   PEMA_ZALO_BOT_MODE: ${PEMA_ZALO_BOT_MODE:-polling}
   PEMA_ZALO_BOT_WEBHOOK_BASE_URL: ${PEMA_ZALO_BOT_WEBHOOK_BASE_URL:-}
-  # Knowledge-base embeddings (bge-m3 through an OpenAI-compatible endpoint). Off = keyword search only.
-  # TẠM TẮT LLM LOCAL (2026-10-02): bge-m3 runs on the local Ollama, so embeddings default to off (keyword
-  # search, as in zalo-agent). Re-enable: default `true` and uncomment the two lines below.
-  PEMA_EMBEDDING_ENABLED: ${PEMA_EMBEDDING_ENABLED:-false}
-  # PEMA_EMBEDDING_BASE_URL: ${PEMA_EMBEDDING_BASE_URL:-http://ollama:11434/v1}
-  # PEMA_EMBEDDING_MODEL: ${PEMA_EMBEDDING_MODEL:-bge-m3}
+  # Knowledge-base embeddings (bge-m3 through an OpenAI-compatible endpoint), always on. The `ollama` service of
+  # this stack answers; api and worker do NOT wait for it: while it is down or still pulling the model, search
+  # uses keywords and chunks are stored without a vector (the worker fills them in later).
+  PEMA_EMBEDDING_BASE_URL: ${PEMA_EMBEDDING_BASE_URL:-http://ollama:11434/v1}
+  PEMA_EMBEDDING_MODEL: ${PEMA_EMBEDDING_MODEL:-bge-m3}
   PEMA_CRM_RUNNER_INTERVAL_SECONDS: ${PEMA_CRM_RUNNER_INTERVAL_SECONDS:-900}
 
 # Data retention (pema.retention; the periods are the clinic owner's decision, defaults as in the code: 0 keeps
@@ -210,6 +208,8 @@ services:
       - "${PEMA_API_BIND:-127.0.0.1}:${PEMA_API_PORT:-8000}:8000"
     volumes:
       - pema-data:/var/lib/pema
+      # log files (always on): own volume, so they survive `docker compose down` and an image rebuild
+      - pema-logs:/var/lib/pema/logs
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)"]
       interval: 10s
@@ -234,6 +234,7 @@ services:
     command: ["python", "-m", "pema.workers.main"]
     volumes:
       - pema-data:/var/lib/pema
+      - pema-logs:/var/lib/pema/logs
 
   frontend:
     profiles: ["frontend", "app", "proxy"]
@@ -327,63 +328,50 @@ services:
       retries: 6
       start_period: 15s
 
-  # TẠM TẮT LLM LOCAL (2026-10-02): local LLM services. Re-enable: remove the leading `# ` of this block and
-  # of the `ollama-models` volume, then `make up-ollama`.
-  # ollama:
-  #   profiles: ["ollama"]
-  #   image: ollama/ollama:${PEMA_OLLAMA_TAG:-latest}
-  #   restart: unless-stopped
-  #   environment:
-  #     OLLAMA_HOST: 0.0.0.0:11434
-  #     OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
-  #     OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-2}
-  #     OLLAMA_MAX_LOADED_MODELS: ${OLLAMA_MAX_LOADED_MODELS:-2}
-  #     OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-16384}
-  #     OLLAMA_FLASH_ATTENTION: "1"
-  #     OLLAMA_KV_CACHE_TYPE: ${OLLAMA_KV_CACHE_TYPE:-q8_0}
-  #   # Needs the NVIDIA Container Toolkit on the host (see the Ubuntu guide). Without a GPU, drop this block.
-  #   deploy:
-  #     resources:
-  #       reservations:
-  #         devices:
-  #           - driver: nvidia
-  #             count: all
-  #             capabilities: [gpu]
-  #   ports:
-  #     - "${PEMA_OLLAMA_BIND:-127.0.0.1}:${PEMA_OLLAMA_PORT:-11434}:11434"
-  #   volumes:
-  #     - ollama-models:/root/.ollama
-  #   healthcheck:
-  #     test: ["CMD", "ollama", "list"]
-  #     interval: 15s
-  #     timeout: 10s
-  #     retries: 10
-  #     start_period: 20s
-  #
-  # # One-shot: download the chat and embedding models into the ollama volume.
-  # ollama-pull:
-  #   profiles: ["ollama"]
-  #   image: ollama/ollama:${PEMA_OLLAMA_TAG:-latest}
-  #   restart: "no"
-  #   depends_on:
-  #     ollama:
-  #       condition: service_healthy
-  #   environment:
-  #     OLLAMA_HOST: http://ollama:11434
-  #     PEMA_LLM_MODEL_PULL: ${PEMA_LLM_MODEL_PULL:-hf.co/Qwen/Qwen3-8B-GGUF:Q5_K_M}
-  #     PEMA_EMBED_MODEL_PULL: ${PEMA_EMBED_MODEL_PULL:-bge-m3}
-  #     OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-16384}
-  #   # Also creates the short alias `pema-chat` with an explicit num_ctx: without it Ollama loads the GGUF's own
-  #   # (very large) context and spills layers to the CPU on a 12 GB card (measured, see the Ubuntu guide).
-  #   entrypoint:
-  #     - /bin/sh
-  #     - -c
-  #     - |
-  #       set -e
-  #       ollama pull "$$PEMA_LLM_MODEL_PULL"
-  #       ollama pull "$$PEMA_EMBED_MODEL_PULL"
-  #       { echo "FROM $$PEMA_LLM_MODEL_PULL"; echo "PARAMETER num_ctx $$OLLAMA_CONTEXT_LENGTH"; } > /tmp/Modelfile
-  #       ollama create pema-chat -f /tmp/Modelfile
+  # Embedding endpoint of the knowledge base (Z5): Ollama serving bge-m3 (1024 dimensions) on the CPU. No profile: it
+  # starts with `docker compose up --build`. The chat model is NOT served here: the agent uses a third-party LLM API
+  # (Providers page, LLM_* in .env); a local chat model stays paused.
+  # GPU (RTX machine): remove the leading `# ` of the `deploy` block; it needs the NVIDIA Container Toolkit.
+  ollama:
+    image: ollama/ollama:${PEMA_OLLAMA_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+    ports:
+      - "${PEMA_OLLAMA_BIND:-127.0.0.1}:${PEMA_OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  # One-shot: download the embedding model into the ollama volume (about 1.2 GB the first time, then a no-op).
+  # api and worker do not wait for it. If it fails (offline machine) run `docker compose up -d ollama-pull` again.
+  ollama-pull:
+    image: ollama/ollama:${PEMA_OLLAMA_TAG:-latest}
+    restart: "no"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      PEMA_EMBED_MODEL_PULL: ${PEMA_EMBED_MODEL_PULL:-bge-m3}
+    entrypoint: ["/bin/sh", "-c", "ollama pull \"$$PEMA_EMBED_MODEL_PULL\""]
+    # TẠM TẮT LLM LOCAL (2026-10-02): the chat model pull and the `pema-chat` alias stay paused. To bring them back, add
+    # PEMA_LLM_MODEL_PULL (hf.co/Qwen/Qwen3-8B-GGUF:Q5_K_M) and OLLAMA_CONTEXT_LENGTH to the environment and, in the
+    # entrypoint, `ollama pull "$$PEMA_LLM_MODEL_PULL"` plus a Modelfile (`FROM ...`, `PARAMETER num_ctx ...`) for
+    # `ollama create pema-chat -f /tmp/Modelfile` (see infra/scripts/pull-models.sh).
 
 # `default` joins postgres, redis, migrate, worker, the bridge and everything else (unchanged). `edge` is the only
 # network Caddy is on: api and frontend are on both, nothing else is on it. Its fixed subnet lets the API name the
@@ -404,4 +392,5 @@ volumes:
   pema-data:
   caddy-data:
   caddy-config:
-  # ollama-models:  # TẠM TẮT LLM LOCAL (2026-10-02)
+  pema-logs:
+  ollama-models:

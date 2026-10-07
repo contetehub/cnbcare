@@ -30,9 +30,8 @@ class Settings(BaseSettings):
 
     environment: str = "dev"
 
-    # logging (LOG_LEVEL, LOG_FILE_ENABLED, LOG_FILE_KEEP_DAYS of env.ts)
+    # logging (LOG_LEVEL, LOG_FILE_KEEP_DAYS of env.ts). Log files are always written to ``log_dir`` (Z5).
     log_level: str = "INFO"
-    log_file_enabled: bool = False
     log_file_keep_days: int = 14
     data_dir: Path = Path(".local/data")
     """Local data (logs, temp files). Never committed (``.local/`` is git-ignored)."""
@@ -123,6 +122,10 @@ class Settings(BaseSettings):
 
     @property
     def log_dir(self) -> Path:
+        """Log files are always written (Z5). The API writes ``bot.log`` here (the logs page reads this
+        directory); the worker, the standalone KB ingest worker and the retention CLI write to the
+        sub-directories ``worker``, ``kb-ingest`` and ``retention``, so two processes never rotate the same
+        file at midnight."""
         return self.data_dir / "logs"
 
 

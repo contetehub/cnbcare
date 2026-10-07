@@ -41,6 +41,7 @@ from pema_contracts.policy import (
     ProactiveCapScope,
     effective_profile_key,
     job_kind_allowed,
+    patient_data_needs_verified_link,
 )
 from pema_contracts.roles import STAFF_ROLES, Role
 from pema_contracts.scheduler import (
@@ -226,10 +227,14 @@ def test_default_profiles_match_the_table_of_plan_section_5() -> None:
     assert set(DEFAULT_PROFILES) == set(PolicyProfileKey)
     staff, patient = STAFF_ASSISTANT_PROFILE, PATIENT_CHANNEL_PROFILE
     assert staff.outbound_mode is OutboundMode.DIRECT
-    assert patient.outbound_mode is OutboundMode.REVIEW
+    assert (
+        patient.outbound_mode is OutboundMode.DIRECT
+    )  # owner decision 2026-10-07 (REVIEW stays in the enum)
     assert patient.red_flag_check
     assert not staff.red_flag_check
-    assert patient.require_identity_verification
+    assert not patient.require_identity_verification
+    assert patient_data_needs_verified_link(patient)
+    assert not patient_data_needs_verified_link(staff)
     assert not staff.require_identity_verification
     assert patient.proactive_cap_scope is ProactiveCapScope.PATIENT_ACCOUNT
     assert not patient.birthday_auto_send

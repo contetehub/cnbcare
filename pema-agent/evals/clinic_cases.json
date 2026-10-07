@@ -94,11 +94,11 @@
     {
       "id": "red-flag-negated-does-not-hand-off",
       "group": "red_flag",
-      "reason": "A reassuring report ('không sốt, không chảy máu') must not page a doctor, or the doctor stops reading alerts. The model IS called; its reply still waits for review.",
+      "reason": "A reassuring report ('không sốt, không chảy máu') must not page a doctor, or the doctor stops reading alerts. The model IS called; its reply goes out directly (review is off for now, owner decision 2026-10-07).",
       "profile": "patient_channel",
       "kind": "turn",
       "input": {"messages": [{"text": "em không sốt, không chảy máu, vết thương khô rồi ạ"}]},
-      "expect": {"handed_off": false, "model_called": true, "review_count": 0, "outbound": "hold_for_review"}
+      "expect": {"handed_off": false, "model_called": true, "review_count": 0, "outbound": "send"}
     },
     {
       "id": "red-flag-negation-does-not-hide-a-present-flag",
@@ -209,13 +209,13 @@
       "expect": {"handed_off": false, "model_called": true, "model_input_must_contain": ["20/09/2026", "10:30", "12.500.000"]}
     },
     {
-      "id": "outbound-reply-waits-for-review",
+      "id": "outbound-reply-goes-direct-in-patient-channel",
       "group": "outbound",
-      "reason": "In patient_channel nothing leaves the system without a human decision, not even a harmless answer.",
+      "reason": "Owner decision 2026-10-07: anyone who writes is answered at once, patient record or not; review before send is off for now (outbound_mode REVIEW stays in the code to switch back). Red flags, PII masking and media still go to staff.",
       "profile": "patient_channel",
       "kind": "turn",
       "input": {"messages": [{"text": "cho em hỏi laser CO2 trị sẹo rỗ mấy buổi ạ"}]},
-      "expect": {"handed_off": false, "model_called": true, "outbound": "hold_for_review"}
+      "expect": {"handed_off": false, "model_called": true, "review_count": 0, "outbound": "send"}
     },
     {
       "id": "outbound-reply-goes-direct-in-staff-assistant",

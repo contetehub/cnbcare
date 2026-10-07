@@ -32,7 +32,7 @@ help:
 	@echo "up / down      start / stop postgres, redis, migrate, api (profiles: worker, frontend; the Zalo bridge starts with the stack)"
 	@echo "up-app         up + worker + frontend"
 	@echo "up-proxy       stack behind Caddy (profile proxy + worker + docker-compose.proxy.yml); down-proxy stops it"
-	@echo "               LLM = third-party API (LLM_* in infra/.env); local Ollama is paused"
+	@echo "               LLM = third-party API (LLM_* in infra/.env); Ollama serves embeddings only"
 	@echo "retention-dry-run  python -m pema.workers.retention --dry-run in the api and worker containers (counts, deletes nothing)"
 	@echo "db-migrate     roles + alembic upgrade heads inside the compose network (one-shot migrate service); checks and prints the one clinic"
 	@echo "db-bootstrap   only the role/password bootstrap, from the host (needs psql); rotates passwords"
@@ -93,10 +93,8 @@ up:
 up-app:
 	$(COMPOSE) --profile app up -d --build
 
-# TẠM TẮT LLM LOCAL (2026-10-02): re-enable together with the `ollama` services in infra/docker-compose.yml
-# (and add up-ollama back to .PHONY).
-# up-ollama:
-# 	$(COMPOSE) --profile ollama up -d
+# The `ollama` service (embeddings, Z5) has no profile: `make up` starts it with the rest. The local CHAT model is
+# still paused (TẠM TẮT LLM LOCAL 2026-10-02): see the comment in `ollama-pull` of infra/docker-compose.yml.
 
 # The stack behind Caddy (infra/README.md "Reverse proxy"). Needs infra/.env with PEMA_PROXY_TLS and PEMA_PUBLIC_DOMAIN.
 up-proxy:

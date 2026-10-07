@@ -164,9 +164,8 @@ class Runtime:
         await self.db.dispose()
 
 
-def _embedder_from_env() -> EmbeddingClient | None:
-    config = EmbeddingSettings()
-    return OllamaEmbeddingClient(config) if config.enabled else None
+def _embedder_from_env() -> EmbeddingClient:
+    return OllamaEmbeddingClient(EmbeddingSettings())
 
 
 async def _download_for_engine(url: str) -> EngineStoredImage | None:

@@ -175,12 +175,14 @@ def tool_capability_section(available: Sequence[ToolSpec]) -> str:
 CHUA_XAC_MINH_DANH_TINH = (
     "Danh tính của người đang nhắn CHƯA được xác minh với hồ sơ của phòng khám (policy hồ sơ bệnh nhân). "
     "Tuyệt đối không nhắc tên, lịch hẹn, thuốc hay thông tin điều trị cụ thể của ai; chỉ trả lời thông tin "
-    "chung của phòng khám. Nếu họ hỏi chuyện cá nhân (lịch của tôi, thuốc của tôi, kết quả của tôi), hãy "
-    "lịch sự mời họ cho biết số điện thoại đã đăng ký tại phòng khám hoặc mã xác nhận do lễ tân gửi, để "
-    "nhân viên xác minh rồi mới trao đổi tiếp. Không tự xác nhận hộ."
+    "chung của phòng khám (dịch vụ, giá, giờ mở cửa, cách đặt lịch) và không khẳng định điều gì về sức khỏe "
+    "riêng của họ khi bạn không thấy hồ sơ. Nếu họ hỏi chuyện cá nhân (lịch của tôi, thuốc của tôi, kết quả "
+    "của tôi), hãy lịch sự mời họ cho biết số điện thoại đã đăng ký tại phòng khám hoặc mã xác nhận do lễ "
+    "tân gửi, để nhân viên xác minh rồi mới trao đổi tiếp. Không tự xác nhận hộ."
 )
-"""Added to the system prompt of a turn where the profile demands identity verification (``patient_channel``)
-and ``verify_identity`` answered "not verified": the model asks for the way to verify instead of guessing.
+"""Added to the system prompt of a turn under ``patient_channel`` where ``verify_identity`` answered "not
+verified". The sender is still ANSWERED (general questions, booking requests; package Z, 2026-10-07): the
+model only keeps personal data out and asks for the way to verify instead of guessing.
 The linking itself (phone number or one-time code in the patient's message) is ``pema.policy.identity``."""
 
 

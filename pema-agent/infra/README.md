@@ -8,7 +8,7 @@ Branch `feat/single-tenant`: **one system = one clinic** (section below).
 
 ```
 infra/
-  docker-compose.yml        postgres+pgvector, redis, migrate, api  | profiles: worker, frontend, proxy, app (ollama paused); the bridge is part of the stack
+  docker-compose.yml        postgres+pgvector, redis, migrate, api, zalo-personal-bridge | ollama (embeddings) | profiles: worker, frontend, proxy, app
   docker-compose.proxy.yml  override for "behind the proxy": api and frontend stop publishing ports (see Reverse proxy)
   caddy/                    Caddyfile (one host) + modes/{auto,internal,off}.caddy (TLS mode, chosen by PEMA_PROXY_TLS)
   .env.example              every variable, placeholders only (copy to .env, never commit it)
@@ -80,7 +80,12 @@ Without `make` (Windows): the recipes are plain `docker compose -f infra/docker-
 | `frontend` | `frontend`, `app`, `proxy` | Next.js standalone server; route handlers forward `/api/v1` and `/healthz` to `PEMA_API_INTERNAL_URL`, an ordinary runtime variable read on every request (no build argument, no rebuild to change it), healthcheck `/login` | api |
 | `caddy` | `proxy` | Reverse proxy, the only service that publishes 80/443, attached only to the `edge` network (api and frontend); see "Reverse proxy" | api, frontend |
 | `zalo-personal-bridge` | (none, always) | Node 22 + zca-js run by tsx (no build step; tsx is a runtime dependency), internal only (`expose`, never published; listens on 0.0.0.0 inside the container so the API can reach it), healthcheck `/health`, risk of Zalo account lock. No on/off flag (package Z1): it starts with the stack, requires `PEMA_ZALO_BRIDGE_SECRET`, and nothing logs in until a QR scan | |
-| `ollama`, `ollama-pull` | `ollama` | **TẠM TẮT LLM LOCAL (2026-10-02)**: commented out in `docker-compose.yml`; the agent uses a third-party LLM API (`LLM_*` in `.env`). When re-enabled: GPU container + model download; needs the NVIDIA Container Toolkit | |
+| `ollama` | default | Embedding endpoint of the knowledge base only (`bge-m3`, CPU; the GPU `deploy` block is commented for the RTX machine). Port bound to `PEMA_OLLAMA_BIND` (default 127.0.0.1). api and worker do not wait for it: while it is down search uses keywords and the worker fills the missing vectors in later. The chat model is **not** served (TẠM TẮT LLM LOCAL, 2026-10-02): the agent uses a third-party LLM API (`LLM_*` in `.env`) | |
+| `ollama-pull` | default | One-shot: pulls `bge-m3` into the `ollama-models` volume (about 1.2 GB the first time, then nothing to do); rerun `docker compose up -d ollama-pull` after a failed download | ollama |
+
+Logs: files are always written (`PEMA_LOG_FILE_KEEP_DAYS` days kept). The `pema-logs` volume is mounted at
+`/var/lib/pema/logs` in api and worker: the API writes `bot.log` there (the dashboard logs page reads it), the
+worker writes `worker/bot.log` (two processes never rotate the same file).
 
 One image serves `api`, `worker` and `migrate` (`pema-agent-api:${PEMA_IMAGE_TAG}`): multi-stage, uv
 `--locked` install, non-root user (uid 10001), no compiler. `uv sync --locked` fails the build when

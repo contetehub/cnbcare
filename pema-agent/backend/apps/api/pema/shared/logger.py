@@ -5,8 +5,8 @@ Forced deviation: pino (+ pino-pretty, pino-roll) becomes stdlib ``logging``. Th
 kept:
 
 * two destinations at two levels: console at ``LOG_LEVEL``; a daily rotating file at ``trace``/DEBUG
-  level when ``LOG_FILE_ENABLED`` (the file must be COMPLETE: when you need it the incident already
-  happened and you cannot go back and enable debug);
+  level, ALWAYS on (package Z5, 2026-10-07: the file switch is gone; the file must be
+  COMPLETE: when you need it the incident already happened and you cannot go back and enable debug);
 * the fields of the running turn (``account_id``, ``thread_id``, ``turn_id``, see
   ``turn_log_context``) are attached to EVERY line, also from modules that create their own logger;
 * ``err`` goes through ``serialize_error_safely`` (never the raw exception attributes).
@@ -178,13 +178,14 @@ def create_logger(scope: str) -> ScopedLogger:
 def configure_logging(
     level: str = "INFO",
     *,
-    file_enabled: bool = False,
-    log_dir: Path | None = None,
+    log_dir: Path,
     keep_days: int = 14,
 ) -> None:
     """Install the handlers on the ``pema`` logger. Call once at process start.
 
-    Console at ``level``; file (daily rotation, ``keep_days`` files) at DEBUG when ``file_enabled``.
+    Console at ``level``; file ``<log_dir>/bot.log`` (daily rotation, ``keep_days`` files) at DEBUG, always.
+    A ``log_dir`` that cannot be created or opened (read-only disk) must not stop the process: the console
+    handler keeps working and one line on stderr says why the file is missing.
     The root level of the ``pema`` logger is as low as the lowest handler so debug lines are not
     blocked before the file handler sees them.
     """
@@ -203,11 +204,14 @@ def configure_logging(
     root.addHandler(console)
 
     lowest = console_level
-    if file_enabled and log_dir is not None:
+    try:
         log_dir.mkdir(parents=True, exist_ok=True)
         file_handler = logging.handlers.TimedRotatingFileHandler(
             log_dir / "bot.log", when="midnight", backupCount=keep_days, encoding="utf-8", utc=True
         )
+    except OSError as err:
+        sys.stderr.write(f"log file disabled: cannot open the log directory ({type(err).__name__})\n")
+    else:
         file_handler.setLevel(logging.DEBUG)
         file_handler.setFormatter(JsonFormatter())
         file_handler.addFilter(_TurnContextFilter())
