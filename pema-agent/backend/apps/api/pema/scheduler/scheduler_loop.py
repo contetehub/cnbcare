@@ -49,7 +49,7 @@ from pema.scheduler.scheduled_job_cap_guard import conclude_cap_blocked_at_tick
 from pema.scheduler.scheduled_job_record import schedule_of
 from pema.scheduler.session_scope import parse_utc
 from pema.shared.logger import create_logger
-from pema_contracts.policy import OutboundMode
+from pema_contracts.policy import OutboundMode, job_kind_allowed
 from pema_contracts.scheduler import JobKind, JobRunStatus, ScheduledJob, ScheduleKind
 
 log = create_logger("scheduler-loop")
@@ -279,7 +279,11 @@ class SchedulerLoop:
                 cap = await deps.guard.effective_cap(policy, deps.hooks)
                 # Under a ``review`` profile the run only DRAFTS: nothing is sent, so the cap (a limit on sent
                 # messages) does not apply here; it is applied when a person approves and the text goes out.
-                if policy.profile.outbound_mode is not OutboundMode.REVIEW:
+                # The same holds for an ``agent`` job the profile downgrades to a draft (``decide_job``).
+                drafts_only = policy.profile.outbound_mode is OutboundMode.REVIEW or not job_kind_allowed(
+                    policy.profile, job.kind
+                )
+                if not drafts_only:
                     verdict = await deps.guard.check_proactive_daily_cap(
                         job.clinic_id, cap.scope_key, time_zone, now, cap.max_per_day
                     )

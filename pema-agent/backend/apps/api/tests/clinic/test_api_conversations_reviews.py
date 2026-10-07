@@ -160,17 +160,16 @@ async def test_without_a_wired_channel_the_reply_stays_queued_and_a_rejection_is
     assert broken.json()["error_code"] == "channel_unavailable"
 
 
-async def test_a_proactive_reply_needs_a_linked_patient_with_messaging_consent(
+async def test_a_proactive_reply_is_refused_only_by_an_explicit_messaging_refusal(
     client_factory: ClientFactory, world: SeedResult, db: ClinicDatabase, app: Any
 ) -> None:
     app.state.outbound_delivery = FakeOutboundDelivery()
     cs = await client_factory("cs.maianh")
     stranger = await record_inbound(db, world, uid=f"stranger-{uuid4().hex[:8]}")
-    refused = await cs.post(
+    allowed = await cs.post(
         f"/api/v1/conversations/{stranger.conversation_id}/messages", json={"text": "x", "proactive": True}
     )
-    assert refused.status_code == 409
-    assert refused.json()["error"]["code"] == "identity_not_verified"
+    assert allowed.status_code == 201, allowed.text  # no patient on the conversation: no consent to look up
     linked = await record_inbound(db, world)  # P025 has a messaging consent in the seed
     ok = await cs.post(
         f"/api/v1/conversations/{linked.conversation_id}/messages",

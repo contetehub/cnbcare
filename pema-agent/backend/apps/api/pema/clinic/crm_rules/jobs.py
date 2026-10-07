@@ -51,7 +51,13 @@ from pema.clinic.crm_rules.rules import RuleConfig
 from pema.shared.zone_time import to_iso_z
 from pema_contracts.common import VN_TZ
 from pema_contracts.crm import RuleKey, RuleSendMode, TaskPriority
-from pema_contracts.policy import DEFAULT_PROFILES, OutboundMode, PolicyProfile, ProactiveCapScope
+from pema_contracts.policy import (
+    DEFAULT_PROFILES,
+    OutboundMode,
+    PolicyProfile,
+    ProactiveCapScope,
+    ScheduledJobPolicy,
+)
 from pema_contracts.scheduler import CreateScheduledJobInput, JobKind, JobOrigin, OnceSchedule
 
 JOB_CREATED_BY = "crm_rules"
@@ -149,7 +155,12 @@ def _ineligible(
         return JobSkipReason.NO_TEMPLATE
     if rule.send_mode is RuleSendMode.DRAFT_FOR_REVIEW:
         profile = DEFAULT_PROFILES[patient.channel_target.policy_profile]
-        if profile.outbound_mode is not OutboundMode.REVIEW:
+        # A draft reaches review when the profile holds every text (REVIEW) or downgrades an ``agent`` job
+        # to a draft (template-only scheduled jobs, ``patient_channel``); a profile with neither sends it.
+        if (
+            profile.outbound_mode is not OutboundMode.REVIEW
+            and profile.scheduled_jobs is ScheduledJobPolicy.ANY
+        ):
             return JobSkipReason.REVIEW_NOT_AVAILABLE
     return None
 

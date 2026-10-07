@@ -38,6 +38,7 @@ from pema_contracts.policy import (
     PolicyContext,
     effective_profile_key,
     job_kind_allowed,
+    patient_data_needs_verified_link,
 )
 from pema_contracts.scheduler import CreateScheduledJobInput, JobKind, ScheduledJob
 
@@ -80,7 +81,7 @@ async def resolve_policy_context(
         isolated=isolated,
         patient_id=job.patient_id,
     )
-    if not profile.require_identity_verification:
+    if not patient_data_needs_verified_link(profile):
         return base
     status = await deps.hooks.verify_identity(base, account.channel, job.thread_id)
     return replace(

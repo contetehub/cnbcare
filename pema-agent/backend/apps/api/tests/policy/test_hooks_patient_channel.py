@@ -7,6 +7,7 @@ must call the hooks in the same order. Everything is fictional.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -30,6 +31,7 @@ from pema_contracts.policy import (
     JobAction,
     MemorySource,
     OutboundAction,
+    OutboundMode,
     OutboundOrigin,
     PolicyContext,
     PolicyProfileKey,
@@ -459,28 +461,91 @@ async def test_save_memory_is_off_for_patient_content_and_on_for_staff(
 
 
 # ==================================================================================== outbound
+# Owner decision 2026-10-07: ``patient_channel`` sends DIRECT for now. The review machinery stays, so these tests
+# drive it with the same profile switched back to REVIEW (one field, as the comment in ``policy.py`` says).
+REVIEW_CTX = replace(CTX, profile=CTX.profile.model_copy(update={"outbound_mode": OutboundMode.REVIEW}))
+
+
 @pytest.mark.parametrize("origin", list(OutboundOrigin))
 @pytest.mark.parametrize("proactive", [False, True])
-async def test_every_outbound_text_waits_for_review(origin: OutboundOrigin, proactive: bool) -> None:
-    """MỌI tin ra khách (trả lời, tin theo lịch, tool gửi) vào hàng chờ duyệt"""
+async def test_every_outbound_text_is_sent_directly_by_default(
+    origin: OutboundOrigin, proactive: bool
+) -> None:
+    """mặc định (2026-10-07): tin ra khách đi thẳng, không vào hàng chờ duyệt"""
     hooks, _, _ = make_hooks()
     decision = await hooks.on_outbound(CTX, "Dạ mình đặt lịch thứ 7 nhé", proactive=proactive, origin=origin)
+    assert decision.action is OutboundAction.SEND
+
+
+@pytest.mark.parametrize("origin", list(OutboundOrigin))
+@pytest.mark.parametrize("proactive", [False, True])
+async def test_every_outbound_text_waits_for_review_when_the_profile_is_switched_back(
+    origin: OutboundOrigin, proactive: bool
+) -> None:
+    """đặt lại outbound_mode = REVIEW: MỌI tin ra khách (trả lời, tin theo lịch, tool gửi) vào hàng chờ duyệt"""
+    hooks, _, _ = make_hooks()
+    decision = await hooks.on_outbound(
+        REVIEW_CTX, "Dạ mình đặt lịch thứ 7 nhé", proactive=proactive, origin=origin
+    )
     assert decision.action is OutboundAction.HOLD_FOR_REVIEW
 
 
-async def test_empty_outbound_text_is_dropped() -> None:
-    """tin rỗng bị bỏ, không tạo bản nháp trống"""
+async def test_empty_outbound_text_is_dropped_under_review() -> None:
+    """chế độ duyệt: tin rỗng bị bỏ, không tạo bản nháp trống (chế độ gửi thẳng: nơi gửi bỏ tin rỗng)"""
     hooks, _, _ = make_hooks()
-    decision = await hooks.on_outbound(CTX, "  \n ", proactive=False, origin=OutboundOrigin.TURN_REPLY)
+    decision = await hooks.on_outbound(REVIEW_CTX, "  \n ", proactive=False, origin=OutboundOrigin.TURN_REPLY)
     assert decision.action is OutboundAction.DROP
 
 
-async def test_a_held_turn_reply_is_not_sent_by_the_reference_turn() -> None:
-    """lượt trả lời trả về HOLD_FOR_REVIEW, không phải SEND"""
+async def test_a_turn_reply_is_sent_directly_by_default_and_held_under_review() -> None:
+    """lượt trả lời: SEND mặc định; HOLD_FOR_REVIEW khi profile đặt lại REVIEW"""
     hooks, _, _ = make_hooks()
-    turn = await run_guarded_turn(hooks, CTX, [make_inbound("giá laser")], CountingModel())
+    direct = await run_guarded_turn(hooks, CTX, [make_inbound("giá laser")], CountingModel())
+    assert direct.outbound is not None
+    assert direct.outbound.action is OutboundAction.SEND
+    turn = await run_guarded_turn(hooks, REVIEW_CTX, [make_inbound("giá laser")], CountingModel())
     assert turn.outbound is not None
     assert turn.outbound.action is OutboundAction.HOLD_FOR_REVIEW
+
+
+# ============================================================ open conversations (package Z, step Z2)
+async def test_a_stranger_is_answered_directly_with_no_review_and_no_identity_item() -> None:
+    """người lạ (chưa có hồ sơ, chưa liên kết): mô hình được gọi, trả lời đi thẳng, không có mục duyệt nào"""
+    hooks, actions, gw = make_hooks()
+    model = CountingModel()
+    turn = await run_guarded_turn(
+        hooks, CTX, [make_inbound("cho em hỏi giá laser", sender_id="stranger-1")], model
+    )
+    assert CTX.identity_verified is False
+    assert CTX.patient_id is None
+    assert model.calls == 1
+    assert turn.handed_off is False
+    assert turn.outbound is not None
+    assert turn.outbound.action is OutboundAction.SEND
+    assert not actions.review_items
+    assert not gw.verified
+
+
+async def test_a_red_flag_from_a_stranger_still_goes_to_staff_without_calling_the_model() -> None:
+    """an toàn giữ nguyên: cờ đỏ của người lạ chuyển bác sĩ TRƯỚC khi gọi LLM, kể cả khi không cần xác minh"""
+    hooks, actions, _ = make_hooks()
+    model = CountingModel()
+    turn = await run_guarded_turn(hooks, CTX, [make_inbound("em khó thở quá", sender_id="stranger-1")], model)
+    assert model.calls == 0
+    assert turn.handed_off is True
+    assert turn.hand_off_reason == "red_flag"
+    [item] = actions.review_items
+    assert item.kind is ReviewKind.TRIAGE_ALERT
+    assert item.patient_ref is None
+
+
+async def test_patient_data_still_needs_a_verified_link_although_a_stranger_is_answered() -> None:
+    """patient_channel không chặn người lạ nhưng vẫn coi dữ liệu bệnh nhân cần liên kết đã xác minh"""
+    hooks, _, _ = make_hooks()
+    assert CTX.profile.require_identity_verification is False
+    status = await hooks.verify_identity(CTX, ChannelKind.ZALO_BOT, "stranger-1")
+    assert status.verified is False
+    assert status.patient_id is None
 
 
 # =================================================================================== scheduled jobs

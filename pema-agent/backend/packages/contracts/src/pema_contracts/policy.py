@@ -152,7 +152,11 @@ STAFF_ASSISTANT_PROFILE = PolicyProfile(
 
 PATIENT_CHANNEL_PROFILE = PolicyProfile(
     key=PolicyProfileKey.PATIENT_CHANNEL,
-    outbound_mode=OutboundMode.REVIEW,
+    # Owner decision 2026-10-07 (package Z): review before send is off "for now", so anyone who writes to a
+    # clinic account is answered directly. ``OutboundMode.REVIEW`` and every hold-for-review branch (review
+    # queue, channel pipeline, scheduler, CRM jobs) stay in the code: to switch review back on, set
+    # ``outbound_mode=OutboundMode.REVIEW`` here (one line).
+    outbound_mode=OutboundMode.DIRECT,
     scheduled_jobs=ScheduledJobPolicy.MESSAGE_FROM_TEMPLATE_ONLY,
     memory_write=MemoryWritePolicy.STAFF_ONLY,
     disabled_tool_keys=MEDIA_AND_WEB_TOOL_KEYS,
@@ -162,13 +166,26 @@ PATIENT_CHANNEL_PROFILE = PolicyProfile(
     proactive_cap_scope=ProactiveCapScope.PATIENT_ACCOUNT,
     marketing_opt_out_blocks_marketing=True,
     birthday_auto_send=False,
-    require_identity_verification=True,
+    # Owner decision 2026-10-07 (package Z): a stranger needs no patient record to be answered. Patient data
+    # is still given only for a VERIFIED link: each clinic tool resolves the patient per call and refuses
+    # politely without one (see ``patient_data_needs_verified_link``).
+    require_identity_verification=False,
 )
 
 DEFAULT_PROFILES: dict[PolicyProfileKey, PolicyProfile] = {
     PolicyProfileKey.STAFF_ASSISTANT: STAFF_ASSISTANT_PROFILE,
     PolicyProfileKey.PATIENT_CHANNEL: PATIENT_CHANNEL_PROFILE,
 }
+
+
+def patient_data_needs_verified_link(profile: PolicyProfile) -> bool:
+    """May this profile name a patient, an appointment or a medicine only for a VERIFIED link?
+
+    Always true for ``patient_channel``, whatever ``require_identity_verification`` says: that flag only
+    decides whether a turn is BLOCKED until the sender is linked. The safety rule itself (never another
+    person's data) does not move with it.
+    """
+    return profile.key is PolicyProfileKey.PATIENT_CHANNEL or profile.require_identity_verification
 
 
 def effective_profile_key(

@@ -505,11 +505,21 @@ async def test_the_first_reply_on_an_unassigned_thread_claims_it(
 async def test_a_refused_send_does_not_claim_the_thread(
     db: ClinicDatabase, admin: Engine, world: SeedResult, staff_ctx: Any
 ) -> None:
-    cid = await new_thread(db, admin, world, account=None, linked=False)
-    with pytest.raises(DomainError):
+    cid = await new_thread(db, admin, world, account=None)
+    with admin.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO clinic.consent (id, clinic_id, patient_id, kind, granted, revoked_at, source) "
+                "SELECT :i, clinic_id, patient_id, 'messaging', false, now(), 'test' "
+                "FROM clinic.conversation WHERE id = :c"
+            ),
+            {"i": uuid4(), "c": cid},
+        )
+    with pytest.raises(DomainError) as err:
         await conversations.send_message(
             db, staff_ctx("cs.thu"), cid, MessageCreate(text="Nhắc lịch", proactive=True), delivery=None
         )
+    assert err.value.code is ErrorCode.CONSENT_REQUIRED
     assert holder_of(admin, cid) is None
     assert history(admin, cid) == []
 
