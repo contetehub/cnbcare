@@ -110,7 +110,7 @@ async def test_profiles_lists_both_profiles(wired: tuple[httpx.AsyncClient, _Ser
     keys = [p["key"] for p in resp.json()["profiles"]]
     assert keys == ["staff_assistant", "patient_channel"]
     patient = resp.json()["profiles"][1]
-    assert patient["outbound_mode"] == "review"
+    assert patient["outbound_mode"] == "direct"
     assert patient["pii_mask"] == "required"
     assert "web_fetch" in patient["disabled_tool_keys"]
 

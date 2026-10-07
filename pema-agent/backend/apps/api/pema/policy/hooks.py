@@ -76,6 +76,7 @@ from pema_contracts.policy import (
     ProactiveCap,
     ProactiveCapScope,
     ScheduledJobPolicy,
+    patient_data_needs_verified_link,
 )
 from pema_contracts.review import ReviewItemCreate
 from pema_contracts.roles import ActorType
@@ -229,7 +230,10 @@ class ClinicPolicyHooks:
                 action=BeforeLlmAction.HAND_OFF, reason=REASON_MEDIA if ok else REASON_MEDIA_FLAG_FAILED
             )
 
-        if profile.require_identity_verification and not ctx.identity_verified:
+        # Optional linking: a code or a phone number the sender offers in the message links them to a record.
+        # It never blocks the turn (``require_identity_verification`` is False for ``patient_channel`` since
+        # 2026-10-07) and opens an ``identity_check`` item only when the sender offered a number that matched.
+        if patient_data_needs_verified_link(profile) and not ctx.identity_verified:
             await self._try_identity_link(ctx, inbound)
 
         return await self._masked_decision(ctx, inbound)
@@ -321,9 +325,11 @@ class ClinicPolicyHooks:
             blocked.add(SAVE_MEMORY_TOOL_KEY)
         if profile.key is PolicyProfileKey.PATIENT_CHANNEL:
             blocked.update(k for k in keys if k.startswith(MCP_TOOL_PREFIX))
-        if not profile.require_identity_verification:
+        if not patient_data_needs_verified_link(profile):
             # The clinic tools resolve the patient from a VERIFIED identity; a profile that never verifies
-            # (``staff_assistant``, the original zalo-agent behaviour) has no patient to resolve.
+            # (``staff_assistant``, the original zalo-agent behaviour) has no patient to resolve. The
+            # ``patient_channel`` profile KEEPS them even though it does not require a link to be answered:
+            # each tool resolves the patient per call and refuses politely when there is no verified link.
             blocked.update(CLINIC_TOOL_KEYS)
         return frozenset(k for k in keys if k not in blocked)
 
@@ -405,7 +411,7 @@ class ClinicPolicyHooks:
     async def verify_identity(
         self, ctx: PolicyContext, channel: ChannelKind, external_user_id: str
     ) -> IdentityStatus:
-        if not ctx.profile.require_identity_verification:
+        if not patient_data_needs_verified_link(ctx.profile):
             return IdentityStatus(verified=True)
         try:
             link = await self._actions.resolve_identity(_action_context(ctx), channel, external_user_id)

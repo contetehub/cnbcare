@@ -100,6 +100,22 @@ async def test_patient_channel_agent_job_only_drafts_it_never_sends_and_takes_no
     assert after.run_count == 1, "bản nháp đã giao cho người duyệt: lượt này đã chạy xong"
 
 
+async def test_patient_channel_message_job_sends_the_approved_template_directly_by_default(
+    make_env: EnvMaker,
+) -> None:
+    """patient_channel mặc định (2026-10-07: gửi thẳng): tin theo mẫu đã duyệt đi luôn, không có mục duyệt"""
+    env = make_env(PATIENT)
+    env.add_template("followup-d1", "Chào chị, hôm qua chị đã làm thủ thuật, chị thấy thế nào ạ?")
+    job = await env.make_job(thread_id=THREAD, payload="followup-d1", origin=JobOrigin.CRM_RULE)
+
+    await run(env, job)
+
+    assert len(env.channel.sent) == 1
+    assert env.actions.items == {}
+    assert (await last_run(env, job.id)).status is JobRunStatus.OK
+
+
+@pytest.mark.usefixtures("review_mode")
 async def test_patient_channel_message_job_sends_the_approved_template_body_as_a_draft(
     make_env: EnvMaker,
 ) -> None:
@@ -165,6 +181,7 @@ async def test_patient_channel_marketing_template_is_skipped_for_a_patient_who_o
     assert after.enabled is False
 
 
+@pytest.mark.usefixtures("review_mode")
 async def test_patient_channel_marketing_template_for_a_patient_who_did_not_opt_out_becomes_a_draft(
     make_env: EnvMaker,
 ) -> None:
@@ -180,6 +197,7 @@ async def test_patient_channel_marketing_template_for_a_patient_who_did_not_opt_
     assert env.channel.sent == []
 
 
+@pytest.mark.usefixtures("review_mode")
 async def test_patient_channel_the_same_occurrence_never_creates_two_review_items(make_env: EnvMaker) -> None:
     """patient_channel: chạy lại CÙNG một lượt (retry) trả về cùng mục duyệt - khoá idempotency theo job@mốc"""
     env = make_env(PATIENT)
@@ -193,6 +211,7 @@ async def test_patient_channel_the_same_occurrence_never_creates_two_review_item
     assert next(iter(env.actions.items)) == f"{job.id}@{job.next_run_at}"
 
 
+@pytest.mark.usefixtures("review_mode")
 async def test_patient_channel_a_failing_review_service_counts_as_not_handled_and_retries(
     make_env: EnvMaker,
 ) -> None:
@@ -212,6 +231,7 @@ async def test_patient_channel_a_failing_review_service_counts_as_not_handled_an
     assert "Không tạo được mục chờ duyệt" in (await last_run(env, job.id)).detail
 
 
+@pytest.mark.usefixtures("review_mode")
 async def test_patient_channel_does_not_send_the_daily_cap_notice_to_a_patient(make_env: EnvMaker) -> None:
     """patient_channel: không bao giờ tự nhắn 'đã đủ trần' cho bệnh nhân (mọi tin chủ động đều qua người duyệt)"""
     env = make_env(PATIENT, tuning={"SCHEDULER_MAX_PROACTIVE_PER_DAY": 1})
@@ -382,6 +402,7 @@ async def test_scheduler_port_create_job_for_an_unknown_account_is_not_found(mak
     assert caught.value.code is ErrorCode.NOT_FOUND
 
 
+@pytest.mark.usefixtures("review_mode")
 async def test_scheduler_port_run_trial_under_patient_channel_ends_in_a_review_draft_not_a_send(
     make_env: EnvMaker,
 ) -> None:

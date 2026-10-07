@@ -121,6 +121,7 @@ from pema_contracts.policy import (
     PolicyContext,
     PolicyHooks,
     effective_profile_key,
+    patient_data_needs_verified_link,
 )
 from pema_contracts.tools import AgentTool, ToolContext, ToolGroup, ToolRegistry
 from pema_contracts.turn_errors import AgentTurnError, ProviderErrorKind
@@ -394,9 +395,10 @@ async def _run_turn(
         isolated=isolated,
         request_id=request.request_id,
     )
-    # Identity: only for a turn answering a PERSON, and only when the profile demands it. The tools read the
-    # answer from ``ToolContext.policy`` before they name a patient, an appointment or a medicine.
-    if not isolated and profile.require_identity_verification:
+    # Identity: only for a turn answering a PERSON, and only when the profile keeps patient data behind a
+    # verified link (``patient_channel`` does, though it no longer BLOCKS an unverified sender). The tools
+    # read the answer from ``ToolContext.policy`` before they name a patient, an appointment or a medicine.
+    if not isolated and patient_data_needs_verified_link(profile):
         identity = await deps.policy.verify_identity(ctx, account.channel, latest.sender_id)
         ctx = dataclasses.replace(ctx, identity_verified=identity.verified, patient_id=identity.patient_id)
 
@@ -610,7 +612,7 @@ async def _run_turn(
             isolated,
             registry=deps.tools,
             channel=caps,
-            identity_unverified=profile.require_identity_verification
+            identity_unverified=patient_data_needs_verified_link(profile)
             and not isolated
             and not ctx.identity_verified,
         )

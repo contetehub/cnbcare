@@ -40,7 +40,13 @@ from pema.scheduler.testing import (
 from pema.scheduler.testing_env import ACC, AGENT, Env
 from pema_contracts.agents import AccountConfig, AgentProfile
 from pema_contracts.channel import ChannelCapabilities, ChannelKind
-from pema_contracts.policy import PermissivePolicyHooks, PolicyHooks, PolicyProfileKey
+from pema_contracts.policy import (
+    DEFAULT_PROFILES,
+    OutboundMode,
+    PermissivePolicyHooks,
+    PolicyHooks,
+    PolicyProfileKey,
+)
 from pema_contracts.testing import FakeChannel, InMemoryAccountStore, InMemoryAgentStore, InMemoryThreadLock
 
 API_DIR = Path(__file__).resolve().parents[2]
@@ -55,6 +61,16 @@ def _tuning_reset() -> Iterator[None]:
     reset_tuning_provider()
     yield
     reset_tuning_provider()
+
+
+@pytest.fixture
+def review_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``patient_channel`` switched back to ``outbound_mode = REVIEW`` (it is DIRECT since 2026-10-07): the tests of
+    the review path of the scheduler run under this profile."""
+    key = PolicyProfileKey.PATIENT_CHANNEL
+    monkeypatch.setitem(
+        DEFAULT_PROFILES, key, DEFAULT_PROFILES[key].model_copy(update={"outbound_mode": OutboundMode.REVIEW})
+    )
 
 
 @pytest.fixture(scope="module")
