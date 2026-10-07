@@ -9,10 +9,11 @@ bridge always runs with the stack.
 2. Every reader of the flag (search the backend for `zalo_personal_enabled` and `flag_enabled`, skip
    `node_modules`): `pema/config/env.py`, `composition/{intake,api_wiring,testing}.py`, `workers/main.py`,
    `api/routers/{admin_accounts,webhooks_zalo_bridge}.py`, `channels/zalo_personal/{account_manager,proactive_gate,
-   services,service_testing,testing}.py`; the Node bridge `backend/bridges/zalo-personal/src` (search
-   `PEMA_ZALO_PERSONAL_ENABLED`); `infra/docker-compose.yml` (service `zalo-personal-bridge`, profile `bridge`),
+   services,service_testing,testing}.py`; the Node bridge `backend/bridges/zalo-personal/` (`src/config.ts`,
+   `src/config.test.ts`, `src/index.ts`, `.env.example`, `README.md`); `infra/docker-compose.yml` (service `zalo-personal-bridge`, profile `bridge`),
    `infra/docker-compose.local.yml`, `infra/.env.example`, `infra/.env.local-demo`, `infra/README.md`, `Makefile`,
-   root `docker-compose.yml` comments.
+   root `docker-compose.yml` comments, `pema-agent/README.md`, `pema-agent/docs/{ARCH-AI01,SECURITY-REVIEW-AI01}.md`
+   (one dated line each: removed by owner decision 2026-10-07).
 3. `clinic.channel_setting.enabled` readers: `admin_accounts.py` (QR), `proactive_gate.py`, `clinic/actions/identities.py`,
    `api/routers/admin_channels.py`, `channel_settings.py`.
 
