@@ -1,18 +1,21 @@
 "use client";
 
 // New in Pema (no zalo-agent original): the switchboard of the clinic channels, shown at the top of
-// the accounts page. One card per channel of `GET /admin/channels`: feature switch, daily cap, gap
-// between proactive messages, send window, bridge state, today's proactive count, and the KILL
+// the accounts page. One card per channel of `GET /admin/channels`: daily cap, gap between proactive
+// messages, send window, bridge state, today's proactive count, and the KILL
 // SWITCH of the channel (`POST /admin/channels/{channel}/kill-switch`, audited by the BE).
 //
 // A save needs the `version` the card was loaded with. On `version_conflict` somebody else changed the
 // channel meanwhile: the panel reloads and says so instead of overwriting. Every rule (cap, window,
 // kill switch) is enforced by the BE at send time; this panel only edits the settings. The kill switch
 // control is shown only with `admin.kill_switch`.
+//
+// Package Z1 (2026-10-07): channels are always on. There is no enable switch any more and the BE ignores
+// `enabled` on save; a channel management table comes in a later package, until then the panel says so.
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { IconPower } from "@/components/admin/shared/ops-icons";
-import { Badge, SectionCard, ToggleKnob, formatTime } from "@/components/admin/shared/ui-bits";
+import { Badge, SectionCard, formatTime } from "@/components/admin/shared/ui-bits";
 import { NHAN_KENH } from "@/lib/admin/accounts/mo-ta-loai-kenh";
 import {
   buildFields,
@@ -69,6 +72,20 @@ const KENH_CHUA_HO_TRO: readonly ChannelSettings["channel"][] = ["zalo_oa"];
 function isSupported(c: ChannelSettings): boolean {
   return !KENH_CHUA_HO_TRO.includes(c.channel);
 }
+
+/** Huy hiệu trạng thái kết nối của một kênh; kênh OA chưa có bộ nối nên nói thẳng là chưa kết nối OA. */
+export function bridgeBadge(
+  c: ChannelSettings,
+): { tone: "gray" | "amber" | "green" | "red"; text: string } | null {
+  if (!isSupported(c)) return { tone: "gray", text: NHAN_OA_CHUA_KET_NOI };
+  return c.bridge_state ? BRIDGE_BADGE[c.bridge_state] : null;
+}
+
+/** Kênh luôn bật (gói Z1): không còn công tắc bật kênh, chỉ còn trần, khung giờ và công tắc khẩn. */
+export const DONG_KENH_LUON_BAT = "Kênh luôn bật. Bảng quản lý kênh sẽ có sau.";
+
+/** Kênh OA chưa có bộ nối: thay cho huy hiệu trạng thái cầu nối (OA không đi qua cầu nối). */
+export const NHAN_OA_CHUA_KET_NOI = "Chưa kết nối OA";
 
 /** Hộp thoại xác nhận công tắc khẩn: BẬT thì bắt buộc nhập lý do, TẮT chỉ cần xác nhận. */
 function KillSwitchDialog({
@@ -242,7 +259,7 @@ function ChannelCard({
   const [error, setError] = useState("");
   const [killDialog, setKillDialog] = useState<{ turningOn: boolean } | null>(null);
   const supported = isSupported(channel);
-  const bridge = channel.bridge_state ? BRIDGE_BADGE[channel.bridge_state] : null;
+  const bridge = bridgeBadge(channel);
   const dirty = hasChanges(draft, channel);
 
   const setField = useCallback(
@@ -251,7 +268,7 @@ function ChannelCard({
   );
   const closeKill = useCallback(() => setKillDialog(null), []);
 
-  async function save(fields: ChannelFields & { enabled?: boolean }) {
+  async function save(fields: ChannelFields) {
     setBusy(true);
     setError("");
     try {
@@ -296,18 +313,6 @@ function ChannelCard({
             {channel.requires_friend && <Badge tone="blue">Chỉ gửi cho bạn bè</Badge>}
           </div>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={channel.enabled}
-          aria-label={`Bật kênh ${NHAN_KENH[channel.channel]}`}
-          disabled={busy || !supported}
-          onClick={() => void save({ enabled: !channel.enabled })}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control disabled:opacity-50 sm:h-auto sm:w-auto"
-          title={channel.enabled ? "Đang bật - bấm để tắt" : "Đang tắt - bấm để bật"}
-        >
-          <ToggleKnob on={channel.enabled} />
-        </button>
       </div>
 
       <KillSwitchBanner channel={channel} />
@@ -472,8 +477,9 @@ export function ChannelSettingsPanel() {
     <div className="mb-8">
       <SectionCard
         title="Kênh gửi tin"
-        subtitle="Cấu hình chung của từng kênh Zalo: bật/tắt, trần tin chủ động, khung giờ và công tắc khẩn"
+        subtitle="Cấu hình chung của từng kênh Zalo: trần tin chủ động, khung giờ và công tắc khẩn"
       >
+        <p className="mb-3 text-small text-ink-soft">{DONG_KENH_LUON_BAT}</p>
         {notice && (
           <p className={`mb-3 text-small ${NOTICE_TEXT_CLASS[notice.tone]}`} role="status">
             {notice.text}

@@ -114,7 +114,7 @@ Docs to read first: `pema-agent/docs/PLAN-AI01.md` (v2, §8 decisions), `CONTRAC
 - **LLM: third-party API** (2026-10-02, user decision, like zalo-agent): `LLM_PROVIDER`/`LLM_BASE_URL`/`LLM_API_KEY`/
   `LLM_MODEL` or the admin Model screen; seed `LLM_BASE_URL=https://openrouter.ai/api/v1`, model/key empty. Local
   Ollama is paused: commented blocks labelled `TẠM TẮT LLM LOCAL (2026-10-02)` in compose, Makefile (`up-ollama`),
-  `.env.example`, FE preset; `PEMA_EMBEDDING_ENABLED` defaults to false (KB = keyword search, as in zalo-agent).
+  `.env.example`, FE preset. (The embedding on/off flag was removed on 2026-10-07, package Z5: the embedder is always built, an `ollama` service serves `bge-m3` embeddings only, and an unreachable endpoint falls back to keyword search.)
   Re-enable by searching that label. Consequence documented: conversation text leaves the clinic; `patient_channel`
   still masks PII; `staff_assistant` does not force masking.
 - **Done after the main build (2026-10-02):** absolute session lifetime (`PEMA_SESSION_ABSOLUTE_DAYS`, default 7);
@@ -631,26 +631,38 @@ person as a collaborator and tell them to `git switch crm/ideas`, then run `pnpm
   `pema-pg-u6` container named in the sections above are on the other machine.
 - Nothing was run in this check (no tests, no gate).
 
-## Package Z — open channels: anyone is answered, staff hand control back to the AI (PLANNED 2026-10-07 on `feat/open-channels`; NOTHING built)
+## Package Z — open channels: anyone is answered, staff hand control back to the AI (Z1, Z2, Z5 merged into `feat/open-channels`; Z3 and Z4 part B pending; 2026-10-07)
 
-Branch `feat/open-channels` from `dev` `27bd22cd`. Owner decisions 2026-10-07: (1) no channel flags —
-`PEMA_ZALO_PERSONAL_ENABLED` and the "Bật kênh" gate go away, personal / Bot / OA usable by default (a channel
+Branch `feat/open-channels` from `dev` `27bd22cd`. Owner decisions 2026-10-07: (1) no channel flags: the process flag
+for the personal Zalo account and the "Bật kênh" gate are gone (personal / Bot / OA usable by default; a channel
 management table comes later); (2) anyone who messages is received and the AI may answer, patient record or not;
 (3) staff holding a conversation pause the AI, "Trả lại cho AI" resumes it, no patient needed; (4) review before send
 off "for now" (AI and staff send directly; the review machinery stays in code). Kept on purpose: red-flag hand-off
 before the LLM, PII masking, media to staff, patient data only for a verified link, caps/windows/gaps/kill switch,
-O2 send lock. Same day: no feature switches either — `PEMA_EMBEDDING_ENABLED` and `PEMA_LOG_FILE_ENABLED` go too
-(step Z5: `ollama` back in the stack for `bge-m3` embeddings only, keyword fallback + vector backfill; file logs always
-on). Zalo OA is still a stub: ungated but cannot carry messages until an OA adapter exists.
+O2 send lock. Same day: no feature switches either (Z5: `ollama` back in the stack for `bge-m3` embeddings only,
+keyword fallback + vector backfill; file logs always on). Zalo OA is still a stub: ungated but cannot carry messages
+until an OA adapter exists.
 
 Where: plan `pema-agent/docs/PLAN-AI01-Z.md`; recipes `pema-agent/recipes/Z/`: `01-Z1` channels always on ‖
 `02-Z2` open conversations, direct send ‖ `05-Z5` embedding and log files always on → `03-Z3` hand back to the AI (per-conversation AI switch on
 `agent.threads.bot_enabled`, tied to O2 claim/release) → `04-Z4` front end, docs, end-to-end (`pema-ui-builder`).
 Migrations `z<step>_*` on the single head. Gate in `recipes/Z/00-README.md`.
 
+### Package Z result
+
+Status 2026-10-07 (stub; step Z4 part B completes it after Z3 is merged):
+- Merged: Z1 (channels always on), Z2 (open conversations, direct send), Z5 (embedding and log files always on).
+- Z4 part A (branch `z/4`): front end without "Bật kênh" ("Kênh luôn bật. Bảng quản lý kênh sẽ có sau.", OA card "Chưa kết nối OA"),
+  policy page and profile texts for the 2026-10-07 defaults, `/review` subtitle, mock and vitest (written, not run by decision
+  of the owner), docs (README run section, ARCH/CONTRACTS/SECURITY rows, AGENT.md paragraph), design log entries.
+- Pending for part B: Inbox thread header status chip and "Trả lại cho AI" without a patient (needs Z3 `ai_active` and the
+  release request in `openapi.json` / `schema.d.ts`), conversation list AI/person marker, release dialog, the end-to-end
+  scenario in `pema-agent/evals/open-channels/` with numbers in `report.md`, the full gate and the result of Z3.
+- Open for the owner: Zalo OA adapter and credentials; the channel management table; turning review back on.
+
 ## Next Steps (only when the user asks)
 
-0c. **Package Z (open channels)** is planned on `feat/open-channels` — run it when the user says go (section above).
+0c. **Package Z (open channels)**: Z1, Z2, Z5 merged; run Z3, then Z4 part B (section above).
 
 0. **Run next: the full gate on `dev` `74bc37c5`** (nothing merged since U9 has been gated): BE ruff/format/pyright/import-linter,
    full pytest on a throwaway `pgvector/pgvector:pg17 -c fsync=off` + `redis:7` (`PEMA_TEST_DATABASE_URL`/`PEMA_TEST_REDIS_URL`),

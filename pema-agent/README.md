@@ -7,7 +7,7 @@ Agent chăm sóc khách hàng (CSKH) bằng chữ qua Zalo cho Pema Digital Clin
 
 **Một hệ thống, một phòng khám** (nhánh `feat/single-tenant`): mỗi bản cài phục vụ đúng MỘT phòng khám, có server, Postgres, Redis, tài khoản Zalo và khóa mã hóa riêng (yêu cầu bảo mật của phòng khám, bệnh viện, ngân hàng). Không còn RLS, không còn mã phòng khám khi đăng nhập hay trên đường dẫn webhook; một phòng khám vẫn có nhiều tài khoản Zalo. Muốn phục vụ phòng khám thứ hai thì dựng một bộ mới hoàn toàn ([infra/README.md](infra/README.md), mục "One system, one clinic"). Hai nhánh song song, xem mục "Hai nhánh song song" bên dưới.
 
-Zalo là kênh ra khách. Giai đoạn này chỉ CSKH bằng chữ. Có hai hồ sơ chính sách: `staff_assistant` (giống zalo-agent gốc) và `patient_channel` (an toàn lâm sàng: mọi tin ra khách do người duyệt, cờ đỏ đến bác sĩ trước khi gọi mô hình, che PII, xác minh danh tính). Dữ liệu trong repo là **hư cấu**.
+Zalo là kênh ra khách. Giai đoạn này chỉ CSKH bằng chữ. Có hai hồ sơ chính sách: `staff_assistant` (giống zalo-agent gốc) và `patient_channel` (an toàn lâm sàng; từ 2026-10-07 ai nhắn tới cũng được trả lời và tin gửi thẳng, bước duyệt đang tạm tắt; vẫn giữ: cờ đỏ đến bác sĩ trước khi gọi mô hình, che PII, ảnh khách gửi chuyển nhân viên, dữ liệu bệnh nhân chỉ nhắc khi liên kết danh tính đã xác nhận). Dữ liệu trong repo là **hư cấu**.
 
 > **Trạng thái trung thực.** Mã và test hoàn thành với **đồ giả** (mô hình giả, client Bot API giả, cầu nối giả) và với Postgres + Redis tạm. **Chưa chạy** với Zalo thật, mô hình thật, Ollama cài trên Ubuntu thật, sao lưu mã hóa age/gpg, hay thiết bị thật cho FE. Chi tiết: [SCOPE-AI01 mục 8](docs/SCOPE-AI01.md#8-điều-chưa-kiểm-chứng). Tài khoản Zalo cá nhân là kênh **không chính thức** có rủi ro bị khóa; mặc định tắt.
 
@@ -34,7 +34,7 @@ Quy tắc chung của repo: [AGENT.md](../AGENT.md) và [ARCH-PB01](../docs/ARCH
 Zalo ─► webhook (api, FastAPI, role be_app) ─► gộp tin ─► Redis TurnQueue ─► worker (role agent_worker)
 Zalo cá nhân ─► cầu nối Node (zca-js, tuỳ chọn) ─► webhook                      │ vòng lặp agent, tool, hook chính sách
 Nhân viên ─► Next.js ─► api (OpenAPI là hợp đồng)                                └─► ChannelPort.send_text
-                                                                     (patient_channel: người duyệt trước khi gửi)
+                                                                     (patient_channel: gửi thẳng; bước duyệt tạm tắt)
 Postgres (MỘT phòng khám): clinic.* (CRM) | clinic_agent.* (cửa duy nhất của agent) | agent.* (engine, pgvector)
 Redis: hàng đợi lượt, khoá thread, gộp tin, khoá lịch      LLM: Ollama / llama-server trên PC GPU (Qwen3-8B, bge-m3)
 ```
@@ -105,6 +105,8 @@ make up-app          # thêm worker và frontend (profile app)
 # Ollama (chỉ để tính vector cho kho tri thức, CPU) khởi động cùng `make up`; mô hình chat vẫn tạm tắt
 make down
 ```
+
+Cầu nối Zalo cá nhân khởi động cùng stack: `docker compose -f infra/docker-compose.yml --env-file infra/.env up --build` dựng và chạy luôn `zalo-personal-bridge` (không còn profile `bridge`, không còn cờ nào phải bật; thiếu `PEMA_ZALO_BRIDGE_SECRET` thì cầu nối từ chối chạy). Các bước đăng nhập Zalo cá nhân, không cần bật gì trước: (1) mở FE, vào Quản trị agent > Tài khoản Zalo; (2) "Thêm account" > tài khoản cá nhân (dùng nick phụ); (3) bấm "Login QR" ở thẻ của account; (4) trên điện thoại mở Zalo, quét mã, xác nhận trên điện thoại; (5) khi báo thành công cầu nối giữ phiên, lần khởi động sau không cần quét lại trừ khi Zalo đăng xuất tài khoản. Chưa quét QR thì chưa có gì đăng nhập. Bảng "Kênh gửi tin" chỉ còn trần tin chủ động, khoảng cách, khung giờ và công tắc khẩn; ghi rõ "Kênh luôn bật".
 
 Không có profile `worker` thì API nhận webhook và xếp lượt nhưng không ai chạy lượt. Tham số mô hình (`LLM_BASE_URL`, `LLM_MODEL=pema-chat`) và tuỳ chọn mạng (`PEMA_*_BIND`, chỉ loopback theo mặc định) ở `infra/.env.example`. Dữ liệu mẫu hư cấu cho phòng khám của bản cài: `uv run python -m pema.clinic.actions.seed_demo` (xem docstring của module; không có mật khẩu mặc định trong repo). Danh mục sản phẩm của phòng khám (115 dòng, dữ liệu thật, không phải dữ liệu mẫu) nạp một lần bằng `uv run pema catalog import <đường dẫn>/product-catalog.json [--source-name danhsach.xlsx] [--source-sha256 <SHA-256 của file Excel>]` (idempotent: chạy lại cùng file không đổi gì); ứng dụng không đọc thư mục `prototype/` khi chạy. Bot Zalo, QR cho tài khoản cá nhân, persona và KB cấu hình ở trang quản trị AI của FE.
 
@@ -178,7 +180,7 @@ PEMA_TEST_DATABASE_URL=postgresql+psycopg://... uv run pytest -c pyproject.toml 
 - Mọi bảng có `clinic_id` làm mã cài đặt cố định của MỘT phòng khám; không RLS, không ngữ cảnh phòng khám: mở công việc bằng `ClinicDatabase.session()`, lấy mã bằng `get_installation_clinic_id(db)`, SQL dùng `ctx.the_clinic_id()` (CONTRACTS-AI01 mục 10). Ranh giới DB là grant của `be_app`/`agent_worker`; cách ly giữa các phòng khám là hạ tầng riêng cho từng phòng khám.
 - Thời gian trên đường truyền là ISO 8601 có `+07:00`. Giao diện tiếng Việt.
 - Không commit `.env`, token, số điện thoại hay tên thật. Không PII trong log.
-- Không bao giờ tự gửi tin cho bệnh nhân trong `patient_channel` mà không có người duyệt; agent chỉ đề xuất lịch; sinh nhật không tự gửi; `marketingOptOut` chặn tiếp thị.
+- Từ 2026-10-07 tin AI trong `patient_channel` gửi thẳng (bước duyệt tạm tắt, chạy lại bằng một dòng `outbound_mode=REVIEW`); giữ nguyên cờ đỏ chuyển bác sĩ trước khi gọi mô hình, che PII, ảnh khách gửi chuyển nhân viên, dữ liệu bệnh nhân chỉ khi liên kết đã xác nhận; agent chỉ đề xuất lịch; sinh nhật không tự gửi; `marketingOptOut` chặn tiếp thị.
 - Zalo cá nhân không còn cờ bật/tắt (bỏ ngày 2026-10-07 theo quyết định của chủ hệ thống); cầu nối chạy cùng stack nhưng chỉ đăng nhập sau khi quét QR; dùng **tài khoản phụ**.
 
 ## Hai nhánh song song

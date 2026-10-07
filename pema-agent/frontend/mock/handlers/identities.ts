@@ -24,7 +24,7 @@ function identityOut(account: S["AccountOut"]): S["IdentityOut"] {
     channel: account.channel,
     purpose: identityPurpose.get(account.id) ?? "customer",
     enabled: account.enabled,
-    channel_enabled: channel?.enabled ?? false,
+    channel_enabled: true,
     kill_switch_on: channel?.kill_switch_on ?? false,
     bridge_state: channel?.bridge_state ?? null,
     overrides: { daily_cap: null, send_gap_min_s: null, send_gap_max_s: null, ...overrides },

@@ -21,6 +21,30 @@ If unsure of the canvas id, write "unknown"; the skill looks it up in `.claude/s
 
 ## Pending
 
+### 2026-10-07 · change · Tài khoản Zalo: bảng kênh không còn công tắc "Bật kênh"
+- Where: `pema-agent/frontend/src/components/admin/channels/channel-settings-panel.tsx` · route `/admin/accounts`
+- Change: package Z1 made every channel always on, so the card of each channel loses the switch "Bật kênh <kênh>" (and its tooltip "Đang bật - bấm để tắt" / "Đang tắt - bấm để bật"); a save never sends `enabled`. The panel subtitle drops "bật/tắt": "Cấu hình chung của từng kênh Zalo: trần tin chủ động, khung giờ và công tắc khẩn", and a new line under it reads "Kênh luôn bật. Bảng quản lý kênh sẽ có sau." The card of Zalo OA shows the badge "Chưa kết nối OA" (with "Chưa hỗ trợ") instead of "Bridge chưa cấu hình". Cap, gaps, send window, usage bar, bridge badge, the lock-risk warning and the emergency switch (dialogs WJ58, WJ59) are unchanged. The QR dialog (WJ63-WJ65) and the account cards never carried a hint about turning a channel on and stay as they are. The per-account switch "Bật account <tên>" stays (a choice of the admin, not a channel flag).
+- Web canvas target: WJ54, WJ55, WJ56, WJ57 (channel panel; remove the switch icon of each card, add the line, OA badge)
+- Logged by: Z4 part A
+
+### 2026-10-07 · change · Hồ sơ chính sách: mặc định ngày 2026-10-07 (gửi thẳng, không đòi hồ sơ bệnh nhân)
+- Where: `pema-agent/frontend/src/app/(admin)/admin/policy/page.tsx`, `src/lib/admin/policy/policy-text.ts` · route `/admin/policy`
+- Change: the comparison table now reads the 2026-10-07 data of `patient_channel`: "Tin gửi ra khách" = "Gửi thẳng cho khách", "Xác minh danh tính Zalo với hồ sơ" = "Không bắt buộc để được trả lời; tên, lịch hẹn, thuốc chỉ được nhắc khi liên kết đã xác nhận" (the staff profile still says "Không cần"); red flag, PII mask, media hand-off, template-only jobs and caps are unchanged. A second line under the note "Khi một agent chạy trong một tài khoản, ..." says "Từ 2026-10-07 Kênh bệnh nhân gửi thẳng và không đòi hồ sơ bệnh nhân để trả lời; bước duyệt trước khi gửi đang tạm tắt. Vẫn giữ: cờ đỏ chuyển bác sĩ trước khi gọi mô hình, che thông tin cá nhân, ảnh khách gửi chuyển nhân viên, và dữ liệu bệnh nhân chỉ được nhắc khi liên kết danh tính đã xác nhận." The dialog "Chuyển sang Trợ lý nội bộ" (double confirmation kept) no longer says that messages skip the review queue: it lists what the staff profile gives up (red flags to a doctor, PII masking, media hand-off, media and web tools).
+- Web canvas target: WJ102, WJ103, WJ104
+- Logged by: Z4 part A
+
+### 2026-10-07 · change · Mô tả hồ sơ chính sách ở hộp sửa account và form agent
+- Where: `pema-agent/frontend/src/lib/admin/accounts/policy-profile-text.ts` (shown by `src/components/admin/accounts/account-edit-drawer.tsx` and the policy badge), `src/lib/admin/agents/agent-policy-profile.ts` (agent create modal and detail form) · routes `/admin/accounts`, `/admin/agents`
+- Change: the two lines under "Kênh bệnh nhân" no longer say that every message goes to the review queue: "Ai nhắn tới cũng được trả lời, kể cả khi chưa có hồ sơ bệnh nhân; tin gửi thẳng, bước duyệt trước khi gửi đang tạm tắt. Ca cờ đỏ ... chuyển bác sĩ trước khi gọi mô hình AI." and a clause that patient data is mentioned only after a confirmed identity link. "Trợ lý nhân viên / nội bộ" now lists what it gives up (no red-flag hand-off, no mandatory PII masking). The red warning when switching an account to "Trợ lý nhân viên" reads "Chuyển sang Trợ lý nhân viên: account này không còn chuyển cờ đỏ cho bác sĩ, không bắt buộc che thông tin cá nhân và không chặn công cụ ảnh, video, tài liệu, web. Chỉ dùng cho account nội bộ."
+- Web canvas target: WJ60, WJ62 (account dialogs), agent create and detail frames (unknown; see coverage-web.md)
+- Logged by: Z4 part A
+
+### 2026-10-07 · change · Hàng đợi duyệt: phụ đề không còn nói mọi tin AI chờ ở đây
+- Where: `pema-agent/frontend/src/app/(admin)/review/page.tsx` · route `/review`
+- Change: subtitle "Không tin nào của trợ lý AI tới khách khi chưa có người duyệt" becomes "Còn chờ người duyệt: ca cờ đỏ, ảnh khách gửi và job đánh dấu nháp. Tin AI thường đi thẳng (bước duyệt đang tạm tắt)", because review before send is off for now (package Z). The queue, chips, kind select, detail and decisions are unchanged and stay in the code.
+- Web canvas target: WD7 (old-web review dialog; the Next.js page has no frame of its own: unknown)
+- Logged by: Z4 part A
+
 ### 2026-10-06 · change · Inbox: ba tab, lọc danh tính, người phụ trách và khóa soạn tin
 - Where: `pema-agent/frontend/src/app/(admin)/inbox/page.tsx`, `src/components/ops/inbox/conversation-list.tsx`, `src/components/ops/inbox/thread-view.tsx`, `src/components/ops/inbox/holder-banner.tsx`, `src/components/ops/inbox/assignment-dialogs.tsx`, `src/ui/tabs.tsx` · route `/inbox`
 - Change: tabs "Chờ nhận / Của tôi / Tất cả" with counts (segmented pills; `Tabs` gets `segmented`), select "Lọc theo danh tính" ("Tất cả danh tính" + the customer identities), tab and filter kept in the URL; each row shows "#code · identity", the holder ("Chưa ai nhận", "Bạn đang giữ", "<Tên> đang giữ") and the badge "<n> tin chưa đọc"; empty texts "Không có hội thoại nào đang chờ nhận" and "Bạn chưa phụ trách hội thoại nào"; thread header shows "<identity> · #code", buttons "Giao cho..." (`thread.assign`) and "Lịch sử phụ trách", and a holder banner: "Chưa có người phụ trách. Bấm Nhận ..." + "Nhận", "Bạn đang phụ trách hội thoại này." + "Trả lại", "<Tên> đang trả lời — Tiếp quản?" + "Tiếp quản", "Vai trò của bạn chỉ xem được hội thoại, không nhận hay trả lời được."; reply box locked with "<Tên> đang phụ trách. Tiếp quản để nhắn khách." while a colleague holds the thread; 409 `thread_locked` shows "Tin chưa gửi. Nội dung bạn soạn vẫn còn." + "Tiếp quản"; `no_identity` sentence and message badge; line "Khách thấy tin này từ "<identity>", không thấy tên nhân viên."; toast "Đã bị tiếp quản: <Tên> giữ hội thoại #code". Removed: the "Phụ trách:" picker and the button "Nhận xử lý" (replaced by the dialogs, owner design WM1-WM23).

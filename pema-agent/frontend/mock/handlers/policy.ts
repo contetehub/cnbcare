@@ -27,13 +27,15 @@ const PROFILES: S["PolicyProfile"][] = [
     red_flag_check: false,
     pii_mask: "optional",
     proactive_cap_scope: "account_thread",
-    marketing_opt_out_blocks_marketing: true,
-    birthday_auto_send: false,
+    marketing_opt_out_blocks_marketing: false,
+    birthday_auto_send: true,
     require_identity_verification: false,
   },
   {
     key: "patient_channel",
-    outbound_mode: "review",
+    // 2026-10-07 (package Z): review before send is off for now and a stranger needs no patient record;
+    // red flags, PII masking, media hand-off and verified-link-only patient data stay (pema_contracts.policy).
+    outbound_mode: "direct",
     scheduled_jobs: "message_from_template_only",
     memory_write: "staff_only",
     disabled_tool_keys: MEDIA_AND_WEB_TOOLS,
@@ -43,7 +45,7 @@ const PROFILES: S["PolicyProfile"][] = [
     proactive_cap_scope: "patient_account",
     marketing_opt_out_blocks_marketing: true,
     birthday_auto_send: false,
-    require_identity_verification: true,
+    require_identity_verification: false,
   },
 ];
 

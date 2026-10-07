@@ -16,8 +16,8 @@ export const NHAN_HO_SO: Record<PolicyProfileKey, string> = {
 /** Hai câu giải thích mỗi hồ sơ, mỗi câu một dòng. */
 export const MO_TA_HO_SO: Record<PolicyProfileKey, readonly [string, string]> = {
   patient_channel: [
-    "Mọi tin gửi đi vào hàng đợi duyệt để một người duyệt rồi mới gửi; ca cờ đỏ (chảy máu, sốt, mưng mủ, khó thở) chuyển bác sĩ trước khi gọi mô hình AI.",
-    "Số điện thoại, CCCD, email bị che trước khi gửi cho mô hình; công cụ ảnh, video, tài liệu và web bị tắt.",
+    "Ai nhắn tới cũng được trả lời, kể cả khi chưa có hồ sơ bệnh nhân; tin gửi thẳng, bước duyệt trước khi gửi đang tạm tắt. Ca cờ đỏ (chảy máu, sốt, mưng mủ, khó thở) chuyển bác sĩ trước khi gọi mô hình AI.",
+    "Số điện thoại, CCCD, email bị che trước khi gửi cho mô hình; công cụ ảnh, video, tài liệu và web bị tắt; tên, lịch hẹn, thuốc chỉ được nhắc khi liên kết danh tính đã được xác nhận.",
   ],
   staff_assistant: [
     "Hành vi nguyên bản của trợ lý nội bộ: AI trả lời và GỬI THẲNG cho người nhận, không qua hàng đợi duyệt.",
@@ -31,4 +31,4 @@ export const CANH_BAO_HO_SO =
 
 /** Cảnh báo riêng khi người dùng đang chuyển một account sang hồ sơ gửi thẳng. */
 export const CANH_BAO_CHUYEN_SANG_TRO_LY =
-  "Chuyển sang Trợ lý nhân viên: tin của account này sẽ được gửi thẳng, không qua người duyệt.";
+  "Chuyển sang Trợ lý nhân viên: account này không còn chuyển cờ đỏ cho bác sĩ, không bắt buộc che thông tin cá nhân và không chặn công cụ ảnh, video, tài liệu, web. Chỉ dùng cho account nội bộ.";

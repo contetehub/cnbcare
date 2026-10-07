@@ -510,3 +510,9 @@ head). New: `clinic.account_roster`, `conversation_assignment` (append only), `n
 
 `apps/api/tests/ops/` (O1 to O4) and `pema-agent/evals/ops/` (O7: `test_ops_eval.py`, `test_ops_races.py`,
 `test_ops_security.py`, the load eval `run_eval.py` and `report.md`).
+
+## 13. Package Z: open channels (2026-10-07)
+
+| Date | Contract change | Where |
+|---|---|---|
+| 2026-10-07 | Channels are always on. `ChannelSettingsOut.enabled` is kept for clients but is always `true`; `ChannelSettingsUpdate.enabled` is accepted and ignored; nothing reads `clinic.channel_setting.enabled` as a gate (the column stays for the future channel management table). The emergency kill switch, caps, send windows and gaps are unchanged. The `patient_channel` profile defaults are now `outbound_mode = direct` (review before send is off for now; one line brings it back) and `require_identity_verification = false` (anyone who writes is answered, patient record or not). Kept: red-flag hand-off before any LLM call, PII mask, inbound media to staff, template-only scheduled jobs, proactive caps, and patient facts only for a VERIFIED link (`patient_data_needs_verified_link`, independent of the flag). `GET /admin/policy/profiles` returns these values as data; the front end text follows them. | `pema_contracts.policy`, `pema_contracts.admin` (`ChannelSettings*`), `schema.d.ts` |

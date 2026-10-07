@@ -630,7 +630,8 @@
         "\"Ảnh / phản hồi chưa duyệt\" eyebrow: the image is unreviewed; the reply is edited by the doctor (\"Phản hồi sau khi xem · bác sĩ cần chỉnh sửa\"); \"Hãy nhập phản hồi\" when empty."
       ],
       "differences": [
-        "The old dialog shows an illustrated face under the \"MINH HỌA TỔNG HỢP\" tag; the canvas draws a neutral photo placeholder with the same tag (no faces in the canvas, plan principle 6)."
+        "The old dialog shows an illustrated face under the \"MINH HỌA TỔNG HỢP\" tag; the canvas draws a neutral photo placeholder with the same tag (no faces in the canvas, plan principle 6).",
+        "Package Z (2026-10-07): the Next.js page `/review` subtitle is \"Còn chờ người duyệt: ca cờ đỏ, ảnh khách gửi và job đánh dấu nháp. Tin AI thường đi thẳng (bước duyệt đang tạm tắt)\" instead of the old claim that no AI text reaches a patient without a reviewer; the page has no canvas frame of its own (WD7 is the old-web dialog)."
       ]
     },
     "WD8": {
@@ -3033,6 +3034,16 @@
     "WM30": {
       "differences": [
         "Built in O6: tabs are the customer identities (GET /identities, purpose customer; ?identity= keeps the tab); \"Đang trực bây giờ\" is GET /identities/{id}/on-duty and its shift line is looked up in the loaded roster; \"Tuần trước / Tuần sau\" move the week client-side; the roster read needs `roster.read`, writes `roster.manage`, \"Kết thúc ca\" `thread.end_shift`."
+      ]
+    },
+    "WJ54": {
+      "differences": [
+        "Package Z1 (2026-10-07): the channel panel of `channel-settings-panel.tsx` has no \"Bật kênh <kênh>\" switch any more; its subtitle is \"Cấu hình chung của từng kênh Zalo: trần tin chủ động, khung giờ và công tắc khẩn\" (no \"bật/tắt\") and a line \"Kênh luôn bật. Bảng quản lý kênh sẽ có sau.\" sits under it; the Zalo OA card shows \"Chưa kết nối OA\" (plus \"Chưa hỗ trợ\") instead of \"Bridge chưa cấu hình\". The canvas frames WJ54-WJ57 still draw the switch icon and the old subtitle until the canvas is redrawn."
+      ]
+    },
+    "WJ102": {
+      "differences": [
+        "Package Z (2026-10-07): `patient_channel` reads \"Gửi thẳng cho khách\" in row \"Tin gửi ra khách\" and \"Không bắt buộc để được trả lời; tên, lịch hẹn, thuốc chỉ được nhắc khi liên kết đã xác nhận\" in row \"Xác minh danh tính Zalo với hồ sơ\"; a second note under the table (\"Từ 2026-10-07 Kênh bệnh nhân gửi thẳng ...\") names what stays; the dialog \"Chuyển sang Trợ lý nội bộ\" no longer says messages skip the review queue. Canvas frames WJ102-WJ103 still show the review-queue wording."
       ]
     }
   },

@@ -19,7 +19,7 @@ import {
   SecondaryButton,
 } from "@/components/ops/ops-ui";
 import { useToast } from "@/components/ops/toast";
-import { POLICY_ROWS } from "@/lib/admin/policy/policy-text";
+import { GHI_CHU_MAC_DINH_2026_10_07, POLICY_ROWS } from "@/lib/admin/policy/policy-text";
 import type { Schemas } from "@/lib/api";
 import { errorMessage, http, unwrap } from "@/lib/api/client";
 import { CHANNEL_KIND_LABEL, POLICY_PROFILE_LABEL } from "@/lib/ops/labels";
@@ -153,7 +153,7 @@ export default function PolicyPage() {
       const ok = await confirm({
         title: `Chuyển "${item.label}" sang Trợ lý nội bộ?`,
         message:
-          "Tin gửi ra ngoài sẽ đi thẳng, không qua hàng đợi duyệt; cờ đỏ không còn chuyển bác sĩ tự động và thông tin cá nhân không bắt buộc che. Chỉ dùng cho trợ lý của nhân viên, không dùng để trả lời bệnh nhân.",
+          "Cờ đỏ không còn chuyển bác sĩ tự động, thông tin cá nhân không bắt buộc che, ảnh khách gửi không còn chuyển nhân viên và công cụ ảnh, video, tài liệu, web không bị chặn. Chỉ dùng cho trợ lý của nhân viên, không dùng để trả lời bệnh nhân.",
         confirmLabel: "Chuyển sang Trợ lý nội bộ",
       });
       if (!ok) return;
@@ -228,6 +228,7 @@ export default function PolicyPage() {
               Khi một agent chạy trong một tài khoản, hồ sơ nghiêm hơn của hai bên được áp dụng. Mặc
               định của cả hai là Kênh bệnh nhân.
             </p>
+            <p className="mt-1.5 text-label text-ink-soft">{GHI_CHU_MAC_DINH_2026_10_07}</p>
           </section>
 
           <section aria-labelledby="pp-assign">
