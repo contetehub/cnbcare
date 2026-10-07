@@ -168,6 +168,10 @@ async def test_dang_nhap_qr_bat_dau_khong_can_co_hay_cong_tac_kenh(make_client: 
 
     for rig in (no_row, with_row):
         assert (await make_client(rig).post(f"{BASE}/zp-1/login")).status_code == 202
+        for _ in range(100):  # the login runs as a background task
+            if rig.bridge.qr_started:
+                break
+            await asyncio.sleep(0.01)
         assert rig.bridge.qr_started == ["zp-1"]
 
 

@@ -177,7 +177,7 @@ def make_personal_channel(
     uniform: Callable[[float, float], float] | None = None,
     secret: str | None = "bridge-test-secret-0123456789",  # noqa: S107 - a fake secret
 ) -> ZaloPersonalChannel:
-    """A ``ZaloPersonalChannel`` over fakes. The policy row defaults to ``enabled`` with no kill switch."""
+    """A ``ZaloPersonalChannel`` over fakes. The policy row defaults to no kill switch."""
     fake_api = api or FakeZaloApi()
     cfg = config or fake_account_config(channel=ChannelKind.ZALO_PERSONAL, id=fake_api.account_id)
     extra: dict[str, object] = {}

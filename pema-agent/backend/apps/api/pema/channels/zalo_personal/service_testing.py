@@ -75,8 +75,6 @@ class MemorySettings:
         if current.version != patch.version:
             raise DomainError(ErrorCode.VERSION_CONFLICT, "Cài đặt kênh đã được người khác thay đổi.")
         changes: dict[str, object] = {}
-        if patch.enabled is not None:
-            changes["enabled"] = patch.enabled
         if patch.daily_cap is not None:
             changes["daily_cap"] = patch.daily_cap
         updated = replace(current, version=current.version + 1, updated_at=datetime.now(UTC), **changes)  # type: ignore[arg-type]
