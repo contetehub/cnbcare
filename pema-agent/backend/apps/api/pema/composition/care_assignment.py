@@ -18,8 +18,9 @@ loop is the job of package M7):
   When
   the patient has none, or a colleague already holds that thread, M's accept stands and the thread is not
   touched (logged by code, never by name);
-* ``release_and_free``: M's ``release_to_auto`` followed by a release of the thread the staff member holds
-  (back to the queue). Nothing is freed when somebody else holds it.
+* ``release_and_free``: M's ``release_to_auto`` followed by a release of the thread the staff member holds to
+  the AI (the care agent has the patient again; package Z, step Z3). Nothing is freed when somebody else holds
+  it.
 
 Logs carry codes only: no patient, no name, no text.
 """
@@ -81,7 +82,7 @@ class CareAssignmentBridge:
         override_level: int | None = None,
         until: datetime | None = None,
     ) -> ControlSnapshot:
-        """M's release to the agent, then the release of the thread the staff member holds."""
+        """M's release to the agent, then the release of the thread the staff member holds (to the AI)."""
         snapshot = await self._control.release_to_auto(ctx, patient_id, note, override_level, until)
         try:
             await assignment.release_for_patient(self._db, ctx, patient_id)

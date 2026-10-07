@@ -8,6 +8,8 @@ because SQLite sorts NULL last on DESC and Postgres first).
 ``agent.threads`` has a foreign key to ``agent.accounts`` (the SQLite schema had none): recording activity for
 an account that does not exist fails, which is what we want (a thread of a deleted account is an orphan).
 
+``find_conversation_ids`` is new (package Z, step Z3): the live event of the AI switch needs the Inbox ids.
+
 Not ported: ``backfillThreadsFromMessages`` (rebuilt the table from an older SQLite file at upgrade time;
 Postgres starts clean, the PORT-MAP lists ``startup-backfill`` as "no port").
 """
@@ -51,6 +53,18 @@ _SET_ENABLED = text(
 _SET_NAME = text(
     "UPDATE agent.threads SET display_name = :name "
     "WHERE clinic_id = :clinic_id AND account_id = :account_id AND thread_id = :thread_id"
+)
+
+_CONVERSATIONS_OF_THREAD = text(
+    """
+    SELECT c.id FROM clinic.conversation c
+     WHERE c.clinic_id = :clinic_id AND c.external_ref = :thread_id
+       AND (c.account_id = :account_id
+            OR (c.account_id IS NULL AND EXISTS (
+                SELECT 1 FROM agent.accounts a
+                 WHERE a.clinic_id = c.clinic_id AND a.id = :account_id
+                   AND a.channel = c.channel AND a.purpose = 'customer')))
+    """
 )
 
 _GET_SUMMARY = text(
@@ -161,6 +175,17 @@ class ThreadStoreImpl:
                 },
             )
             return affected_rows(result) > 0
+
+    async def find_conversation_ids(self, clinic_id: UUID, account_id: str, thread_id: str) -> list[UUID]:
+        """The Inbox conversations (``clinic.conversation``) that this thread belongs to, for the live event
+        after the AI switch changed (package Z, step Z3; no equivalent in the original). The mapping is the
+        one of ``pema.clinic.actions.ai_switch``, seen from the thread."""
+        async with self._db.session() as session:
+            rows = await session.execute(
+                _CONVERSATIONS_OF_THREAD,
+                {"clinic_id": clinic_id, "account_id": account_id, "thread_id": thread_id},
+            )
+            return [row[0] for row in rows.all()]
 
     async def set_thread_display_name(
         self, clinic_id: UUID, account_id: str, thread_id: str, name: str

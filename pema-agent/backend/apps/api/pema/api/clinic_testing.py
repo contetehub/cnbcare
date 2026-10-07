@@ -272,10 +272,12 @@ async def record_inbound(
     thread: str | None = None,
     text: str = "Tin nhắn mẫu từ bệnh nhân",
     update_id: str | None = None,
+    account_id: str = "bot-1",
 ) -> InboxRef:
     """Write one inbound message to the Inbox as the channel layer does (``system`` actor). With the default
     ``uid`` (verified identity of P025) the conversation is linked to that patient; a new ``uid`` stays
-    unlinked."""
+    unlinked. ``account_id`` is the identity that received it (an id the installation does not know is stored
+    as no identity)."""
     from uuid import uuid4
 
     from pema.clinic.actions.agent_facing import ClinicAgentFacingActions
@@ -286,7 +288,7 @@ async def record_inbound(
     ctx = ActionContext(clinic_id=world.clinic_id, actor_type=ActorType.SYSTEM, source=ActionSource.WEBHOOK)
     message = InboundMessage(
         channel=ChannelKind.ZALO_BOT,
-        account_id="bot-1",
+        account_id=account_id,
         update_id=update_id or uuid4().hex,
         thread_id=thread or uuid4().hex,
         sender_id=uid,

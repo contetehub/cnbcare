@@ -29,6 +29,10 @@ Kept from the original, with the reasons of its comments:
   row).
 
 Every mutation is audited when an audit sink is wired (ids and counts only, never text).
+
+Package Z, step Z3: ``bot_enabled`` is the one switch of "the AI may answer this conversation" (the Inbox
+shows it as ``ai_active`` and the assignment actions move it); a change here tells the open Inbox screens to
+reload.
 """
 
 from __future__ import annotations
@@ -41,9 +45,11 @@ from fastapi import Query, status
 from pema.api.deps import Limit, Offset, admin_router
 from pema.api.routers.admin_stores import AdminStores, ClinicId, Stores, record_audit
 from pema.conversation.wipe_thread_context import WipeOptions
+from pema.live import emit_live
 from pema_contracts.admin_agent import ThreadUpdate
 from pema_contracts.conversation import ContactRow, MemoryFact, StoredMessage, ThreadRow
 from pema_contracts.errors import DomainError, ErrorCode
+from pema_contracts.live import LiveEventType
 
 router = admin_router("threads", "admin-threads")
 contacts_router = admin_router("contacts", "admin-threads")
@@ -98,6 +104,10 @@ async def update_thread(
         raise _thread_not_found()
     if body.bot_enabled is not None:
         await conversation.set_bot_enabled(clinic_id, account_id, thread_id, body.bot_enabled)
+        # The same field the Inbox shows as "trợ lý đang trả lời": open screens reload (package Z, step Z3).
+        for conversation_id in await conversation.find_conversation_ids(clinic_id, account_id, thread_id):
+            emit_live(LiveEventType.ASSIGNMENT_CHANGED, conversation_id)
+            emit_live(LiveEventType.INBOX_CHANGED, conversation_id)
     if body.display_name is not None:
         await conversation.set_thread_display_name(clinic_id, account_id, thread_id, body.display_name)
 

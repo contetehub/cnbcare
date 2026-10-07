@@ -17,11 +17,18 @@ Rules, by action:
   kept in the history (never in the audit row or a notification). Previous and new holder and the team group
   get a notice.
 * ``release`` (``thread.claim``): the holder gives the thread back (an owner or manager, ``thread.assign``,
-  may
-  release any thread). To the queue, or with ``to_agent`` to the care agent of package M: the patient must be
-  in M's STAFF state and ``CareHandback.release_to_auto`` is called in the same unit of work, after the local
-  change was flushed, so a refusal of M leaves the thread as it was. M is the safety owner of that state: it
-  is never released implicitly.
+  may release any thread). To the queue, or with ``to_agent`` to the AI ("Trả lại cho trợ lý AI"): no
+  patient and no care loop are needed, the AI resumes for this conversation. When the conversation is linked
+  to a patient AND package M's care control is wired AND the patient is in M's STAFF state,
+  ``CareHandback.release_to_auto`` is also called AFTER the local release committed, best effort: a refusal
+  or a failure is logged and the release stands (the AI stays resumed). A conversation nobody holds that
+  waits paused in the queue can also be handed to the AI.
+* The AI follows the holder (package Z, step Z3; ``ai_switch``): claim, takeover, assign (to a person), the
+  first reply of an operator and a shift that moves the thread to a colleague pause the AI for the
+  conversation; ``release`` with ``to_agent`` resumes it; a release to the queue and a shift that finds
+  nobody leave it paused, so the conversation waits in "Chờ nhận" until someone claims it or hands it back
+  to the AI. The switch is written in the transaction of the assignment
+  (``_assignment_core.apply_assignment``).
 * ``assign`` (``thread.assign``, owner and manager): put an assignable colleague on the thread whoever holds
   it, or take it off (``user_id`` null).
 * ``end_shift`` (``thread.end_shift``, owner and manager): every active (not closed) thread of the user moves
@@ -50,6 +57,7 @@ from pema.clinic.actions._assignment_core import (
     locked_error,
 )
 from pema.clinic.actions._common import now
+from pema.clinic.actions.ai_switch import ai_active_of
 from pema.clinic.actions.assignees import load_assignable_user
 from pema.clinic.actions.conversations import conversation_detail, load_conversation
 from pema.clinic.actions.roster import who_is_on
@@ -57,6 +65,7 @@ from pema.clinic.models import Conversation, ConversationAssignment, UserAccount
 from pema.clinic.rbac import has_permission, require
 from pema.core.db import ClinicDatabase
 from pema.live import emit_live
+from pema.shared.logger import create_logger
 from pema_contracts.actions import ActionContext
 from pema_contracts.conversations import ConversationOut, ConversationStatus
 from pema_contracts.errors import DomainError, ErrorCode
@@ -74,10 +83,9 @@ from pema_contracts.roles import Permission
 
 NOBODY_HOLDS_MESSAGE = "Hội thoại chưa có người phụ trách. Hãy bấm Nhận."
 ALREADY_YOURS_MESSAGE = "Bạn đang phụ trách hội thoại này."
-NO_PATIENT_MESSAGE = "Hội thoại chưa gắn với bệnh nhân nên không trả lại cho trợ lý được."
-NO_CARE_MESSAGE = "Chưa nối với trợ lý chăm sóc nên chưa trả lại cho trợ lý được."
-NOT_STAFF_STATE_MESSAGE = "Bệnh nhân không ở trạng thái nhân viên đang xử lý, chưa thể trả lại cho trợ lý."
 UNKNOWN_STAFF_MESSAGE = "Không tìm thấy nhân viên."
+
+log = create_logger("clinic.assignment")
 
 # ``Conversation.status`` values that are not "active" for the end of a shift
 _CLOSED = ConversationStatus.CLOSED.value
@@ -159,18 +167,14 @@ async def release(
     async with db.session() as session:
         conv = await load_conversation(session, ctx, conversation_id, for_update=True)
         if conv.assigned_user_id is None:
-            return await conversation_detail(session, ctx, conversation_id)
-        if conv.assigned_user_id != me and not has_permission(ctx, Permission.THREAD_ASSIGN):
+            # Nobody holds it. To the queue: nothing to do. To the AI: only when the AI is paused (a
+            # conversation that waits in "Chờ nhận" after a release to the queue).
+            if not body.to_agent or await _ai_is_on(session, ctx, conv):
+                return await conversation_detail(session, ctx, conversation_id)
+        elif conv.assigned_user_id != me and not has_permission(ctx, Permission.THREAD_ASSIGN):
             raise await locked_error(session, ctx, conv)
         check_assignment_version(conv, body.assignment_version)
         patient_id = conv.patient_id
-        if body.to_agent:
-            if patient_id is None:
-                raise DomainError(ErrorCode.INVALID_STATE, NO_PATIENT_MESSAGE)
-            if care is None:
-                raise DomainError(ErrorCode.NOT_IMPLEMENTED, NO_CARE_MESSAGE)
-            if not await care.is_staff_state(ctx, patient_id):
-                raise DomainError(ErrorCode.INVALID_STATE, NOT_STAFF_STATE_MESSAGE)
         await apply_assignment(
             session,
             ctx,
@@ -181,14 +185,31 @@ async def release(
             to_agent=body.to_agent,
         )
         changed = True
-        if body.to_agent and care is not None and patient_id is not None:
-            try:
-                await care.release_to_auto(ctx, patient_id, body.note or "")
-            except CareHandbackRefusedError as exc:  # rolls back the local release as well
-                raise DomainError(ErrorCode.INVALID_STATE, NOT_STAFF_STATE_MESSAGE) from exc
         result = await conversation_detail(session, ctx, conversation_id)
     _announce(conversation_id, changed)
+    if body.to_agent and care is not None and patient_id is not None:
+        await _release_care(ctx, care, patient_id, body.note)
     return result
+
+
+async def _ai_is_on(session: AsyncSession, ctx: ActionContext, conv: Conversation) -> bool:
+    """The AI may answer the conversation (``ai_switch``)."""
+    return (await ai_active_of(session, ctx.clinic_id, [conv.id])).get(conv.id, True)
+
+
+async def _release_care(ctx: ActionContext, care: CareHandback, patient_id: UUID, note: str | None) -> None:
+    """Package M's ``STAFF -> AUTO`` for the linked patient, after the conversation was handed to the AI.
+    Best effort: when the patient is not in the STAFF state, or M refuses, or M fails, it is logged by code
+    (no
+    patient, no name) and the hand-back to the AI stands."""
+    try:
+        if not await care.is_staff_state(ctx, patient_id):
+            return
+        await care.release_to_auto(ctx, patient_id, note or "")
+    except CareHandbackRefusedError as exc:
+        log.info("care control refused the release", reason=str(exc)[:60])
+    except Exception as exc:
+        log.warning("care control release failed", error=type(exc).__name__)
 
 
 # -------------------------------------------------------------------------------------------- assign
@@ -352,13 +373,15 @@ async def claim_for_patient(
 async def release_for_patient(
     db: ClinicDatabase, ctx: ActionContext, patient_id: UUID, *, note: str | None = None
 ) -> ConversationOut | None:
-    """M's release as a release of the thread (back to the queue): the conversation the staff member holds,
-    the one with the latest inbound message. ``None`` when there is none or somebody else holds it."""
+    """M's release (``STAFF -> AUTO``) as a release of the thread to the AI: the conversation the staff member
+    holds, the one with the latest inbound message; the care agent has the patient again, so the AI answers
+    the
+    thread again. ``None`` when there is none or somebody else holds it. M is not called back."""
     conversation_id = await open_conversation_of_patient(db, ctx.clinic_id, patient_id)
     if conversation_id is None:
         return None
     try:
-        return await release(db, ctx, conversation_id, ReleaseRequest(note=note))
+        return await release(db, ctx, conversation_id, ReleaseRequest(note=note, to_agent=True))
     except DomainError as exc:
         if exc.code is ErrorCode.THREAD_LOCKED:
             return None

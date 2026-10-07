@@ -6,9 +6,11 @@ Inbox reads it (with the holder, ``assignment_version`` and the viewers), so the
 response. A thread somebody else holds answers 409 ``thread_locked`` ("<Tên> đang trả lời — Tiếp quản?");
 ``details`` carries the holder id and the ``assignment_version`` to take over from.
 
-``POST /conversations/{id}/release`` with ``to_agent`` needs package M's control state machine behind a
-``CareHandback`` (``app.state.care_handback``). Until M7 wires the care loop there is none and the call
-answers 501 ``not_implemented``; a release to the queue never needs it.
+``POST /conversations/{id}/release`` with ``to_agent`` is "Trả lại cho AI" (package Z, step Z3): the AI
+answers the conversation again, with or without a patient record. When the conversation is linked to a
+patient and package M's care loop is wired (``app.state.care_handback``) and the patient is in the STAFF
+state, the care control is released too, best effort. Claiming, taking over and assigning pause the AI for
+that conversation.
 """
 
 from __future__ import annotations
@@ -80,11 +82,12 @@ async def takeover_conversation(
 @router.post(
     "/conversations/{conversation_id}/release",
     response_model=ConversationOut,
-    summary="Give the conversation back: to the queue, or to the care agent",
+    summary="Give the conversation back: to the queue, or to the AI (Trả lại cho AI)",
     description=(
-        "The holder (or an owner or manager) puts it back in the queue. With `to_agent` the patient must be "
-        "in the STAFF state of the care agent: 409 `invalid_state` otherwise, 501 until the care loop is "
-        "wired. A refusal of the care agent leaves the conversation as it was."
+        "The holder (or an owner or manager) puts it back in the queue; the AI stays paused until someone "
+        "claims it or hands it to the AI. With `to_agent` the AI answers the conversation again (also one "
+        "that waits unassigned in the queue); no patient record is needed. A linked patient who is in the "
+        "STAFF state of the care agent is released there too, best effort."
     ),
 )
 async def release_conversation(

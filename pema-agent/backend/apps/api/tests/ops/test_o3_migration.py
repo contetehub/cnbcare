@@ -49,6 +49,13 @@ def _config(pg_url: str) -> Config:
     return Config(str(API_INI))
 
 
+def _head(pg_url: str) -> str:
+    """The head of the stack (later steps stack on this one)."""
+    head = ScriptDirectory.from_config(_config(pg_url)).get_current_head()
+    assert head is not None
+    return head
+
+
 def _scalar(engine: Engine, sql: str, **params: Any) -> Any:
     with engine.connect() as conn:
         return conn.execute(text(sql), params).scalar()
@@ -214,5 +221,5 @@ def test_up_down_up_survives_rows_that_use_the_new_schema(
         conn.execute(text(INSERT_OUTBOX), {"c": world.clinic_id, "k": "x", "rk": "on_call"})
 
     command.upgrade(config, "heads")
-    assert _scalar(admin, "SELECT version_num FROM public.alembic_version_pema") == REVISION
+    assert _scalar(admin, "SELECT version_num FROM public.alembic_version_pema") == _head(pg_url)
     assert _scalar(admin, "SELECT attempts FROM clinic.notification_outbox") == 0

@@ -285,6 +285,14 @@ class HandoffNoticeEvent(StrEnum):
     """Last link of the chain: the 24/7 on-call contact."""
 
 
+class ConversationNoticeEvent(StrEnum):
+    """What a notice about a conversation (not an assignment change) is about (package Z, step Z3)."""
+
+    INBOUND_HELD = "inbound_held"
+    """The customer wrote while the AI is paused (a person holds the conversation, or it waits in the queue):
+    nobody answers automatically, a person has to."""
+
+
 class NotificationPayload(ApiModel):
     """What a notification may say, and nothing else (``extra = forbid``): a short code, the identity label,
     an urgency, a one-line summary the action composes from a template (never the text of a message), a deep
@@ -292,7 +300,7 @@ class NotificationPayload(ApiModel):
     serializer in ``pema.clinic.actions.notifications`` also runs the free-text fields through the PII mask
     and refuses the payload when anything is found."""
 
-    event: AssignmentKind | HandoffNoticeEvent
+    event: AssignmentKind | HandoffNoticeEvent | ConversationNoticeEvent
     short_code: str = Field(pattern=SHORT_CODE_PATTERN)
     identity_label: str | None = Field(default=None, max_length=100)
     urgency: NotificationUrgency = NotificationUrgency.NORMAL

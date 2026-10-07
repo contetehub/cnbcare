@@ -352,36 +352,37 @@ async def test_a_release_to_the_agent_calls_package_m_and_frees_the_thread(
     assert "trợ lý" in note.payload["summary"]
 
 
-async def test_a_release_to_the_agent_is_refused_outside_the_staff_state_and_changes_nothing(
+async def test_a_release_to_the_agent_needs_neither_a_patient_nor_the_care_loop_and_care_is_best_effort(
     db: ClinicDatabase, admin: Engine, world: SeedResult, staff_ctx: Any
 ) -> None:
+    """Package Z, step Z3 (this test asserted the old refusals: not in the STAFF state, care not wired, M
+    refusing, no patient). Now the hand-back to the AI always stands; M is asked only for a linked patient in
+    its STAFF state, and a refusal is logged, not raised."""
     cid = await new_thread(db, admin, world, account=None)
     mai = staff_ctx("cs.maianh")
-    await assignment.claim(db, mai, cid)
     request = ReleaseRequest(to_agent=True)
 
+    await assignment.claim(db, mai, cid)
     care = FakeCare(staff_state=False)
-    with pytest.raises(DomainError) as not_staff:
-        await assignment.release(db, mai, cid, request, care=care)
-    assert not_staff.value.code is ErrorCode.INVALID_STATE
-    assert care.released == []
+    not_staff = await assignment.release(db, mai, cid, request, care=care)
+    assert not_staff.assigned_user_id is None
+    assert care.released == [], "not in the STAFF state: M is not asked to release"
 
-    with pytest.raises(DomainError) as unwired:
-        await assignment.release(db, mai, cid, request, care=None)
-    assert unwired.value.code is ErrorCode.NOT_IMPLEMENTED
+    await assignment.claim(db, mai, cid)
+    unwired = await assignment.release(db, mai, cid, request, care=None)
+    assert unwired.assigned_user_id is None
 
+    await assignment.claim(db, mai, cid)
     refusing = FakeCare(staff_state=True, refuses=True)
-    with pytest.raises(DomainError) as refused:
-        await assignment.release(db, mai, cid, request, care=refusing)
-    assert refused.value.code is ErrorCode.INVALID_STATE
-    assert holder_of(admin, cid) == world.users["cs.maianh"], "M refused: the local release was rolled back"
-    assert [h.kind for h in history(admin, cid)] == ["claim"]
+    refused = await assignment.release(db, mai, cid, request, care=refusing)
+    assert refused.assigned_user_id is None, "M refused: the local release stands"
+    assert holder_of(admin, cid) is None
+    assert [h.kind for h in history(admin, cid)] == ["claim", "release"] * 3
 
     unlinked = await new_thread(db, admin, world, account=None, linked=False)
     await assignment.claim(db, mai, unlinked)
-    with pytest.raises(DomainError) as no_patient:
-        await assignment.release(db, mai, unlinked, request, care=FakeCare())
-    assert no_patient.value.code is ErrorCode.INVALID_STATE
+    no_patient = await assignment.release(db, mai, unlinked, request, care=FakeCare())
+    assert no_patient.assigned_user_id is None, "no patient record is needed to hand back to the AI"
 
 
 # ------------------------------------------------------------------------------------------ assign
@@ -841,8 +842,11 @@ async def test_the_http_routes(
     released = await mai.post(f"{base}/release", json={})
     assert released.status_code == 200
     assert released.json()["assigned_user_id"] is None
-    no_care = await mai.post(f"{base}/release", json={"to_agent": True})
-    assert no_care.status_code in (409, 501)
+    await mai.post(f"{base}/claim")
+    to_agent = await mai.post(f"{base}/release", json={"to_agent": True})
+    assert to_agent.status_code == 200, to_agent.text  # no patient and no care loop needed (package Z, Z3)
+    assert to_agent.json()["assigned_user_id"] is None
+    assert to_agent.json()["ai_active"] is True
 
     assert (await reception.post(f"{base}/claim")).status_code == 403
     assert (await reception.get(f"{base}/assignments")).status_code == 403

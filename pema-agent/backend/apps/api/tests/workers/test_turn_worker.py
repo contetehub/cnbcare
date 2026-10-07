@@ -170,3 +170,88 @@ async def test_worker_khong_chet_khi_hang_doi_loi() -> None:
     )
     worker.stop()
     await asyncio.wait_for(task, timeout=2)
+
+
+# ------------------------------------------------------- the AI switch is read again when a job starts (Z3)
+class FakeSwitch:
+    """``ThreadSwitch`` with the answer under the test's control."""
+
+    def __init__(self, enabled: bool = True) -> None:
+        self.enabled = enabled
+        self.asked: list[tuple[str, str]] = []
+
+    async def is_bot_enabled(self, clinic_id: object, account_id: str, thread_id: str) -> bool:
+        self.asked.append((account_id, thread_id))
+        return self.enabled
+
+
+async def test_a_thread_paused_after_the_job_was_queued_runs_no_turn_and_tells_staff() -> None:
+    rig = TurnRig.create()
+    queue = InMemoryTurnQueue()
+    told: list[tuple[str, str]] = []
+
+    async def notify_held(account_id: str, thread_id: str) -> int:
+        told.append((account_id, thread_id))
+        return 1
+
+    switch = FakeSwitch(enabled=True)
+    rig.services.thread_switch = switch
+    rig.services.notify_held = notify_held
+    job = await job_for(rig)
+    switch.enabled = False  # a person claimed the conversation between the router and the turn
+
+    await process_turn_job(rig.services, queue, job)
+
+    assert rig.engine.requests == []
+    assert rig.api.sent == []
+    assert queue.acked == [job.job_id]
+    assert queue.nacked == []
+    assert told == [(rig.config.id, THREAD)]
+
+
+async def test_a_thread_with_the_ai_on_runs_the_turn_and_a_job_without_a_switch_keeps_working() -> None:
+    rig = TurnRig.create(engine=FakeEngine(script=answer("chào anh")))
+    queue = InMemoryTurnQueue()
+    switch = FakeSwitch(enabled=True)
+    rig.services.thread_switch = switch
+    job = await job_for(rig)
+
+    await process_turn_job(rig.services, queue, job)
+    assert rig.sent_texts() == ["chào anh"]
+    assert switch.asked == [(rig.config.id, THREAD)]
+
+    plain = TurnRig.create(engine=FakeEngine(script=answer("chào chị")))
+    assert plain.services.thread_switch is None
+    second = await job_for(plain, msg_id="m2")
+    await process_turn_job(plain.services, queue, second)
+    assert plain.sent_texts() == ["chào chị"]
+
+
+async def test_the_switch_is_read_inside_the_thread_lock_after_the_previous_turn_finished() -> None:
+    """Two jobs of one thread: while the first runs a person claims; the second must not start."""
+    release = asyncio.Event()
+    started = asyncio.Event()
+
+    async def script(request: AgentTurnRequest, callbacks: TurnCallbacks | None) -> AgentTurnResult:
+        started.set()
+        await release.wait()
+        return AgentTurnResult(text="trả lời một")
+
+    rig = TurnRig.create(engine=FakeEngine(script=script))
+    switch = FakeSwitch(enabled=True)
+    rig.services.thread_switch = switch
+    queue = InMemoryTurnQueue()
+    one = await job_for(rig, "một", "m1")
+    two = await job_for(rig, "hai", "m2")
+
+    first = asyncio.create_task(process_turn_job(rig.services, queue, one))
+    await asyncio.wait_for(started.wait(), timeout=5)
+    second = asyncio.create_task(process_turn_job(rig.services, queue, two))
+    await asyncio.sleep(0)
+    switch.enabled = False  # the claim commits while the first turn is still in the model call
+    release.set()
+    await asyncio.wait_for(asyncio.gather(first, second), timeout=5)
+
+    assert rig.sent_texts() == ["trả lời một"], "the turn that started before the claim finished"
+    assert len(rig.engine.requests) == 1, "the one queued behind it never started"
+    assert queue.acked == [one.job_id, two.job_id]
