@@ -512,6 +512,7 @@ export const conversations: S["ConversationOut"][] = CONV_SEEDS.map((c) => {
     assigned_user_id: c.holder ?? null,
     assigned_user_name: c.holder ? (OWNER_NAMES[c.holder] ?? null) : null,
     assignment_version: 0,
+    ai_active: c.holder === undefined,
     unread_count: c.unread,
     has_pending_review: c.pending,
     last_message_at: isoFromNow(-c.lastAgoMs),

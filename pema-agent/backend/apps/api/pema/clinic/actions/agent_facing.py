@@ -43,6 +43,7 @@ from pema.clinic.domain.profile import ProfileFacts, days_between, lifecycle_sta
 from pema.clinic.rbac import require
 from pema.core.db import ClinicDatabase
 from pema.live import emit_live
+from pema.shared.logger import create_logger
 from pema_contracts.actions import ActionContext
 from pema_contracts.appointments import AppointmentCreate, AppointmentOut, AppointmentStatus
 from pema_contracts.channel import ChannelKind, InboundMessage
@@ -71,6 +72,7 @@ from pema_contracts.review import (
 )
 from pema_contracts.roles import ActorType, Permission
 
+_log = create_logger("clinic.agent-facing")
 _FREE = {s.value for s in schedule.FREE_STATUSES}
 _MILESTONES = {m.value for m in FollowupMilestone}
 _OUTBOUND_STATUSES = {
@@ -472,12 +474,35 @@ class ClinicAgentFacingActions:
             ).one()
         if not row.o_duplicate:
             emit_live(LiveEventType.INBOX_CHANGED, row.o_conversation_id)
+            await self._tell_staff_if_ai_paused(message)
         return InboxRef(
             conversation_id=row.o_conversation_id,
             message_id=row.o_message_id,
             patient_id=row.o_patient_id,
             duplicate=row.o_duplicate,
         )
+
+    async def notify_inbound_held(self, account_id: str, thread_id: str) -> int:
+        """Package Z, step Z3: a customer wrote while the AI is paused (a person holds the conversation, or it
+        waits in the queue). Queues a notice for the holder, or the team group when nobody holds, at most one
+        per conversation every five minutes; nothing when the AI is not paused. Returns the notices queued.
+        Runs as either runtime role (a SECURITY DEFINER function, like the rest of this class)."""
+        async with self._db.session() as session:
+            queued = await session.scalar(
+                sql("SELECT clinic_agent.notify_inbound_held(:account, :thread)"),
+                {"account": account_id, "thread": thread_id},
+            )
+        return int(queued or 0)
+
+    async def _tell_staff_if_ai_paused(self, message: InboundMessage) -> None:
+        """Best effort: a failed notice must never fail the recording of the message (it is already
+        stored)."""
+        if not message.account_id:
+            return
+        try:
+            await self.notify_inbound_held(message.account_id, message.thread_id)
+        except Exception as err:
+            _log.warning("inbound-held notice failed", error=type(err).__name__)
 
     async def record_outbound_message(
         self,

@@ -47,7 +47,7 @@ def _scalar(engine: Engine, sql: str, **params: Any) -> Any:
 
 def test_there_is_one_head_and_it_stacks_on_o3(pg_url: str) -> None:
     script = ScriptDirectory.from_config(_config(pg_url))
-    assert script.get_heads() == [REVISION]
+    assert len(script.get_heads()) == 1, "one alembic head"  # later steps (Z3) stack on this revision
     revision = script.get_revision(REVISION)
     assert revision is not None
     assert revision.down_revision == PREVIOUS
@@ -85,7 +85,7 @@ def test_up_down_up_sets_every_row_on_and_the_downgrade_restores_the_old_default
             )
     assert _scalar(admin, "SELECT count(*) FROM clinic.channel_setting WHERE enabled") == 0
 
-    command.upgrade(config, "heads")
+    command.upgrade(config, REVISION)  # to this revision, not to the head (later steps stack on it)
     assert _scalar(admin, "SELECT version_num FROM public.alembic_version_pema") == REVISION
     assert _scalar(admin, "SELECT count(*) FROM clinic.channel_setting WHERE NOT enabled") == 0
     assert _scalar(admin, "SELECT count(*) FROM clinic.channel_setting") >= 2

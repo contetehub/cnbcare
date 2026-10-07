@@ -8,6 +8,8 @@ Every change of it goes through ``apply_assignment``, which in the caller's tran
 
 * sets the new holder and bumps ``assignment_version``,
 * appends a row to ``clinic.conversation_assignment`` (the history),
+* moves the AI switch of the conversation's thread (``ai_switch``; package Z, step Z3: a person holds it,
+  the AI is paused; handed back to the AI, it resumes),
 * writes the audit row (ids and kind only: never the reason, a name or a message),
 * writes the outbox rows of the notification (``notifications.py``).
 
@@ -26,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pema.clinic import audit
 from pema.clinic.actions._common import check_version, lost_race_is_conflict
+from pema.clinic.actions.ai_switch import set_ai_active
 from pema.clinic.actions.notifications import enqueue_assignment_notices
 from pema.clinic.models import ChannelIdentity, Conversation, ConversationAssignment, Patient, UserAccount
 from pema_contracts.actions import ActionContext
@@ -105,6 +108,28 @@ async def _notice_context(
     return label, names
 
 
+async def _switch_ai(
+    session: AsyncSession,
+    conv: Conversation,
+    *,
+    kind: AssignmentKind,
+    new_user_id: UUID | None,
+    to_agent: bool,
+) -> None:
+    """Who talks follows who holds (package Z, step Z3), in the same transaction as the holder:
+
+    * a person takes the conversation (claim, takeover, assign, a shift that moves it to a colleague, the
+      first reply of an operator): the AI is paused;
+    * the holder hands it back to the AI (``release`` with ``to_agent``): the AI is resumed;
+    * it goes back to the queue (release without ``to_agent``, a shift that finds nobody, assign with no
+      user): the switch is left as it is, so a paused conversation waits for a person and the AI never
+      starts answering by itself because somebody let go."""
+    if new_user_id is not None:
+        await set_ai_active(session, conv, active=False)
+    elif kind is AssignmentKind.RELEASE and to_agent:
+        await set_ai_active(session, conv, active=True)
+
+
 async def apply_assignment(
     session: AsyncSession,
     ctx: ActionContext,
@@ -132,6 +157,7 @@ async def apply_assignment(
     session.add(history)
     with lost_race_is_conflict():
         await session.flush()
+    await _switch_ai(session, conv, kind=kind, new_user_id=new_user_id, to_agent=to_agent)
     await audit.record(
         session,
         ctx,

@@ -30,7 +30,6 @@ from pema.clinic.actions.assignment import CareHandback, CareHandbackRefusedErro
 from pema.clinic.actions.seed_demo import SeedResult
 from pema.composition.care_assignment import CareAssignmentBridge
 from pema.core.db import ClinicDatabase
-from pema_contracts.errors import DomainError, ErrorCode
 from pema_contracts.ops import ReleaseRequest
 
 pytestmark = pytest.mark.db
@@ -177,13 +176,16 @@ async def test_the_release_to_the_agent_asks_m_for_the_state_and_calls_its_relea
     mai = staff_ctx("cs.maianh")
     await rig.open_round()
 
-    # still routing (nobody accepted): not the STAFF state, the clinic's release to the agent is refused
+    # still routing (nobody accepted): not the STAFF state. Package Z, step Z3: the conversation is handed to the
+    # AI all the same and M is simply not asked to release (it used to be refused with 409)
+    state_before = rig.state
     await assignment.claim(db, mai, newer)
-    with pytest.raises(DomainError) as refused:
-        await assignment.release(db, mai, newer, ReleaseRequest(to_agent=True), care=rig.bridge)
-    assert refused.value.code is ErrorCode.INVALID_STATE
-    assert holder_of(admin, newer) == world.users["cs.maianh"]
+    early = await assignment.release(db, mai, newer, ReleaseRequest(to_agent=True), care=rig.bridge)
+    assert early.assigned_user_id is None
+    assert rig.state is state_before, "M was not asked to release"
+    assert not [fact for _, fact, source in rig.controls.memory if source == "staff"]
 
+    await assignment.claim(db, mai, newer)
     await rig.control.accept(mai, rig.patient_id)
     assert rig.state is ControlState.STAFF
     out = await assignment.release(

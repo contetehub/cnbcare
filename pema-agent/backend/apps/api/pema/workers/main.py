@@ -121,6 +121,8 @@ def build_turn_services(rt: Runtime) -> TurnServices:
         clinic_actions=rt.clinic_actions,
         persist_images=rt.media_images.persist,
         summarize_thread=summarize_thread,
+        thread_switch=rt.conversation,
+        notify_held=rt.clinic_actions.notify_inbound_held,
     )
 
 

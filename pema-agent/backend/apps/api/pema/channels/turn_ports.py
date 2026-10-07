@@ -33,6 +33,21 @@ class ThreadSummarizer(Protocol):
     async def __call__(self, clinic_id: UUID, account_id: str, thread_id: str) -> None: ...
 
 
+class ThreadSwitch(Protocol):
+    """The per-thread switch of the AI (``agent.threads.bot_enabled``, ``ThreadStore.is_bot_enabled``): read
+    again by the turn when it starts, after the inbound router decided, so a person who took the conversation
+    in between wins (package Z, step Z3). A thread never seen counts as on."""
+
+    async def is_bot_enabled(self, clinic_id: UUID, account_id: str, thread_id: str) -> bool: ...
+
+
+class HeldInboundNotifier(Protocol):
+    """Tells the holder of the conversation (or the team group) that a customer wrote while the AI is paused
+    (``ClinicAgentFacingActions.notify_inbound_held``). Returns how many notices were queued."""
+
+    async def __call__(self, account_id: str, thread_id: str) -> int: ...
+
+
 class HoldForReview(Protocol):
     """Creates the ``review_item`` that holds an outbound text for a human (``patient_channel``). Returns the
     review item id as text, or ``None`` when it could not be created (the text is then NOT sent)."""

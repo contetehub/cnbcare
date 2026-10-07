@@ -41,6 +41,7 @@ from pema.clinic.actions._common import (
 )
 from pema.clinic.actions._mappers import conversation_out, conversation_summary, message_out
 from pema.clinic.actions._scope import patient_scope
+from pema.clinic.actions.ai_switch import ai_active_of
 from pema.clinic.actions.assignees import load_assignable_user
 from pema.clinic.actions.outbound import OutboundDelivery, deliver_queued_message
 from pema.clinic.models import (
@@ -166,9 +167,11 @@ async def summaries(
         .limit(limit)
         .offset(offset)
     )
+    fetched = rows.all()
+    ai_state = await ai_active_of(session, ctx.clinic_id, [row[0].id for row in fetched])
     items: list[ConversationSummary] = []
     by_id: dict[UUID, Conversation] = {}
-    for conv, code, full_name, identity_name, holder_name, body, pending in rows.all():
+    for conv, code, full_name, identity_name, holder_name, body, pending in fetched:
         items.append(
             conversation_summary(
                 conv,
@@ -177,6 +180,7 @@ async def summaries(
                 last_preview=body,
                 has_pending_review=bool(pending),
                 assigned_user_name=holder_name,
+                ai_active=ai_state.get(conv.id, True),
             )
         )
         by_id[conv.id] = conv

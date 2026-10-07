@@ -1978,8 +1978,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Give the conversation back: to the queue, or to the care agent
-         * @description The holder (or an owner or manager) puts it back in the queue. With `to_agent` the patient must be in the STAFF state of the care agent: 409 `invalid_state` otherwise, 501 until the care loop is wired. A refusal of the care agent leaves the conversation as it was.
+         * Give the conversation back: to the queue, or to the AI (Trả lại cho AI)
+         * @description The holder (or an owner or manager) puts it back in the queue; the AI stays paused until someone claims it or hands it to the AI. With `to_agent` the AI answers the conversation again (also one that waits unassigned in the queue); no patient record is needed. A linked patient who is in the STAFF state of the care agent is released there too, best effort.
          */
         post: operations["assignment_release_conversation"];
         delete?: never;
@@ -4869,8 +4869,20 @@ export interface components {
             /** User Id */
             user_id: string;
         };
+        /**
+         * ConversationNoticeEvent
+         * @description What a notice about a conversation (not an assignment change) is about (package Z, step Z3).
+         * @enum {string}
+         */
+        ConversationNoticeEvent: "inbound_held";
         /** ConversationOut */
         ConversationOut: {
+            /**
+             * Ai Active
+             * @description Whether the AI may answer this conversation (package Z, step Z3). False while a person holds it, or after it went back to the queue, until someone hands it back to the AI. Read from the per-thread switch ``agent.threads.bot_enabled``, the same field the admin Sessions page sets.
+             * @default true
+             */
+            ai_active: boolean;
             /** Assigned User Id */
             assigned_user_id?: string | null;
             /**
@@ -4940,6 +4952,12 @@ export interface components {
         ConversationStatus: "open" | "pending_review" | "handoff" | "closed";
         /** ConversationSummary */
         ConversationSummary: {
+            /**
+             * Ai Active
+             * @description Whether the AI may answer this conversation (package Z, step Z3). False while a person holds it, or after it went back to the queue, until someone hands it back to the AI. Read from the per-thread switch ``agent.threads.bot_enabled``, the same field the admin Sessions page sets.
+             * @default true
+             */
+            ai_active: boolean;
             /** Assigned User Id */
             assigned_user_id?: string | null;
             /**
@@ -7127,7 +7145,7 @@ export interface components {
             /** Deep Link */
             deep_link: string;
             /** Event */
-            event: components["schemas"]["AssignmentKind"] | components["schemas"]["HandoffNoticeEvent"];
+            event: components["schemas"]["AssignmentKind"] | components["schemas"]["HandoffNoticeEvent"] | components["schemas"]["ConversationNoticeEvent"];
             /** From User Id */
             from_user_id?: string | null;
             /** Identity Label */

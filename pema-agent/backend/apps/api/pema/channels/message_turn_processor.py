@@ -59,9 +59,11 @@ from pema.channels.send_reply_in_parts import (
     reply_target_from_channel,
 )
 from pema.channels.turn_ports import (
+    HeldInboundNotifier,
     HoldForReview,
     ImagePersister,
     ThreadSummarizer,
+    ThreadSwitch,
 )
 from pema.policy.review import (
     build_media_flag_item,
@@ -135,6 +137,10 @@ class TurnServices:
     persist_images: ImagePersister | None = None
     summarize_thread: ThreadSummarizer | None = None
     enqueue_send: EnqueueSend | None = None
+    thread_switch: ThreadSwitch | None = None
+    """Package Z, step Z3: read once more when a job starts (see ``process_turn_job``)."""
+    notify_held: HeldInboundNotifier | None = None
+    """Package Z, step Z3: tells staff about a message whose turn was dropped because the AI got paused."""
 
 
 _background: set[asyncio.Task[None]] = set()
@@ -618,6 +624,28 @@ async def _notify_failure(
 # --------------------------------------------------------------------------------------------- the job loop
 
 
+async def _ai_may_answer(services: TurnServices, job: TurnJob) -> bool:
+    """The last look before a turn starts (package Z, step Z3), taken INSIDE the per-thread lock.
+
+    The inbound router decided "answer" when the message arrived, but a batch waits for its quiet window and
+    for the lock, and a person may have claimed the conversation meanwhile (the claim switches the thread's
+    AI off in its own transaction). The switch is read here, once, after the lock is held: a claim that
+    committed before this read stops the turn, so no AI turn starts after a claim committed; a turn that
+    read the switch before the claim finishes (a reply already on its way is not recalled). The messages of
+    the dropped job are already in the history and the Inbox (recorded at receipt); staff are told, best
+    effort, and the job is acknowledged, not retried."""
+    switch = services.thread_switch
+    if switch is None or await switch.is_bot_enabled(job.clinic_id, job.account_id, job.thread_id):
+        return True
+    log.info("job dropped: the AI is paused for this thread", account_id=job.account_id)
+    if services.notify_held is not None:
+        try:
+            await services.notify_held(job.account_id, job.thread_id)
+        except Exception as err:
+            log.warning("inbound-held notice failed", err=err, account_id=job.account_id)
+    return False
+
+
 async def process_turn_job(services: TurnServices, queue: TurnQueue, job: TurnJob) -> None:
     """One ``TurnJob`` from the queue: guards, the per-thread lock, the turn, ack/nack.
 
@@ -626,6 +654,8 @@ async def process_turn_job(services: TurnServices, queue: TurnQueue, job: TurnJo
       nacked
       with a retry when it is merely not running yet (the bridge may still be starting);
     * turns of one thread never overlap: ``ThreadLock`` (Redis) replaces the in-process ``runOnThreadChain``;
+    * a thread whose AI was paused after the job was queued (a person claimed the conversation) is dropped,
+      see ``_ai_may_answer``;
     * ``process_batch`` handles every turn failure itself (reply or review item); an exception that still
     escapes
       is infrastructure (database down): the job is retried up to ``MAX_JOB_ATTEMPTS`` times.
@@ -641,28 +671,26 @@ async def process_turn_job(services: TurnServices, queue: TurnQueue, job: TurnJo
         log.warning("account not running in this worker", account_id=job.account_id, retry=retry)
         await queue.nack(job.job_id, retry=retry)
         return
+
+    async def run() -> None:
+        if not await _ai_may_answer(services, job):
+            return
+        await process_batch(
+            services,
+            job.clinic_id,
+            config,
+            channel,
+            list(job.messages),
+            job_id=job.job_id,
+            request_id=job.request_id,
+        )
+
     try:
         if services.thread_lock is not None:
             async with services.thread_lock.hold(job.account_id, job.thread_id, job.clinic_id):
-                await process_batch(
-                    services,
-                    job.clinic_id,
-                    config,
-                    channel,
-                    list(job.messages),
-                    job_id=job.job_id,
-                    request_id=job.request_id,
-                )
+                await run()
         else:
-            await process_batch(
-                services,
-                job.clinic_id,
-                config,
-                channel,
-                list(job.messages),
-                job_id=job.job_id,
-                request_id=job.request_id,
-            )
+            await run()
     except Exception as err:
         retry = job.attempt < MAX_JOB_ATTEMPTS
         log.error("turn job failed outside the turn", err=err, account_id=job.account_id, retry=retry)

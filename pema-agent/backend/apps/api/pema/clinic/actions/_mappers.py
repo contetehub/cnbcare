@@ -149,6 +149,7 @@ def conversation_summary(
     last_preview: str | None,
     has_pending_review: bool,
     assigned_user_name: str | None = None,
+    ai_active: bool = True,
 ) -> ConversationSummary:
     return ConversationSummary(
         id=row.id,
@@ -160,6 +161,7 @@ def conversation_summary(
         assigned_user_id=row.assigned_user_id,
         assigned_user_name=assigned_user_name if row.assigned_user_id else None,
         assignment_version=row.assignment_version,
+        ai_active=ai_active,
         last_message_at=row.last_message_at,
         last_message_preview=last_preview[:PREVIEW_CHARS] if last_preview else None,
         unread_count=row.unread_count,

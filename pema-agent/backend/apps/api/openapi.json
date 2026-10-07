@@ -3194,9 +3194,23 @@
         "title": "ContactRow",
         "type": "object"
       },
+      "ConversationNoticeEvent": {
+        "description": "What a notice about a conversation (not an assignment change) is about (package Z, step Z3).",
+        "enum": [
+          "inbound_held"
+        ],
+        "title": "ConversationNoticeEvent",
+        "type": "string"
+      },
       "ConversationOut": {
         "additionalProperties": false,
         "properties": {
+          "ai_active": {
+            "default": true,
+            "description": "Whether the AI may answer this conversation (package Z, step Z3). False while a person holds it, or after it went back to the queue, until someone hands it back to the AI. Read from the per-thread switch ``agent.threads.bot_enabled``, the same field the admin Sessions page sets.",
+            "title": "Ai Active",
+            "type": "boolean"
+          },
           "assigned_user_id": {
             "anyOf": [
               {
@@ -3375,6 +3389,12 @@
       "ConversationSummary": {
         "additionalProperties": false,
         "properties": {
+          "ai_active": {
+            "default": true,
+            "description": "Whether the AI may answer this conversation (package Z, step Z3). False while a person holds it, or after it went back to the queue, until someone hands it back to the AI. Read from the per-thread switch ``agent.threads.bot_enabled``, the same field the admin Sessions page sets.",
+            "title": "Ai Active",
+            "type": "boolean"
+          },
           "assigned_user_id": {
             "anyOf": [
               {
@@ -8426,6 +8446,9 @@
               },
               {
                 "$ref": "#/components/schemas/HandoffNoticeEvent"
+              },
+              {
+                "$ref": "#/components/schemas/ConversationNoticeEvent"
               }
             ],
             "title": "Event"
@@ -33236,7 +33259,7 @@
     },
     "/api/v1/conversations/{conversation_id}/release": {
       "post": {
-        "description": "The holder (or an owner or manager) puts it back in the queue. With `to_agent` the patient must be in the STAFF state of the care agent: 409 `invalid_state` otherwise, 501 until the care loop is wired. A refusal of the care agent leaves the conversation as it was.",
+        "description": "The holder (or an owner or manager) puts it back in the queue; the AI stays paused until someone claims it or hands it to the AI. With `to_agent` the AI answers the conversation again (also one that waits unassigned in the queue); no patient record is needed. A linked patient who is in the STAFF state of the care agent is released there too, best effort.",
         "operationId": "assignment_release_conversation",
         "parameters": [
           {
@@ -33354,7 +33377,7 @@
             "SessionCookie": []
           }
         ],
-        "summary": "Give the conversation back: to the queue, or to the care agent",
+        "summary": "Give the conversation back: to the queue, or to the AI (Trả lại cho AI)",
         "tags": [
           "assignment"
         ]
