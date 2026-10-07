@@ -4,7 +4,8 @@
 # ports, other volumes); see infra/README.md "One system, one clinic".
 # The LLM is a third-party API (LLM_PROVIDER / LLM_BASE_URL / LLM_API_KEY), as in zalo-agent.
 #
-#   default (no profile)  postgres, redis, migrate (one-shot), api
+#   default (no profile)  postgres, redis, migrate (one-shot), api, the Node zca-js bridge (personal Zalo account, risk
+#                         of account lock; internal only, no on/off flag, nothing logs in until a QR scan)
 #   profile worker        agent turns + scheduler + KB ingest (`python -m pema.workers.main`). Without it the
 #                         API answers webhooks and queues turns, but nobody runs them.
 #   profile frontend      Next.js dashboard (output: "standalone"; it forwards /api/v1 to PEMA_API_INTERNAL_URL, read at
@@ -12,7 +13,6 @@
 #   profile proxy         Caddy reverse proxy (TLS, security headers) plus the dashboard behind it. The only service
 #                         that publishes 80/443. Run it with the override file docker-compose.proxy.yml, which turns
 #                         the loopback ports of api and frontend into `expose` (see infra/README.md, "Reverse proxy").
-#   profile bridge        Node zca-js bridge (personal Zalo account, risk of account lock). Internal only.
 #   profile ollama        TẠM TẮT LLM LOCAL (2026-10-02): the `ollama` and `ollama-pull` services are commented out
 #                         at the end of this file. Ollama with an NVIDIA GPU, or natively on the GPU PC
 #                         (see infra/ubuntu/HUONG-DAN-UBUNTU.md).
@@ -50,7 +50,6 @@ x-backend-env: &backend-env
   PEMA_REDIS_URL: redis://:${PEMA_REDIS_PASSWORD:?set it in infra/.env}@redis:6379/0
   PEMA_JWT_SECRET: ${PEMA_JWT_SECRET:?set it in infra/.env}
   PEMA_SECRET_ENCRYPTION_KEY: ${PEMA_SECRET_ENCRYPTION_KEY:?set it in infra/.env}
-  PEMA_ZALO_PERSONAL_ENABLED: ${PEMA_ZALO_PERSONAL_ENABLED:-false}
   PEMA_ZALO_BRIDGE_URL: http://zalo-personal-bridge:8200
   PEMA_ZALO_BRIDGE_SECRET: ${PEMA_ZALO_BRIDGE_SECRET:-}
   # LLM endpoint seed (original unprefixed names; the dashboard value in agent.runtime_settings wins).
@@ -301,17 +300,15 @@ services:
       start_period: 10s
 
   zalo-personal-bridge:
-    profiles: ["bridge"]
     build:
       context: ..
       dockerfile: infra/docker/bridge.Dockerfile
     image: pema-agent-bridge:${PEMA_IMAGE_TAG:-local}
     restart: unless-stopped
     environment:
-      # Same flag as the API (default off): disabled, the bridge serves only GET /health and never loads zca-js.
-      PEMA_ZALO_PERSONAL_ENABLED: ${PEMA_ZALO_PERSONAL_ENABLED:-false}
-      # HMAC secret shared with the API (inbound events + outbound calls)
-      PEMA_ZALO_BRIDGE_SECRET: ${PEMA_ZALO_BRIDGE_SECRET:?set it when the bridge profile is on}
+      # HMAC secret shared with the API (inbound events + outbound calls). The bridge has no on/off flag: it
+      # starts with the stack and nothing logs in until somebody scans a QR code.
+      PEMA_ZALO_BRIDGE_SECRET: ${PEMA_ZALO_BRIDGE_SECRET:?set it in infra/.env}
       # Listen on every interface OF THE CONTAINER so the api service can reach it over the compose network.
       # This is not exposure: the port is only `expose`d below, never published to the host.
       PEMA_ZALO_BRIDGE_HOST: 0.0.0.0

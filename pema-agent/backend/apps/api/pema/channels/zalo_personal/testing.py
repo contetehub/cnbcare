@@ -157,7 +157,7 @@ class StaticPolicyReader:
     """``ChannelPolicyReader`` over a mutable row: change ``settings`` to flip the kill switch."""
 
     settings: ChannelSettings = field(
-        default_factory=lambda: ChannelSettings(channel=ChannelKind.ZALO_PERSONAL, enabled=True, version=1)
+        default_factory=lambda: ChannelSettings(channel=ChannelKind.ZALO_PERSONAL, version=1)
     )
     reads: int = 0
 
@@ -171,7 +171,6 @@ def make_personal_channel(
     *,
     config: AccountConfig | None = None,
     reader: StaticPolicyReader | None = None,
-    flag: bool = True,
     counter: ProactiveSendGuard | None = None,
     now: Callable[[], datetime] | None = None,
     sleep: Callable[[float], Awaitable[None]] | None = None,
@@ -193,7 +192,6 @@ def make_personal_channel(
         account_id=cfg.id,
         reader=reader or StaticPolicyReader(),
         api=fake_api,
-        flag_enabled=lambda: flag,
         counter=counter,
         **extra,  # type: ignore[arg-type]
     )

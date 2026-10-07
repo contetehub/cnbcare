@@ -55,8 +55,6 @@ class AccountLifecycle(Protocol):
 
 @dataclass
 class C2Services:
-    flag_enabled: Callable[[], bool]
-    """``PEMA_ZALO_PERSONAL_ENABLED``: off means no traffic at all."""
     bridge_secret: Callable[[], str | None]
     authorize: Authorize
     accounts: AccountStore

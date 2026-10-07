@@ -53,7 +53,7 @@ class PgChannelPolicyReader:
             row = (
                 await s.execute(
                     text(
-                        "SELECT enabled, kill_switch_on, daily_cap, send_window_start, send_window_end "
+                        "SELECT kill_switch_on, daily_cap, send_window_start, send_window_end "
                         "FROM clinic_agent.channel_policy WHERE channel = :channel"
                     ),
                     {"channel": channel},
@@ -62,11 +62,10 @@ class PgChannelPolicyReader:
         if row is None:
             return None
         return ChannelPolicy(
-            enabled=bool(row[0]),
-            kill_switch_on=bool(row[1]),
-            daily_cap=None if row[2] is None else int(row[2]),
-            send_window_start=_hhmm(row[3]),
-            send_window_end=_hhmm(row[4]),
+            kill_switch_on=bool(row[0]),
+            daily_cap=None if row[1] is None else int(row[1]),
+            send_window_start=_hhmm(row[2]),
+            send_window_end=_hhmm(row[3]),
         )
 
 

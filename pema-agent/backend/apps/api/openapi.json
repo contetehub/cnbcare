@@ -2573,7 +2573,7 @@
             "title": "Daily Cap"
           },
           "enabled": {
-            "description": "Feature flag (e.g. ZALO_PERSONAL_ENABLED); off means no traffic.",
+            "description": "Always true since Z1: channels are always on; kept for the client.",
             "title": "Enabled",
             "type": "boolean"
           },
@@ -2720,6 +2720,7 @@
                 "type": "null"
               }
             ],
+            "description": "Ignored since Z1 (channels are always on).",
             "title": "Enabled"
           },
           "max_gap_seconds": {
@@ -6283,7 +6284,7 @@
             "$ref": "#/components/schemas/ChannelKind"
           },
           "channel_enabled": {
-            "description": "``clinic.channel_setting.enabled`` of this channel.",
+            "description": "Always true since Z1: channels are always on; kept for the client.",
             "title": "Channel Enabled",
             "type": "boolean"
           },

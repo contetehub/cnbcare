@@ -195,8 +195,7 @@ class ApiLifecycle:
         log.info("batcher recovered", batches=recovered)
         started = await self._bot.manager.start_all()
         log.info("bot accounts started", running=started)
-        if rt.settings.zalo_personal_enabled:
-            await self._personal.manager.start_all_accounts()
+        await self._personal.manager.start_all_accounts()
         interval = rt.settings.crm_runner_interval_seconds
         if interval > 0:
             appointment_events.install_listener(lambda _change: self._crm_wake.set())
@@ -244,8 +243,7 @@ class ApiLifecycle:
             with contextlib.suppress(asyncio.CancelledError):
                 await retention
         await self._bot.manager.stop_all()
-        if self._rt.settings.zalo_personal_enabled:
-            await self._personal.manager.stop_all_accounts()
+        await self._personal.manager.stop_all_accounts()
         await self._personal.bridge.aclose()
         await self._rt.close()
         install_tools_admin_services(None)

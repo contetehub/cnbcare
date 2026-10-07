@@ -292,13 +292,13 @@ class _Policy:
 
 async def test_the_window_comes_from_the_channel_setting_and_defaults_when_absent() -> None:
     clinic = UUID(int=5)
-    row = ChannelPolicy(True, False, None, "09:30", "18:00")
+    row = ChannelPolicy(False, None, "09:30", "18:00")
     window = await ChannelPolicySendWindow(_Policy(row), "zalo_bot").get(clinic)
     assert (window.start, window.end) == (time(9, 30), time(18, 0))
     for missing in (
         None,
-        ChannelPolicy(True, False, None, None, None),
-        ChannelPolicy(True, False, None, "xx", "yy"),
+        ChannelPolicy(False, None, None, None),
+        ChannelPolicy(False, None, "xx", "yy"),
     ):
         window = await ChannelPolicySendWindow(_Policy(missing), "zalo_bot").get(clinic)
         assert (window.start, window.end) == (time(8, 0), time(20, 0))

@@ -1,8 +1,7 @@
 # ported from: src/server/routes/account-routes.ts
 """``/admin/accounts``: create, update, delete, QR login. The original had no test file for these routes; the cases
 pin the safety rules of the port (channel fixed at creation, closed allowlist for a new Bot account, secondary-account
-defaults, credential deleted with the account, QR only for personal accounts and only when the flag and the clinic
-switch are on, audit on every mutation)."""
+defaults, credential deleted with the account, QR only for personal accounts (no flag and no clinic switch since Z1), audit on every mutation)."""
 
 from __future__ import annotations
 
@@ -162,13 +161,14 @@ async def test_dang_nhap_qr_chi_cho_tai_khoan_ca_nhan(make_client: ClientFactory
     assert rig.bridge.qr_started == []
 
 
-async def test_dang_nhap_qr_can_ca_co_tien_trinh_va_cong_tac_phong_kham(make_client: ClientFactory) -> None:
-    flag_off = build_test_rig(accounts=[personal("zp-1")], flag=False)
-    switch_off = build_test_rig(accounts=[personal("zp-1")], channel_enabled=False)
+async def test_dang_nhap_qr_bat_dau_khong_can_co_hay_cong_tac_kenh(make_client: ClientFactory) -> None:
+    """(Z1) no process flag and no ``enabled`` of the channel row: the QR starts with or without a channel row"""
+    no_row = build_test_rig(accounts=[personal("zp-1")], channel_row=False)
+    with_row = build_test_rig(accounts=[personal("zp-1")])
 
-    assert (await make_client(flag_off).post(f"{BASE}/zp-1/login")).status_code == 503
-    assert (await make_client(switch_off).post(f"{BASE}/zp-1/login")).status_code == 503
-    assert flag_off.bridge.qr_started == switch_off.bridge.qr_started == []
+    for rig in (no_row, with_row):
+        assert (await make_client(rig).post(f"{BASE}/zp-1/login")).status_code == 202
+        assert rig.bridge.qr_started == ["zp-1"]
 
 
 async def test_dang_nhap_qr_luong_chuan_tu_quet_den_thanh_cong_va_kenh_vao_so(

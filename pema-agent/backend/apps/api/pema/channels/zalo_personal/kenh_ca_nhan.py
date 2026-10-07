@@ -54,7 +54,6 @@ log = create_logger("kenh-ca-nhan")
 
 _GUARD_KINDS: dict[str, ErrorCode] = {
     "kill_switch": ErrorCode.CHANNEL_KILL_SWITCH_ON,
-    "bridge_disabled": ErrorCode.CHANNEL_UNAVAILABLE,
     "not_running": ErrorCode.CHANNEL_UNAVAILABLE,
     "blocked": ErrorCode.CHANNEL_UNAVAILABLE,
     "unauthorized": ErrorCode.CHANNEL_UNAVAILABLE,

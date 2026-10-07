@@ -8,7 +8,7 @@ Branch `feat/single-tenant`: **one system = one clinic** (section below).
 
 ```
 infra/
-  docker-compose.yml        postgres+pgvector, redis, migrate, api  | profiles: worker, frontend, proxy, bridge, app (ollama paused)
+  docker-compose.yml        postgres+pgvector, redis, migrate, api  | profiles: worker, frontend, proxy, app (ollama paused); the bridge is part of the stack
   docker-compose.proxy.yml  override for "behind the proxy": api and frontend stop publishing ports (see Reverse proxy)
   caddy/                    Caddyfile (one host) + modes/{auto,internal,off}.caddy (TLS mode, chosen by PEMA_PROXY_TLS)
   .env.example              every variable, placeholders only (copy to .env, never commit it)
@@ -79,7 +79,7 @@ Without `make` (Windows): the recipes are plain `docker compose -f infra/docker-
 | `worker` | `worker`, `app` | `python -m pema.workers.main`; same image as the API | |
 | `frontend` | `frontend`, `app`, `proxy` | Next.js standalone server; route handlers forward `/api/v1` and `/healthz` to `PEMA_API_INTERNAL_URL`, an ordinary runtime variable read on every request (no build argument, no rebuild to change it), healthcheck `/login` | api |
 | `caddy` | `proxy` | Reverse proxy, the only service that publishes 80/443, attached only to the `edge` network (api and frontend); see "Reverse proxy" | api, frontend |
-| `zalo-personal-bridge` | `bridge` | Node 22 + zca-js run by tsx (no build step; tsx is a runtime dependency), internal only (`expose`, never published; listens on 0.0.0.0 inside the container so the API can reach it), healthcheck `/health`, risk of Zalo account lock. Disabled unless `PEMA_ZALO_PERSONAL_ENABLED=true` | |
+| `zalo-personal-bridge` | (none, always) | Node 22 + zca-js run by tsx (no build step; tsx is a runtime dependency), internal only (`expose`, never published; listens on 0.0.0.0 inside the container so the API can reach it), healthcheck `/health`, risk of Zalo account lock. No on/off flag (package Z1): it starts with the stack, requires `PEMA_ZALO_BRIDGE_SECRET`, and nothing logs in until a QR scan | |
 | `ollama`, `ollama-pull` | `ollama` | **TẠM TẮT LLM LOCAL (2026-10-02)**: commented out in `docker-compose.yml`; the agent uses a third-party LLM API (`LLM_*` in `.env`). When re-enabled: GPU container + model download; needs the NVIDIA Container Toolkit | |
 
 One image serves `api`, `worker` and `migrate` (`pema-agent-api:${PEMA_IMAGE_TAG}`): multi-stage, uv

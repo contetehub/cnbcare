@@ -44,7 +44,7 @@ class BridgeState(StrEnum):
 
 class ChannelSettingsOut(ApiModel):
     channel: ChannelKind
-    enabled: bool = Field(description="Feature flag (e.g. ZALO_PERSONAL_ENABLED); off means no traffic.")
+    enabled: bool = Field(description="Always true since Z1: channels are always on; kept for the client.")
     kill_switch_on: bool = Field(
         description="When on, every proactive send is rejected with channel_kill_switch_on."
     )
@@ -65,7 +65,7 @@ class ChannelSettingsOut(ApiModel):
 
 class ChannelSettingsUpdate(ApiModel):
     version: int
-    enabled: bool | None = None
+    enabled: bool | None = Field(default=None, description="Ignored since Z1 (channels are always on).")
     daily_cap: int | None = Field(default=None, ge=0, le=1000)
     send_window_start: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
     send_window_end: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")

@@ -6,9 +6,7 @@
  */
 
 export type BridgeConfig = {
-  /** Mặc định TẮT trong code. Tắt = mọi route trừ GET /health trả 503, zca-js không bao giờ được tạo. */
-  enabled: boolean;
-  /** HMAC secret dùng chung với API. Bắt buộc khi `enabled`. */
+  /** HMAC secret dùng chung với API. Luôn bắt buộc (không còn cờ bật/tắt, gói Z1). */
   secret: string;
   host: string;
   port: number;
@@ -31,18 +29,7 @@ export class ConfigError extends Error {
 
 export const MIN_SECRET_LENGTH = 16;
 
-const TRUE_VALUES = new Set(["1", "true", "yes", "on"]);
-const FALSE_VALUES = new Set(["", "0", "false", "no", "off"]);
-
 type Env = Readonly<Record<string, string | undefined>>;
-
-function readBoolean(env: Env, key: string, fallback: boolean): boolean {
-  const raw = env[key]?.trim().toLowerCase();
-  if (raw === undefined) return fallback;
-  if (TRUE_VALUES.has(raw)) return true;
-  if (FALSE_VALUES.has(raw)) return false;
-  throw new ConfigError(`${key} must be true or false`);
-}
 
 function readPositiveInt(env: Env, key: string, fallback: number): number {
   const raw = env[key]?.trim();
@@ -83,11 +70,10 @@ function assertValidUrl(key: string, value: string): void {
 
 /** Ném `ConfigError` (không lộ giá trị secret) khi cấu hình sai; boot phải từ chối chạy. */
 export function loadConfig(env: Env): BridgeConfig {
-  const enabled = readBoolean(env, "PEMA_ZALO_PERSONAL_ENABLED", false);
   const secret = env["PEMA_ZALO_BRIDGE_SECRET"] ?? "";
-  if (enabled && secret.length < MIN_SECRET_LENGTH) {
+  if (secret.length < MIN_SECRET_LENGTH) {
     throw new ConfigError(
-      `PEMA_ZALO_BRIDGE_SECRET is required when the bridge is enabled (at least ${MIN_SECRET_LENGTH} characters)`,
+      `PEMA_ZALO_BRIDGE_SECRET is required (at least ${MIN_SECRET_LENGTH} characters)`,
     );
   }
 
@@ -100,7 +86,6 @@ export function loadConfig(env: Env): BridgeConfig {
   assertValidUrl("PEMA_API_BASE_URL", apiBaseUrl);
 
   return {
-    enabled,
     secret,
     host: readString(env, "PEMA_ZALO_BRIDGE_HOST", "127.0.0.1"),
     port: readPort(env, "PEMA_ZALO_BRIDGE_PORT", 8200),

@@ -1,4 +1,4 @@
-"""Clinic safety gate in front of every proactive message (new module): flag, clinic switch, kill switch, send
+"""Clinic safety gate in front of every proactive message (new module): kill switch, send
 window, friend, atomic daily cap with refund, random gap. Everything is decided by a rejected ``SendResult``."""
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ def _tuning() -> Iterator[None]:
 
 
 def settings(**fields: object) -> ChannelSettings:
-    base: dict[str, object] = {"channel": ChannelKind.ZALO_PERSONAL, "enabled": True, "version": 1}
+    base: dict[str, object] = {"channel": ChannelKind.ZALO_PERSONAL, "version": 1}
     return ChannelSettings(**{**base, **fields})  # type: ignore[arg-type]
 
 
@@ -59,21 +59,6 @@ async def test_tin_tra_loi_khong_proactive_khong_bi_gate_chan_ke_ca_khi_kill_swi
 
     assert result.status is SendStatus.SENT
     assert api.sent[0].proactive is False
-
-
-async def test_co_tien_trinh_tat_thi_moi_tin_chu_dong_bi_tu_choi_channel_unavailable() -> None:
-    channel, api, _ = channel_with(flag=False)
-    result = await proactive(channel)
-    assert (result.status, result.error_code) == (SendStatus.REJECTED, ErrorCode.CHANNEL_UNAVAILABLE)
-    assert api.sent == []
-
-
-async def test_cong_tac_phong_kham_tat_thi_tin_chu_dong_bi_tu_choi() -> None:
-    channel, api, reader = channel_with()
-    reader.settings = settings(enabled=False)
-    result = await proactive(channel)
-    assert result.error_code is ErrorCode.CHANNEL_UNAVAILABLE
-    assert api.sent == []
 
 
 async def test_kill_switch_co_hieu_luc_ngay_o_tin_ke_tiep_khong_cache() -> None:

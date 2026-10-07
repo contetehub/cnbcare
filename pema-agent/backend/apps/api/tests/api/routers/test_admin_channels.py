@@ -1,4 +1,4 @@
-"""``/admin/channels``: the flag, the daily cap, and the kill switch (instant, audited, pushed to the bridge)."""
+"""``/admin/channels``: no on/off switch since Z1, the daily cap, and the kill switch (instant, audited, pushed to the bridge)."""
 
 from __future__ import annotations
 
@@ -15,14 +15,14 @@ ClientFactory = Callable[[TestRig], httpx.AsyncClient]
 BASE = "/api/v1/admin/channels"
 
 
-async def test_list_tra_du_ba_kenh_kenh_chua_co_hang_mac_dinh_tat(make_client: ClientFactory) -> None:
-    rig = build_test_rig(channel_enabled=False)
+async def test_list_tra_du_ba_kenh_kenh_chua_co_hang_van_bat(make_client: ClientFactory) -> None:
+    rig = build_test_rig(channel_row=False)
     res = await make_client(rig).get(BASE)
 
     assert res.status_code == 200
     channels = {c["channel"]: c for c in res.json()}
     assert set(channels) == {"zalo_bot", "zalo_personal", "zalo_oa"}
-    assert channels["zalo_personal"]["enabled"] is False
+    assert channels["zalo_personal"]["enabled"] is True
     assert channels["zalo_personal"]["kill_switch_on"] is False
     assert channels["zalo_personal"]["version"] == 0
     assert channels["zalo_bot"]["bridge_state"] is None, "bridge_state chỉ có nghĩa với kênh cá nhân"
@@ -95,8 +95,8 @@ async def test_put_khoa_lac_quan_version_cu_la_409(make_client: ClientFactory) -
     assert stale.json()["error"]["code"] == "version_conflict"
 
 
-async def test_tat_co_kenh_dung_moi_account_ngay_lap_tuc(make_client: ClientFactory) -> None:
-    """flag `enabled` là công tắc 'tắt là không còn lưu lượng nào'"""
+async def test_put_enabled_false_bi_bo_qua_khong_dung_account_nao(make_client: ClientFactory) -> None:
+    """(Z1) `enabled` is accepted by the DTO but ignored: nothing stops, the channel still reports on"""
     rig = build_test_rig(accounts=[fake_account_config(id="zp-1", channel=ChannelKind.ZALO_PERSONAL)])
     config = await rig.accounts.get_account(FAKE_CLINIC_ID, "zp-1")
     assert config is not None
@@ -105,9 +105,9 @@ async def test_tat_co_kenh_dung_moi_account_ngay_lap_tuc(make_client: ClientFact
     res = await make_client(rig).put(f"{BASE}/zalo_personal", json={"version": 1, "enabled": False})
 
     assert res.status_code == 200
-    assert res.json()["enabled"] is False
-    assert rig.bridge.stop_all_calls == 1
-    assert rig.registry.get_running(FAKE_CLINIC_ID, "zp-1") is None
+    assert res.json()["enabled"] is True
+    assert rig.bridge.stop_all_calls == 0
+    assert rig.registry.get_running(FAKE_CLINIC_ID, "zp-1") is not None
 
 
 async def test_get_mot_kenh_tra_dung_hang(make_client: ClientFactory) -> None:

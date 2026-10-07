@@ -145,7 +145,7 @@ mật khẩu từ biến môi trường, `alembic upgrade heads` tạo MỘT ph�
 `clinic.clinic` đúng một dòng và in tên), rồi `api`. Xem tên đã tạo: `docker compose -f infra/docker-compose.yml
 --env-file infra/.env logs migrate | grep clinic` (dòng `migrate: clinic '...' (id ...), exactly one row`). Chạy lại
 `make db-migrate` an toàn: không đổi tên và không đổi mã của phòng khám đã có. `PEMA_CLINIC_ID` (UUID, tùy chọn) chỉ cần khi
-muốn cố định mã cài đặt, ví dụ dựng lại hệ thống từ bản sao lưu. Worker, frontend, bridge Zalo cá nhân và
+muốn cố định mã cài đặt, ví dụ dựng lại hệ thống từ bản sao lưu. Bridge Zalo cá nhân luôn chạy cùng stack (không có cờ bật/tắt, không cần profile; chưa quét QR thì chưa đăng nhập gì). Worker, frontend và
 Ollama nằm trong *profile* và **chỉ bật khi gói tương ứng đã có mã**:
 
 | Profile | Lệnh | Phụ thuộc |
@@ -154,7 +154,6 @@ Ollama nằm trong *profile* và **chỉ bật khi gói tương ứng đã có m
 | `frontend` | `--profile frontend` | ứng dụng Next.js của gói E (`output: "standalone"`) |
 | `app` | `make up-app` | worker + frontend |
 | `proxy` | `make up-proxy` | Caddy (TLS) đứng trước api và dashboard; xem mục 8a |
-| `bridge` | `--profile bridge` | gói C2 (và chấp nhận rủi ro khóa tài khoản Zalo) |
 | `ollama` | `make up-ollama` | NVIDIA Container Toolkit (mục 3) |
 
 **Zalo Bot API cần địa chỉ HTTPS công khai nếu dùng webhook.** Stack này không mở cổng ra internet. Cách ít rủi ro

@@ -69,7 +69,9 @@ class IdentityOut(ApiModel):
     channel: ChannelKind
     purpose: IdentityPurpose
     enabled: bool
-    channel_enabled: bool = Field(description="``clinic.channel_setting.enabled`` of this channel.")
+    channel_enabled: bool = Field(
+        description="Always true since Z1: channels are always on; kept for the client."
+    )
     kill_switch_on: bool = Field(description="The kill switch of this channel is on: nothing is sent.")
     bridge_state: str | None = Field(default=None, description="Zalo bridge state of the channel, if any.")
     overrides: LimitOverrides

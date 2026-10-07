@@ -95,7 +95,6 @@ class Settings(BaseSettings):
     retention_link_attempt_days: int = Field(default=30, ge=0)
     """``clinic.identity_link_attempt`` (failure log of the link flow); never younger than one hour."""
 
-    zalo_personal_enabled: bool = False
     zalo_bridge_url: str = "http://localhost:8200"
     zalo_bridge_secret: SecretStr | None = None
 

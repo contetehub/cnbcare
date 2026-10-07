@@ -198,9 +198,6 @@ def build_personal_stack(
     policy_reader = channel_settings if rt.role is ProcessRole.API else WorkerChannelPolicyReader(rt.db)
     counters = ProactiveSendCounterStore(rt.db)
 
-    def flag_enabled() -> bool:
-        return config.zalo_personal_enabled
-
     def bridge_secret() -> str | None:
         return secret or None
 
@@ -210,7 +207,6 @@ def build_personal_stack(
         bridge=bridge,
         registry=rt.channels,
         policy_reader=policy_reader,
-        flag_enabled=flag_enabled,
         bridge_secret=bridge_secret,
         counter_for=lambda clinic_id: PgProactiveSendGuard(counters, clinic_id),
     )
@@ -270,7 +266,6 @@ def build_personal_stack(
         listeners=[_BlockedListener()],
     )
     services = C2Services(
-        flag_enabled=flag_enabled,
         bridge_secret=bridge_secret,
         authorize=resolve_staff_context,
         accounts=rt.accounts,

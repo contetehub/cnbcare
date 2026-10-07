@@ -45,7 +45,7 @@ Redis: hàng đợi lượt, khoá thread, gộp tin, khoá lịch      LLM: Oll
 | `backend/apps/api/pema` | ứng dụng: `channels`, `middleware`, `agent`, `conversation`, `knowledge`, `scheduler`, `mcp`, `documents`, `images`, `video`, `config`, `clinic`, `policy`, `api`, `composition`, `workers`, `shared`, `core` |
 | `backend/apps/api/alembic` | DDL (`0001` clinic, `0002` agent, `0003` clinic_agent, các migration của từng gói, `g_0005` và `h_0008` gộp đầu nhánh, `st_0009_single_tenant`: một phòng khám, bỏ RLS) |
 | `backend/apps/api/openapi.json` | hợp đồng API (sinh bằng `make openapi`) |
-| `backend/bridges/zalo-personal` | cầu nối Node cho tài khoản Zalo cá nhân (tuỳ chọn, cờ tắt) |
+| `backend/bridges/zalo-personal` | cầu nối Node cho tài khoản Zalo cá nhân (luôn chạy cùng stack, chưa quét QR thì chưa đăng nhập gì) |
 | `frontend` | Next.js App Router, backend giả để chạy không cần dịch vụ nào |
 | `infra` | docker-compose, `.env.example`, script role/migrate/sao lưu, hướng dẫn Ubuntu |
 | `kb-samples`, `evals` | tài liệu da liễu hư cấu; 17 kịch bản gốc + bộ ca CSKH |
@@ -118,7 +118,7 @@ Kiểm trước khi báo xong một thay đổi giao diện: `cd frontend && pnp
 
 Còn nằm trong repo nhưng **không còn dùng** (quyết định xóa là của chủ phòng khám): `prototype/clinic-web`, `prototype/finance/*`, `prototype/finance_server.py` và `finance_test.py` (bản dịch Python của luật tài chính có test tương đương ở `backend/apps/api/tests/clinic/test_finance_equivalence.py`), `prototype/shared/*.js` của Clinic Web. Web Patient Mobile giữ nguyên cho ứng dụng bệnh nhân.
 
-Ảnh Docker của cầu nối (`bridge` profile) và của FE đã dựng thật và khởi động thử (không cần Zalo thật); cầu nối chạy bằng tsx, không có bước build, và chỉ lắng nghe trong mạng compose.
+Ảnh Docker của cầu nối (luôn có trong stack) và của FE đã dựng thật và khởi động thử (không cần Zalo thật); cầu nối chạy bằng tsx, không có bước build, và chỉ lắng nghe trong mạng compose.
 
 ## Cập nhật trực tiếp và hiện diện (gói ST-R)
 
@@ -179,7 +179,7 @@ PEMA_TEST_DATABASE_URL=postgresql+psycopg://... uv run pytest -c pyproject.toml 
 - Thời gian trên đường truyền là ISO 8601 có `+07:00`. Giao diện tiếng Việt.
 - Không commit `.env`, token, số điện thoại hay tên thật. Không PII trong log.
 - Không bao giờ tự gửi tin cho bệnh nhân trong `patient_channel` mà không có người duyệt; agent chỉ đề xuất lịch; sinh nhật không tự gửi; `marketingOptOut` chặn tiếp thị.
-- Chế độ Zalo cá nhân chỉ bật khi đặt `PEMA_ZALO_PERSONAL_ENABLED` và đã quét QR; dùng **tài khoản phụ**.
+- Zalo cá nhân không còn cờ bật/tắt (bỏ ngày 2026-10-07 theo quyết định của chủ hệ thống); cầu nối chạy cùng stack nhưng chỉ đăng nhập sau khi quét QR; dùng **tài khoản phụ**.
 
 ## Hai nhánh song song
 

@@ -56,7 +56,7 @@ class ZaloBridgeError(Exception):
     ``code`` is the numeric zca-js ``ZaloApiError.code`` when the Zalo SERVER answered and refused (so nothing
     was delivered and a retry is safe), ``None`` for transport errors, timeouts and bridge-side refusals
     (where the outcome is unknown or the call never left). ``kind`` is a short machine word:
-    ``zalo_rejected`` | ``transport`` | ``bridge_disabled`` | ``kill_switch`` | ``rate_limited`` |
+    ``zalo_rejected`` | ``transport`` | ``kill_switch`` | ``rate_limited`` |
     ``not_running`` | ``blocked`` | ``bad_request`` | ``unauthorized``.
     """
 

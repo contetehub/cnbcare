@@ -166,8 +166,6 @@ class ProactiveSendGuardService:
         if policy is not None:
             if policy.kill_switch_on:
                 return PreflightResult(False, "Kênh đang bật công tắc dừng khẩn cấp - không nhắn chủ động.")
-            if not policy.enabled:
-                return PreflightResult(False, "Kênh chưa được bật cho phòng khám - không nhắn chủ động.")
             if (
                 policy.send_window_start is not None
                 and policy.send_window_end is not None
