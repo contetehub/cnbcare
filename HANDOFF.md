@@ -639,10 +639,12 @@ management table comes later); (2) anyone who messages is received and the AI ma
 (3) staff holding a conversation pause the AI, "Trả lại cho AI" resumes it, no patient needed; (4) review before send
 off "for now" (AI and staff send directly; the review machinery stays in code). Kept on purpose: red-flag hand-off
 before the LLM, PII masking, media to staff, patient data only for a verified link, caps/windows/gaps/kill switch,
-O2 send lock. Zalo OA is still a stub: ungated but cannot carry messages until an OA adapter exists.
+O2 send lock. Same day: no feature switches either — `PEMA_EMBEDDING_ENABLED` and `PEMA_LOG_FILE_ENABLED` go too
+(step Z5: `ollama` back in the stack for `bge-m3` embeddings only, keyword fallback + vector backfill; file logs always
+on). Zalo OA is still a stub: ungated but cannot carry messages until an OA adapter exists.
 
 Where: plan `pema-agent/docs/PLAN-AI01-Z.md`; recipes `pema-agent/recipes/Z/`: `01-Z1` channels always on ‖
-`02-Z2` open conversations, direct send → `03-Z3` hand back to the AI (per-conversation AI switch on
+`02-Z2` open conversations, direct send ‖ `05-Z5` embedding and log files always on → `03-Z3` hand back to the AI (per-conversation AI switch on
 `agent.threads.bot_enabled`, tied to O2 claim/release) → `04-Z4` front end, docs, end-to-end (`pema-ui-builder`).
 Migrations `z<step>_*` on the single head. Gate in `recipes/Z/00-README.md`.
 

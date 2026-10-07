@@ -14,6 +14,8 @@ built. Branch: **`feat/open-channels`** (from `dev` `27bd22cd`). Recipes: `pema-
    operator hands control back to the AI with one action, no patient record needed.
 4. **Review before send is switched off for now** ("tạm thời"): AI replies and staff messages go out directly. The
    review machinery stays in the code so it can be switched back on.
+5. **No feature switches (same day).** Besides every Zalo flag above, `PEMA_EMBEDDING_ENABLED` and
+   `PEMA_LOG_FILE_ENABLED` go: vectors for the knowledge base and log files always run.
 
 ## 2. What the code does today (checked 2026-10-07) and what changes
 
@@ -28,6 +30,8 @@ built. Branch: **`feat/open-channels`** (from `dev` `27bd22cd`). Recipes: `pema-
 | Staff send (`clinic/actions/conversations.py` `send_message`): replies need only the O2 lock; a **proactive** staff message needs a linked patient and a granted messaging consent | Z2: a proactive staff message is allowed on an unlinked conversation; on a linked patient it is refused only when an explicit refusal (granted = false) is recorded. The O2 lock stays (one operator at a time). |
 | O2 assignment (`clinic/actions/assignment.py`): claim / takeover / assign do **not** pause the AI; "Trả lại cho trợ lý AI" (`release(to_agent=True)`) requires `conversation.patient_id` and package M's care control ("Hội thoại chưa gắn với bệnh nhân…", "Chưa nối với trợ lý chăm sóc…") | Z3: the AI switch is per conversation. Claim / takeover / assign → AI paused for that conversation; release to the AI → AI resumes; release to the queue → AI stays paused until someone claims or hands back. No patient needed. When a patient is linked and M's care control is wired and in STAFF, also release it (best effort, logged). Single source of truth: the zalo-agent per-thread switch `agent.threads.bot_enabled` (the inbound routers already respect it; `conversation.account_id` + `external_ref` = thread id) — verify, do not duplicate state. |
 | Red flags: `before_llm` hands off to a doctor without calling the LLM | **Kept** (Z2 test proves it still fires on an unlinked sender). |
+| `PEMA_EMBEDDING_ENABLED` (default false since 2026-10-02, local Ollama paused): no embedder, keyword-only KB | Z5: embedder always built; an `ollama` service returns to the stack for **embeddings only** (`bge-m3`, CPU by default; the chat model stays paused); unreachable endpoint → keyword search, chunks stored without vectors, backfill later. `PEMA_EMBEDDING_ALLOW_REMOTE` stays (clinic text stays on the clinic network). |
+| `PEMA_LOG_FILE_ENABLED` (default false): logs only to stdout | Z5: file logs always written to `<data_dir>/logs`, daily rotation, `LOG_FILE_KEEP_DAYS`; a named volume keeps them; no PII in logs (unchanged). |
 
 ## 3. Safety that stays on (owner may change later, not in this package)
 
@@ -41,11 +45,12 @@ flags and media still land there).
 | Step | Scope | Agent | Needs |
 |---|---|---|---|
 | **Z1** Channels always on | remove `PEMA_ZALO_PERSONAL_ENABLED` and the `enabled` gate; bridge always in the stack; OA ungated (still a stub) | pema-builder | — |
+| **Z5** Embedding and log files always on | remove `PEMA_EMBEDDING_ENABLED`, `PEMA_LOG_FILE_ENABLED`; ollama for embeddings in the stack; vector backfill; log volume | pema-builder | — |
 | **Z2** Open conversations, direct send | `patient_channel` flags, tool filter, scheduler/CRM follow the profile, proactive staff send rule, tests on an unknown sender | pema-builder | — |
 | **Z3** Hand control back to the AI | per-conversation AI pause tied to O2 assignment; release to AI without a patient; inbound respects it; events | pema-builder | Z2 |
 | **Z4** Front end, docs, end-to-end | remove "Bật kênh", new texts, inbox AI status and "Trả lại cho AI", policy page text, docs, e2e scenario | pema-ui-builder | Z1, Z3 |
 
-Order: `(Z1 ‖ Z2) → Z3 → Z4`.
+Order: `(Z1 ‖ Z2 ‖ Z5) → Z3 → Z4`.
 
 ## 5. Acceptance
 
@@ -54,7 +59,8 @@ Order: `(Z1 ‖ Z2) → Z3 → Z4`.
 - An operator claims the conversation: the next inbound message gets no AI reply; the holder is notified (O3).
   "Trả lại cho AI": the next inbound message gets an AI reply. No patient record anywhere in the flow.
 - A red-flag message from the same stranger still goes to staff without an LLM call.
-- `PEMA_ZALO_PERSONAL_ENABLED` appears nowhere in the repo; `docker compose up --build` starts the bridge; QR login
+- `PEMA_ZALO_PERSONAL_ENABLED`, `PEMA_EMBEDDING_ENABLED` and `PEMA_LOG_FILE_ENABLED` appear nowhere in the repo; KB
+  search works with the embedding service down; log files exist after a run; `docker compose up --build` starts the bridge; QR login
   works without touching the channel page.
 - Full gate green except the known clock-dependent care tests.
 
