@@ -102,7 +102,7 @@ make infra-config    # kiểm file compose với mọi profile
 make up              # postgres + pgvector, redis, migrate (một lần: role + alembic upgrade heads, tạo MỘT phòng khám từ PEMA_CLINIC_NAME, kiểm đúng một dòng), api  → /healthz
 make ps
 make up-app          # thêm worker và frontend (profile app)
-make up-ollama       # thêm container Ollama có GPU NVIDIA (hoặc cài Ollama trực tiếp, xem hướng dẫn Ubuntu)
+# Ollama (chỉ để tính vector cho kho tri thức, CPU) khởi động cùng `make up`; mô hình chat vẫn tạm tắt
 make down
 ```
 

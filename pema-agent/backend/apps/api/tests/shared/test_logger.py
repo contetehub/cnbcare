@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import logging.handlers
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from pema.shared.turn_log_context import TurnLogContext, current_turn_log_contex
 
 @pytest.fixture
 def log_file(tmp_path: Path) -> Iterator[Path]:
-    configure_logging("ERROR", file_enabled=True, log_dir=tmp_path, keep_days=2)
+    configure_logging("ERROR", log_dir=tmp_path, keep_days=2)
     yield tmp_path / "bot.log"
     root = logging.getLogger("pema")
     for handler in list(root.handlers):
@@ -113,3 +114,39 @@ def test_more_keys_and_suffixes_are_redacted_but_counters_are_not(log_file: Path
     assert fields["tokens_in"] == 12
     assert fields["max_output_tokens"] == 1024
     assert fields["text_chars"] == 30
+
+
+def test_a_log_file_is_always_created_under_the_data_dir(tmp_path: Path) -> None:
+    """File log luôn bật (Z5): Settings.log_dir = <data_dir>/logs, configure_logging không cần cờ nào"""
+    from pema.config.env import Settings
+
+    settings = Settings(data_dir=tmp_path)
+    configure_logging(settings.log_level, log_dir=settings.log_dir, keep_days=settings.log_file_keep_days)
+    try:
+        create_logger("z5").error("ghi file", thread_id="t-1")
+        for handler in logging.getLogger("pema").handlers:
+            handler.flush()
+        written = tmp_path / "logs" / "bot.log"
+        assert written.is_file()
+        assert "ghi file" in written.read_text(encoding="utf-8")
+    finally:
+        root = logging.getLogger("pema")
+        for handler in list(root.handlers):
+            handler.close()
+            root.removeHandler(handler)
+
+
+def test_an_unwritable_log_dir_keeps_the_console_handler_and_does_not_crash(tmp_path: Path) -> None:
+    """thư mục log không tạo được (đĩa chỉ đọc): không dừng tiến trình, vẫn còn handler console"""
+    blocker = tmp_path / "not-a-dir"
+    blocker.write_text("x", encoding="utf-8")
+    configure_logging("ERROR", log_dir=blocker / "logs")
+    try:
+        handlers = logging.getLogger("pema").handlers
+        assert len(handlers) == 1
+        assert not isinstance(handlers[0], logging.handlers.TimedRotatingFileHandler)
+    finally:
+        root = logging.getLogger("pema")
+        for handler in list(root.handlers):
+            handler.close()
+            root.removeHandler(handler)

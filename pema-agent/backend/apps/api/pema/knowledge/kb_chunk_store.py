@@ -12,8 +12,9 @@ Forced deviations (SQLite -> Postgres, sync -> async):
   letters/digits is a token, anything else is a separator): this is the role the ``unicode61`` tokenizer
   played in the original, and it keeps the Postgres parser from reading "20.000" as one number token or
   "a-b" as a compound;
-* new: ``embeddings`` - the bge-m3 vector of each chunk (``vector(1024)``) when an embedding client is
-  configured. ``None`` stores no vector: the chunk is still found by the full-text side.
+* new: ``embeddings`` - the bge-m3 vector of each chunk (``vector(1024)``). ``None`` stores no vector (the
+  embedding service was down): the chunk is still found by the full-text side, and
+  ``lay_doan_chua_co_vector`` / ``gan_vector_cho_doan`` let the ingest worker fill the vector in later (Z5).
 """
 
 from __future__ import annotations
@@ -28,10 +29,13 @@ from pema.knowledge.chunk_text import DoanMoi
 from pema.knowledge.kb_fts_query import tach_tu_khoa
 
 __all__ = [
+    "DoanChuaCoVector",
     "DoanCuaNguon",
     "DoanMoi",
     "DoanTraNguoc",
     "dem_doan",
+    "gan_vector_cho_doan",
+    "lay_doan_chua_co_vector",
     "lay_doan_cua_nguon",
     "lay_doan_theo_id",
     "luu_doan",
@@ -112,6 +116,55 @@ async def dem_doan(session: AsyncSession, clinic_id: UUID, source_id: str) -> in
             )
         ).scalar_one()
     )
+
+
+@dataclass(frozen=True, slots=True)
+class DoanChuaCoVector:
+    id: int
+    ten_nguon: str
+    tieu_de: str
+    noi_dung: str
+
+    def van_ban(self) -> str:
+        """The text to embed: the same one ``van_ban_de_nhung`` builds at ingest time."""
+        return van_ban_de_nhung(
+            self.ten_nguon, DoanMoi(thu_tu=0, tieu_de=self.tieu_de, noi_dung=self.noi_dung)
+        )
+
+
+async def lay_doan_chua_co_vector(
+    session: AsyncSession, clinic_id: UUID, limit: int
+) -> list[DoanChuaCoVector]:
+    """Up to ``limit`` chunks stored without a vector (the embedding service was down at ingest time), oldest
+    first, with the source name the embedding text needs. The backfill of the ingest worker reads these."""
+    rows = (
+        await session.execute(
+            text(
+                "SELECT c.id, d.name, c.title, c.content FROM agent.kb_chunk c "
+                "JOIN agent.kb_document d ON d.clinic_id = c.clinic_id AND d.id = c.source_id "
+                "WHERE c.clinic_id = :c AND c.embedding IS NULL ORDER BY c.id LIMIT :limit"
+            ),
+            {"c": clinic_id, "limit": limit},
+        )
+    ).all()
+    return [DoanChuaCoVector(id=int(r[0]), ten_nguon=r[1], tieu_de=r[2], noi_dung=r[3]) for r in rows]
+
+
+async def gan_vector_cho_doan(session: AsyncSession, clinic_id: UUID, vectors: dict[int, list[float]]) -> int:
+    """Store the vector of each chunk id, ONLY where the chunk still has none (idempotent: a chunk re-cut or
+    filled by another pass in the meantime is not overwritten). Returns how many chunks were filled."""
+    if not vectors:
+        return 0
+    ids = list(vectors)
+    ket = await session.execute(
+        text(
+            "UPDATE agent.kb_chunk AS c SET embedding = CAST(u.v AS vector) "
+            "FROM unnest(CAST(:ids AS bigint[]), CAST(:vs AS text[])) AS u(id, v) "
+            "WHERE c.clinic_id = :c AND c.id = u.id AND c.embedding IS NULL"
+        ),
+        {"c": clinic_id, "ids": ids, "vs": [vector_literal(vectors[i]) for i in ids]},
+    )
+    return int(ket.rowcount)  # pyright: ignore[reportAttributeAccessIssue,reportUnknownMemberType,reportUnknownArgumentType]
 
 
 @dataclass(frozen=True, slots=True)

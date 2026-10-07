@@ -83,7 +83,6 @@ class TraceReader(Protocol):
 @dataclass(frozen=True)
 class LogSource:
     log_dir: Path
-    enabled: bool
 
 
 def _not_wired(what: str) -> DomainError:
@@ -111,7 +110,7 @@ async def provide_channels() -> ChannelRegistry:
 
 
 async def provide_log_source() -> LogSource:
-    return LogSource(log_dir=Path(".local/data/logs"), enabled=False)
+    return LogSource(log_dir=Path(".local/data/logs"))
 
 
 ClinicId = Annotated[UUID, Depends(provide_clinic_id)]
@@ -262,12 +261,6 @@ async def read_app_logs(
     before: str | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
 ) -> LogPage:
-    if not source.enabled:
-        return LogPage(
-            entries=[],
-            disabled=True,
-            hint="Ghi log ra file đang tắt: bật PEMA_LOG_FILE_ENABLED để xem log ở trang này.",
-        )
     cursor = doc_con_tro(before) if before is not None else None
     if before is not None and cursor is None:
         # A broken cursor must NOT fall back to the first page: the client would append the same lines for
