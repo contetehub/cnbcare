@@ -75,6 +75,7 @@ from pema_contracts.policy import (
     PolicyProfile,
     PolicyProfileKey,
     ScheduledJobPolicy,
+    patient_data_needs_verified_link,
 )
 
 logger = logging.getLogger(__name__)
@@ -502,7 +503,7 @@ def evaluate_auto_send(
         return AutoSendVerdict(False, "red_flag")
     if decision.is_marketing and decision.marketing_opt_out:
         return AutoSendVerdict(False, "marketing_opt_out")
-    if prof.require_identity_verification and not decision.identity_verified:
+    if patient_data_needs_verified_link(prof) and not decision.identity_verified:
         return AutoSendVerdict(False, "identity_not_verified")
     if (
         decision.scheduled

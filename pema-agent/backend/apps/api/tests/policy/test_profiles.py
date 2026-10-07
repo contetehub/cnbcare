@@ -24,7 +24,7 @@ P = PolicyProfileKey.PATIENT_CHANNEL
 def test_patient_channel_matches_the_table_of_plan_section_5() -> None:
     """hồ sơ patient_channel khớp bảng mục 5 của PLAN-AI01"""
     p = get_profile(P)
-    assert p.outbound_mode is OutboundMode.REVIEW
+    assert p.outbound_mode is OutboundMode.DIRECT  # owner decision 2026-10-07: review off "for now"
     assert p.scheduled_jobs is ScheduledJobPolicy.MESSAGE_FROM_TEMPLATE_ONLY
     assert p.memory_write is MemoryWritePolicy.STAFF_ONLY
     assert p.disabled_tool_keys == MEDIA_AND_WEB_TOOL_KEYS
@@ -34,7 +34,9 @@ def test_patient_channel_matches_the_table_of_plan_section_5() -> None:
     assert p.proactive_cap_scope is ProactiveCapScope.PATIENT_ACCOUNT
     assert p.marketing_opt_out_blocks_marketing is True
     assert p.birthday_auto_send is False
-    assert p.require_identity_verification is True
+    assert (
+        p.require_identity_verification is False
+    )  # anyone is answered; patient data still needs a verified link
 
 
 def test_staff_assistant_keeps_the_original_behaviour() -> None:
