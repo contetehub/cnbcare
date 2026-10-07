@@ -138,9 +138,8 @@ def wire_api(app: FastAPI, rt: Runtime, bot: BotStack, personal: PersonalStack) 
     app.dependency_overrides[admin_usage.provide_traces] = lambda: traces
     app.dependency_overrides[admin_usage.provide_channels] = lambda: rt.channels
     log_dir = rt.settings.log_dir
-    enabled = rt.settings.log_file_enabled
     app.dependency_overrides[admin_usage.provide_log_source] = lambda: admin_usage.LogSource(
-        log_dir=Path(log_dir), enabled=enabled
+        log_dir=Path(log_dir)
     )
 
     # D5: MCP admin context

@@ -20,7 +20,9 @@ Forced deviations:
   never run while another process is really processing one). The in-process flag stays too;
 * NEW step: after extraction the chunks are embedded (bge-m3) when an embedding client is configured. A
   failing embedding endpoint does NOT fail the source: the chunks are stored without vectors and found by
-  the keyword side (``reindex`` fills them later).
+  the keyword side. Z5 (2026-10-07): the embedder is always configured, and every pass ends with a BACKFILL
+  (``nhung_bu_vector``) that embeds the chunks stored without a vector once the endpoint answers again
+  (batch limit, idempotent, paused while the endpoint is down).
 * the I4 race (source deleted while the worker awaits extraction) is closed twice: the existence check kept
   from the original, and the foreign key ``ON DELETE CASCADE`` that makes an orphan chunk impossible.
 """
@@ -30,7 +32,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
-from collections.abc import AsyncGenerator
+import time
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -47,7 +50,12 @@ from pema.knowledge.chay_trich_xuat_tach_luong import (
 from pema.knowledge.chunk_text import ThamSoCat
 from pema.knowledge.doc_text_extract import DinhDangKb, la_dinh_dang_ho_tro
 from pema.knowledge.don_doan_mo_coi import don_doan_mo_coi
-from pema.knowledge.kb_chunk_store import luu_doan, van_ban_de_nhung
+from pema.knowledge.kb_chunk_store import (
+    gan_vector_cho_doan,
+    lay_doan_chua_co_vector,
+    luu_doan,
+    van_ban_de_nhung,
+)
 from pema.knowledge.kb_file_store import doc_file
 from pema.knowledge.kb_source_queries import (
     KbSourceTomTat,
@@ -65,6 +73,13 @@ log = create_logger("kb-ingest-worker")
 # operator needs to change live, unlike SCHEDULER_TICK_MS which directly affects the delay of a customer
 # message).
 TICK_MS: Final = 5000
+
+NHUNG_BU_TOI_DA: Final = 32
+"""Chunks the backfill embeds per pass. A full batch means more may wait: the next pass goes on at once."""
+
+NHUNG_BU_NGHI_S: Final = 60.0
+"""Seconds the backfill rests after a pass that found nothing to fill or could not reach the endpoint (so a
+down embedding service is asked once a minute, not every tick, and an idle table is read once a minute)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +121,7 @@ class KbIngestWorker:
         data_dir: Path | None = None,
         cai_dat: CaiDatIngest | None = None,
         clinic_id: UUID | None = None,
+        dong_ho: Callable[[], float] = time.monotonic,
     ) -> None:
         self._db = db
         self._embedder = embedder
@@ -114,6 +130,11 @@ class KbIngestWorker:
         self._clinic_id = clinic_id
         """The installation clinic; ``None``: read once through ``get_installation_clinic_id``."""
         self._dang_chay_vong = False
+        self._dong_ho = dong_ho
+        self._nhung_bu_sau = 0.0
+        """``dong_ho()`` value before which the backfill does not run again."""
+        self._embedding_dang_ngat = False
+        """True after a failed backfill call: one warning per outage, not one per attempt."""
 
     async def _clinic(self) -> UUID:
         if self._clinic_id is None:
@@ -139,6 +160,56 @@ class KbIngestWorker:
         except Exception as err:
             log.warning("embedding đoạn thất bại, lưu đoạn không có vector", err=err)
             return None
+
+    async def nhung_bu_vector(self, gioi_han: int = NHUNG_BU_TOI_DA) -> int:
+        """BACKFILL: embed up to ``gioi_han`` chunks that were stored without a vector (the embedding service
+        was down when their source was ingested) and store the vectors. Returns how many chunks were filled.
+
+        Idempotent (``gan_vector_cho_doan`` fills only a chunk that has no vector yet); a service still
+        down returns 0 after ONE warning per outage and never raises; no embedder -> 0."""
+        if self._embedder is None:
+            return 0
+        clinic_id = await self._clinic()
+        async with self._db.session() as session:
+            doan = await lay_doan_chua_co_vector(session, clinic_id, gioi_han)
+        if not doan:
+            return 0
+        try:
+            vectors = await self._embedder.embed([d.van_ban() for d in doan])
+        except Exception as err:
+            if not self._embedding_dang_ngat:
+                log.warning(
+                    "embedding đang không dùng được, đoạn chưa có vector sẽ được nhúng bù sau", err=err
+                )
+            self._embedding_dang_ngat = True
+            return 0
+        if len(vectors) != len(doan):
+            log.warning(
+                "số vector không khớp số đoạn, bỏ lượt nhúng bù", so_doan=len(doan), so_vector=len(vectors)
+            )
+            return 0
+        if self._embedding_dang_ngat:
+            log.info("embedding dùng lại được, đang nhúng bù các đoạn thiếu vector")
+        self._embedding_dang_ngat = False
+        async with self._db.session() as session:
+            so_doan = await gan_vector_cho_doan(
+                session, clinic_id, {d.id: v for d, v in zip(doan, vectors, strict=True)}
+            )
+        log.info("đã nhúng bù vector cho đoạn", so_doan=so_doan)
+        return so_doan
+
+    async def _nhung_bu_neu_den_gio(self) -> None:
+        """The backfill step of a pass: rests ``NHUNG_BU_NGHI_S`` after an empty or failed attempt, goes on at
+        once after a full batch. A failure never fails the pass."""
+        bay_gio = self._dong_ho()
+        if self._embedder is None or bay_gio < self._nhung_bu_sau:
+            return
+        try:
+            so_doan = await self.nhung_bu_vector()
+        except Exception as err:
+            log.error("nhúng bù vector thất bại", err=err)
+            so_doan = 0
+        self._nhung_bu_sau = bay_gio if so_doan >= NHUNG_BU_TOI_DA else bay_gio + NHUNG_BU_NGHI_S
 
     async def xu_ly_mot_nguon(self, n: KbSourceTomTat) -> None:
         cai_dat = self._cai_dat_hien_tai()
@@ -309,6 +380,7 @@ class KbIngestWorker:
                     return
                 await self.go_nguon_ket_dau_tick()
                 await self.xu_ly_mot_vong()
+                await self._nhung_bu_neu_den_gio()
         finally:
             self._dang_chay_vong = False
 

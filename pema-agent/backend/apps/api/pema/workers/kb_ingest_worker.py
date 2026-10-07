@@ -63,20 +63,15 @@ async def chay_mai_mai(
         await chay_mot_luot(worker)
 
 
-def tao_embedder() -> EmbeddingClient | None:
-    cai_dat = EmbeddingSettings()
-    if not cai_dat.enabled:
-        log.info("embedding tắt: kho tri thức chỉ tìm theo từ khóa")
-        return None
-    return OllamaEmbeddingClient(cai_dat)
+def tao_embedder() -> EmbeddingClient:
+    return OllamaEmbeddingClient(EmbeddingSettings())
 
 
 async def main() -> None:
     settings = get_settings()
     configure_logging(
         settings.log_level,
-        file_enabled=settings.log_file_enabled,
-        log_dir=settings.log_dir,
+        log_dir=settings.log_dir / "kb-ingest",
         keep_days=settings.log_file_keep_days,
     )
     kiem_tra_kb_extract_timeout()

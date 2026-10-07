@@ -287,8 +287,7 @@ async def main(settings: Settings | None = None) -> None:
     config = settings or get_settings()
     configure_logging(
         config.log_level,
-        file_enabled=config.log_file_enabled,
-        log_dir=config.log_dir,
+        log_dir=config.log_dir / "worker",
         keep_days=config.log_file_keep_days,
     )
     kiem_tra_kb_extract_timeout()
