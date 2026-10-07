@@ -1,7 +1,8 @@
 "use client";
 
-// Hàng đợi duyệt AI: every text the AI wants to send to a patient (patient_channel) waits here until a
-// person approves it, plus red-flag alerts, patient photos flagged for staff and identity checks.
+// Hàng đợi duyệt AI: red-flag alerts, patient photos and files flagged for staff, identity checks and the
+// texts of jobs marked draft wait here until a person decides. Since 2026-10-07 (package Z) review before
+// send is switched off "for now", so an ordinary AI reply no longer lands here (the machinery stays).
 // `GET /api/v1/review-items`; detail on `?i=<id>` (child screen on a phone, side pane on desktop).
 // Several people decide here at once: a `review.changed` event (GET /api/v1/events) reloads the list quietly and,
 // when it is the open item, the item too; an edit in progress is never replaced. Without the stream the list
@@ -36,6 +37,8 @@ type StatusTab = Extract<
 >;
 
 const LIVE_TYPES: readonly LiveEventType[] = ["review.changed"];
+const REVIEW_SUBTITLE =
+  "Còn chờ người duyệt: ca cờ đỏ, ảnh khách gửi và job đánh dấu nháp. Tin AI thường đi thẳng (bước duyệt đang tạm tắt)";
 const TABS: StatusTab[] = ["pending", "escalated", "approved", "rejected"];
 
 const KIND_OPTIONS: SelectOption[] = [
@@ -145,10 +148,7 @@ function ReviewContent() {
 
   return (
     <div>
-      <PageHeader
-        title="Hàng đợi duyệt AI"
-        subtitle="Không tin nào của trợ lý AI tới khách khi chưa có người duyệt"
-      />
+      <PageHeader title="Hàng đợi duyệt AI" subtitle={REVIEW_SUBTITLE} />
       <LiveStatus mode={liveMode} />
       <MasterDetail
         list={list}

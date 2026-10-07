@@ -71,6 +71,7 @@ Kit components used: Dialog×1, Field×1, Button×1. Everything else (Row, Grid,
 
 ## Differences from the app design
 - The old dialog shows an illustrated face under the "MINH HỌA TỔNG HỢP" tag; the canvas draws a neutral photo placeholder with the same tag (no faces in the canvas, plan principle 6).
+- Package Z (2026-10-07): the Next.js page `/review` subtitle is "Còn chờ người duyệt: ca cờ đỏ, ảnh khách gửi và job đánh dấu nháp. Tin AI thường đi thẳng (bước duyệt đang tạm tắt)" instead of the old claim that no AI text reaches a patient without a reviewer; the page has no canvas frame of its own (WD7 is the old-web dialog).
 - (generated) Notice of the old web not found verbatim in F10: "MINH HỌA TỔNG HỢP"
 
 ## Gotchas

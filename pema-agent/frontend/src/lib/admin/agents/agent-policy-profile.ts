@@ -22,11 +22,11 @@ export const NHAN_HO_SO: Record<PolicyProfileKey, string> = {
 /** Hai dòng giải thích của mỗi hồ sơ - người vận hành đọc để biết chọn cái nào */
 export const MO_TA_HO_SO: Record<PolicyProfileKey, readonly [string, string]> = {
   patient_channel: [
-    "Tin gửi ra ngoài vào hàng đợi duyệt để một người bấm gửi; dấu hiệu cờ đỏ chuyển bác sĩ trước khi gọi model.",
-    "Thông tin cá nhân được che; công cụ ảnh, video, tài liệu, web tắt; save_memory tắt với nội dung từ bệnh nhân.",
+    "Ai nhắn tới cũng được trả lời, kể cả khi chưa có hồ sơ bệnh nhân; tin gửi thẳng (bước duyệt đang tạm tắt). Dấu hiệu cờ đỏ chuyển bác sĩ trước khi gọi model.",
+    "Thông tin cá nhân được che; công cụ ảnh, video, tài liệu, web tắt; save_memory tắt với nội dung từ bệnh nhân; dữ liệu bệnh nhân chỉ nhắc khi liên kết đã xác nhận.",
   ],
   staff_assistant: [
-    "Giữ hành vi gốc của agent: tin gửi thẳng, không qua hàng đợi duyệt.",
+    "Giữ hành vi gốc của agent: tin gửi thẳng; không chuyển cờ đỏ cho bác sĩ, không bắt buộc che thông tin cá nhân.",
     "Chỉ dùng cho trợ lý của nhân viên, không dùng để trả lời bệnh nhân.",
   ],
 };

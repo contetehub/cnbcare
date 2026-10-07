@@ -41,6 +41,16 @@ const CAP: Record<Profile["proactive_cap_scope"], string> = {
 
 const yesNo = (value: boolean, yes: string, no: string): string => (value ? yes : no);
 
+// 2026-10-07 (package Z): the patient channel no longer BLOCKS a sender without a linked patient record, but
+// patient facts (name, appointment, medicine) are still given only for a verified link. The wording says both.
+function identityText(p: Profile): string {
+  if (p.require_identity_verification) return "Bắt buộc trước khi nhắc tên, lịch hẹn hay thuốc";
+  if (p.key === "patient_channel") {
+    return "Không bắt buộc để được trả lời; tên, lịch hẹn, thuốc chỉ được nhắc khi liên kết đã xác nhận";
+  }
+  return "Không cần";
+}
+
 export const POLICY_ROWS: PolicyRow[] = [
   { key: "outbound", label: "Tin gửi ra khách", text: (p) => OUTBOUND[p.outbound_mode] },
   { key: "scheduled", label: "Tin theo lịch", text: (p) => SCHEDULED[p.scheduled_jobs] },
@@ -74,11 +84,12 @@ export const POLICY_ROWS: PolicyRow[] = [
   {
     key: "identity",
     label: "Xác minh danh tính Zalo với hồ sơ",
-    text: (p) =>
-      yesNo(
-        p.require_identity_verification,
-        "Bắt buộc trước khi nhắc tên, lịch hẹn hay thuốc",
-        "Không cần",
-      ),
+    text: identityText,
   },
 ];
+
+/** Giá trị mặc định từ 2026-10-07 (gói Z): nói thẳng cái gì đổi và cái gì vẫn giữ. */
+export const GHI_CHU_MAC_DINH_2026_10_07 =
+  "Từ 2026-10-07 Kênh bệnh nhân gửi thẳng và không đòi hồ sơ bệnh nhân để trả lời; bước duyệt trước khi gửi đang tạm tắt. " +
+  "Vẫn giữ: cờ đỏ chuyển bác sĩ trước khi gọi mô hình, che thông tin cá nhân, ảnh khách gửi chuyển nhân viên, " +
+  "và dữ liệu bệnh nhân chỉ được nhắc khi liên kết danh tính đã xác nhận.";

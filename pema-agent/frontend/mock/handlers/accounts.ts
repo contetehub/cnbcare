@@ -120,7 +120,7 @@ export const channels: S["ChannelSettingsOut"][] = [
   },
   {
     channel: "zalo_oa",
-    enabled: false,
+    enabled: true,
     kill_switch_on: false,
     daily_cap: null,
     min_gap_seconds: 0,
@@ -352,7 +352,8 @@ export function register(r: Router): void {
   }));
   r.put("/api/v1/admin/channels/{channel}", "admin.channels", (ctx): Reply => {
     const channel = channelOr404(ctx.params.channel);
-    const { version, ...patch } = bodyOf<S["ChannelSettingsUpdate"]>(ctx);
+    // Package Z1: channels are always on, so `enabled` is accepted and ignored (like the BE).
+    const { version, enabled: _ignored, ...patch } = bodyOf<S["ChannelSettingsUpdate"]>(ctx);
     if (version !== channel.version) {
       fail(409, "version_conflict", "Kênh vừa được người khác cập nhật. Tải lại rồi thử lại.");
     }
