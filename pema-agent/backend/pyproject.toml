@@ -1,7 +1,7 @@
 [project]
 name = "pema-agent-backend"
 version = "0.1.0"
-description = "Pema Digital Clinic CSKH agent: uv workspace root (not a package)."
+description = "Pema Digital Clinic: uv workspace root (not a package)."
 requires-python = ">=3.12"
 dependencies = []
 
@@ -26,7 +26,7 @@ dev = [
 [tool.ruff]
 line-length = 110
 target-version = "py312"
-src = ["packages/contracts/src", "packages/agent-core/src", "packages/secret-cipher/src", "apps/api", "apps/agent", "apps/crm-signer", ".."]
+src = ["packages/contracts/src", "packages/secret-cipher/src", "apps/api", ".."]
 extend-exclude = [".venv"]
 
 [tool.ruff.lint]
@@ -41,7 +41,7 @@ ignore = [
 "**/alembic/env.py" = ["S608"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["pema_contracts", "pema", "agentcore", "agent_app", "secretcipher", "crm_signer"]
+known-first-party = ["pema_contracts", "pema", "secretcipher"]
 known-third-party = ["alembic"]
 
 # ------------------------------------------------------------- pyright
@@ -54,37 +54,22 @@ venvPath = "."
 venv = ".venv"
 extraPaths = [
     "packages/contracts/src",
-    "packages/agent-core/src",
     "packages/secret-cipher/src",
     "apps/api",
-    "apps/agent",
-    "apps/crm-signer",
     "..",
 ]
 
 # ------------------------------------------------------- import-linter
 # Architecture rules of PLAN-AI01 section 3. Package-level ownership is in docs/CONTRACTS-AI01.md.
 [tool.importlinter]
-root_packages = ["pema_contracts", "pema", "agentcore", "agent_app", "secretcipher"]
+root_packages = ["pema_contracts", "pema", "secretcipher"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "the secret cipher is a leaf shared by the clinic app and the agent service"
+name = "the secret cipher is a leaf"
 type = "forbidden"
 source_modules = ["secretcipher"]
-forbidden_modules = ["pema", "pema_contracts", "agentcore", "agent_app"]
-
-[[tool.importlinter.contracts]]
-name = "the agent core is general: it never imports the clinic app, its contracts or the agent service"
-type = "forbidden"
-source_modules = ["agentcore"]
-forbidden_modules = ["pema", "pema_contracts", "agent_app"]
-
-[[tool.importlinter.contracts]]
-name = "the agent service does not import the clinic app"
-type = "forbidden"
-source_modules = ["agent_app"]
-forbidden_modules = ["pema"]
+forbidden_modules = ["pema", "pema_contracts"]
 
 [[tool.importlinter.contracts]]
 name = "contracts is a leaf: it never imports the application"

@@ -1,6 +1,6 @@
 // Shared by the specs: sign in as the owner of the stack under test, and watch a page for errors the user would
 // never see on screen (a script that threw, a console error).
-import { expect, type Page } from "playwright/test";
+import type { Page } from "playwright/test";
 
 function required(name: string): string {
   const value = process.env[name];
@@ -26,9 +26,4 @@ export function watch(page: Page): { problems: string[] } {
     if (msg.type() === "error") problems.push(`console: ${msg.text()}`);
   });
   return { problems };
-}
-
-export async function openAgent(page: Page, tab: string, heading: string): Promise<void> {
-  await page.goto(`/admin/agent/${tab}`);
-  await expect(page.locator("main h1").first()).toHaveText(heading);
 }

@@ -1,5 +1,4 @@
-// End-to-end tests of the dashboard against a RUNNING stack (the clinic web at E2E_BASE_URL, which reaches the
-// agent through its `/agent` proxy). They replace the unit tests of the screens: a screen is proven by opening it
+// End-to-end tests of the dashboard against a RUNNING stack (the clinic web at E2E_BASE_URL). They replace the unit tests of the screens: a screen is proven by opening it
 // in a real browser and doing what an admin does. The Chrome installed on the machine is used (no download).
 //
 //   E2E_EMAIL=... E2E_PASSWORD=... bun run e2e        (the owner account of the stack under test)

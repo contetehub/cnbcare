@@ -6,8 +6,6 @@
 #
 #   http://localhost:3000   Pema staff web (Next.js)           demo accounts: see the `seed` service
 #   http://localhost:8000   Pema API (FastAPI, /healthz)
-#   (the general agent, profile agents/clinic, publishes no port: staff reach it through the web at :3000, menu
-#   Quản trị agent > Điều khiển agent and the Zalo pages)
 #
 # The stack (postgres, redis, migrate, api, frontend, seed) comes from pema-agent/infra: its compose file
 # plus docker-compose.local.yml, with the demo values of infra/.env.local-demo (local use only, ports on 127.0.0.1).
@@ -15,7 +13,7 @@
 # the shell wins; with the password empty a random one is printed once by `docker compose logs seed`).
 # Stop: `docker compose down` (add -v to also drop data; the seed only runs on an empty database).
 # Development: add `-f pema-agent/infra/docker-compose.dev.yml` to run the backend sources of this checkout (the api
-# reloads by itself, the agent with `docker compose restart agent`; no image build for a code change).
+# reloads by itself; no image build for a code change).
 #
 #   http://localhost:4190   design canvas of the app (Pema App)
 #   http://localhost:4191   design canvas of the web (dropdown: Web cũ / Màn mới / Cả hai)

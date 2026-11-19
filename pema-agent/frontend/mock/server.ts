@@ -7,8 +7,6 @@ import { readdirSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 
-import { answerAgent, buildAgentRouter, isAgentPath } from "./agent";
-import { buildZaloConnectorRouter } from "./connector-zalo";
 import { register as registerAuth, sessionFromRequest } from "./auth";
 import { announceChange } from "./live-bus";
 import { HttpError, Router, errorBody, parseJson, readBody, type Ctx, type Reply } from "./core";
@@ -50,7 +48,6 @@ function openEventStream(
 
 export async function startMockServer(port: number) {
   const router = await buildRouter();
-  const agentRouters = { agent: buildAgentRouter(), zalo: buildZaloConnectorRouter() };
 
   const server = createServer((req, res) => {
     void (async () => {
@@ -74,10 +71,6 @@ export async function startMockServer(port: number) {
       };
 
       try {
-        if (isAgentPath(url.pathname)) {
-          send(await answerAgent(agentRouters, req, res, url));
-          return;
-        }
         const found = router.match(req.method ?? "GET", url.pathname);
         if (!found) {
           send({ status: 404, body: errorBody("not_found", "Không tìm thấy đường dẫn này.") });

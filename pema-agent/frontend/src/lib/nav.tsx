@@ -19,7 +19,6 @@ import {
   IconBook,
   IconCalendar,
   IconImages,
-  IconPuzzle,
   IconReceipt,
   IconSparkles,
   IconStethoscope,
@@ -121,14 +120,6 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: "/guide", label: "Hướng dẫn", icon: IconBook, needs: ["kb.read"] },
       // Not an old sidebar entry: the CRM01 groups and rules that /today, /dashboard and Patient 360 do not show.
       { to: "/crm", label: "Vòng đời khách hàng", icon: IconUsers, needs: ["crm.task.read"] },
-    ],
-  },
-  {
-    title: "Agent",
-    items: [
-      // One entry for the whole agent: its own pages (overview, model, plugins) and the pages each plugin ships
-      // (Zalo accounts, contacts, friends, groups, bridge) are tabs under /admin/agent.
-      { to: "/admin/agent", label: "Điều khiển agent", icon: IconPuzzle, needs: ["admin.agents"] },
     ],
   },
 ];

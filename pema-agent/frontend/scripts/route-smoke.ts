@@ -28,7 +28,6 @@ type Expectation = {
 /** Redirect-only pages: where they must land. */
 const REDIRECTS: Readonly<Record<string, string>> = {
   "/": "/today",
-  "/admin/agent": "/admin/agent/overview",
 };
 
 const EXPECTATIONS: Readonly<Record<string, Expectation>> = {
@@ -43,29 +42,6 @@ const EXPECTATIONS: Readonly<Record<string, Expectation>> = {
   "/admin/auth": {
     heading: "Tài khoản của tôi",
     action: { role: "button", name: "Đổi mật khẩu" },
-  },
-  "/admin/agent/overview": { heading: "Tổng quan", action: { role: "button", name: "Tải lại" } },
-  "/admin/agent/sessions": {
-    heading: "Phiên chat",
-    action: { role: "textbox", name: "Tìm theo người" },
-  },
-  "/admin/agent/traces": {
-    heading: "Trace",
-    action: { role: "checkbox", name: "Chỉ lượt không thành công" },
-  },
-  "/admin/agent/cases": { heading: "Ca", action: { role: "button", name: "Tải lại" } },
-  "/admin/agent/model": { heading: "Model", action: { role: "button", name: "Lưu" } },
-  "/admin/agent/settings": {
-    heading: "Cài đặt",
-    action: { role: "button", name: "Lưu thay đổi" },
-  },
-  "/admin/agent/tools": { heading: "Công cụ", action: { role: "switch", name: "memory" } },
-  "/admin/agent/plugins": { heading: "Plugins", action: { role: "searchbox", name: "Tìm plugin" } },
-  "/admin/agent/plugins/[name]": { heading: "zalo", action: { role: "link", name: "Plugins" } },
-  // The first heading of a plugin's page is the plugin's name; the page it ships sits under the plugin's tabs.
-  "/admin/agent/plugins/[name]/[page]": {
-    heading: "zalo",
-    action: { role: "button", name: "Thêm tài khoản" },
   },
   "/cashier": { heading: "Thu ngân", action: { role: "button", name: "Lên đơn nhanh" } },
   "/orders/[id]": { heading: "Tách đơn", action: { role: "link", name: "Về thu ngân" } },
