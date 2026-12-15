@@ -21,3 +21,11 @@ backend/**/tests
 .archify
 .idea
 .serena
+backend/rust/target
+**/target
+backend/packages
+backend/apps/agent/agent_app
+backend/apps/agent/alembic
+backend/apps/agent/plugin_kit
+backend/apps/agent/scripts
+**/*.py

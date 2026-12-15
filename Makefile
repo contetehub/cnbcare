@@ -1,7 +1,7 @@
-# Agent: common commands. Run from the repo root. Needs uv, bun, and docker for the stack targets.
-# Windows without make: run the commands of each recipe by hand (they are plain uv/bun/docker calls).
+# Agent: common commands. Run from the repo root. Needs cargo, bun, and docker for the stack targets.
+# Windows without make: run the commands of each recipe by hand (they are plain cargo/bun/docker calls).
 
-BACKEND := backend
+BACKEND := backend/rust
 FRONTEND := frontend
 COMPOSE := docker compose -f infra/docker-compose.yml --env-file infra/.env
 # Behind the Caddy reverse proxy: the override stops the frontend from publishing its port (infra/README.md).
@@ -13,10 +13,10 @@ LOAD_ENV_ROOT := set -a; if [ -f infra/.env ]; then . infra/.env; fi; set +a;
         db-migrate backup restore-verify
 
 help:
-	@echo "setup       install Python (uv) and frontend (bun) dependencies"
-	@echo "lint        ruff + pyright (strict) + import-linter"
-	@echo "format      ruff format + autofix"
-	@echo "typecheck   pyright (backend) and tsc (frontend)"
+	@echo "setup       fetch Rust (cargo) and install frontend (bun) dependencies"
+	@echo "lint        cargo fmt --check + cargo clippy"
+	@echo "format      cargo fmt"
+	@echo "typecheck   cargo check (backend) and tsc (frontend)"
 	@echo "infra-secrets  create infra/.env with random secrets (refuses to overwrite)"
 	@echo "infra-config   docker compose config (default, and proxy with the override; uses infra/.env or a throwaway one)"
 	@echo "up / down      start / stop postgres, agent-migrate, agent, egress, zalo, frontend"
@@ -25,21 +25,18 @@ help:
 	@echo "backup / restore-verify   infra/scripts/backup-postgres.sh, restore into a scratch DB (FILE=...)"
 
 setup:
-	cd $(BACKEND) && uv sync --all-packages
+	cd $(BACKEND) && cargo fetch
 	cd $(FRONTEND) && bun install
 
 lint:
-	cd $(BACKEND) && uv run ruff check .
-	cd $(BACKEND) && uv run ruff format --check .
-	cd $(BACKEND) && uv run pyright
-	cd $(BACKEND) && uv run lint-imports
+	cd $(BACKEND) && cargo fmt --all -- --check
+	cd $(BACKEND) && cargo clippy --workspace -- -D warnings
 
 format:
-	cd $(BACKEND) && uv run ruff check --fix .
-	cd $(BACKEND) && uv run ruff format .
+	cd $(BACKEND) && cargo fmt --all
 
 typecheck:
-	cd $(BACKEND) && uv run pyright
+	cd $(BACKEND) && cargo check --workspace
 	cd $(FRONTEND) && bun run check:types
 
 infra-secrets:
@@ -84,4 +81,5 @@ restore-verify:
 	infra/scripts/restore-postgres.sh --verify "$(FILE)"
 
 clean:
-	rm -rf $(BACKEND)/.venv $(FRONTEND)/node_modules
+	cd $(BACKEND) && cargo clean
+	rm -rf $(FRONTEND)/node_modules

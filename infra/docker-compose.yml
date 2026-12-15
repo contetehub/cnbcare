@@ -74,7 +74,7 @@ services:
       AGENT_MIGRATION_DATABASE_URL: postgresql+psycopg://postgres:${CONTETE_PG_SUPERUSER_PASSWORD:?set it in infra/.env}@postgres:5432/pema_agent
       AGENT_RT_APP_PASSWORD: ${CONTETE_AGENT_RT_APP_PASSWORD:-}
     # then the tables of plugins that keep their own ([migrations] in plugin.toml)
-    command: ["sh", "-c", "agent db bootstrap-role && alembic -c alembic.ini upgrade head && agent db migrate-plugins"]
+    command: ["sh", "-c", "agent db bootstrap-role && agent db migrate-plugins"]
 
   # The agent (profile agents/rag). Its only setting from here is the database. Chat platforms are not in it: the
   # connector services (zalo) talk to it through the connector protocol. The frontend reaches it at http://agent:8088.
@@ -111,7 +111,7 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8088/health', timeout=3).status == 200 else 1)"]
+      test: ["CMD", "agent", "healthcheck", "--url", "http://127.0.0.1:8088/health"]
       interval: 10s
       timeout: 5s
       retries: 6

@@ -1,30 +1,18 @@
-# Development only: the agent runs the backend sources of this checkout instead of the copy baked into
-# its image, so a code change needs no image build. Never use it on a server.
+# Development only: mounts the local agent profiles directory read-only and exposes the agent port on loopback
+# so `bun run dev` on the host can reach it without rebuilding for profile changes. Never use it on a server.
 #
 # From the repo root (paths below are relative to it):
 #   docker compose -f docker-compose.yml -f infra/docker-compose.dev.yml up -d
 #
-#   - agent: `docker compose restart agent` after a change (a few seconds). The image's built parts stay: the
-#     plugins' browser halves are kept in a volume over the mounted folder (a checkout's node_modules may be
-#     built for another OS). A change to a plugin's browser half still needs an agent image build, or
-#     `bun run dev:mock` on the host.
+#   - agent profiles: mounted read-only at /app/backend/apps/agent/agents; `docker compose restart agent` picks up edits.
+#   - Rust code or plugin UI changes need an agent image build (`docker compose build agent`).
 #   - the Zalo connector (service `zalo`, connectors/zalo/) is not mounted: it is its own image, rebuild it
 #     (`docker compose build zalo`) after a change.
 #   - the agent listens on 127.0.0.1:18088 too, so `bun run dev` on the host can use it:
 #       CONTETE_AGENT_INTERNAL_URL=http://127.0.0.1:18088 bun run dev
-#
-# Changes to dependencies (pyproject.toml, uv.lock, package.json) still need an image build.
 services:
   agent:
     volumes:
-      # Not read-only: Docker creates the mount points of the volumes below inside it when the checkout lacks them.
-      - ./backend/apps/agent:/app/backend/apps/agent
-      - ./backend/packages/agent-core:/app/backend/packages/agent-core:ro
-      - ./backend/packages/secret-cipher:/app/backend/packages/secret-cipher:ro
-      - web-ui-dist:/app/backend/apps/agent/plugins/web/ui/dist
+      - ./backend/apps/agent/agents:/app/backend/apps/agent/agents:ro
     ports: !override
       - "${CONTETE_AGENT_BIND:-127.0.0.1}:${CONTETE_AGENT_PORT:-18088}:8088"
-
-volumes:
-  # Filled from the image the first time; remove them (docker volume rm) after an agent image build to refresh.
-  web-ui-dist:

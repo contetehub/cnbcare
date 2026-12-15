@@ -1,15 +1,11 @@
 # syntax=docker/dockerfile:1
-# The general agent (apps/agent): gateway, dashboard (plugin web) and bundled plugins. No Bun in the runtime
-# image: chat platforms (Zalo ...) are separate connector services that plug in through the `connectors` plugin.
+# The general agent (apps/agent): Rust binary, dashboard (plugin web) and bundled plugins. No Bun or Python in the
+# runtime image: chat platforms (Zalo ...) are separate connector services that plug in through the `connectors` plugin.
 # Build context: the repo root (see docker-compose.yml). Ignore rules: agent.Dockerfile.dockerignore.
 #
-# Stages: bun -> ui (builds the plugins' browser halves; bun is only here); builder (uv) -> runtime (non-root).
-# The agent app is installed editable on purpose: it finds its bundled plugins next to its package folder.
+# Stages: ui (Bun builds the plugins' browser halves) -> builder (Rust release binary) -> runtime (Debian slim, non-root).
 
-FROM oven/bun:1-slim AS bun
-
-
-FROM bun AS ui
+FROM oven/bun:1-slim AS ui
 WORKDIR /build/plugins
 COPY backend/apps/agent/plugins/web/ui/package.json backend/apps/agent/plugins/web/ui/bun.lock web/ui/
 COPY backend/apps/agent/plugins/knowledge/ui/package.json backend/apps/agent/plugins/knowledge/ui/bun.lock knowledge/ui/
@@ -38,52 +34,50 @@ RUN cd knowledge/ui && bun run build && cd ../../skills/ui && bun run build \
     && cd ../../web/ui && bun run build
 
 
-FROM python:3.12-slim-bookworm AS builder
+FROM rust:1-bookworm AS builder
 
-ARG UV_SYNC_FLAGS="--locked"
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends pkg-config libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
 
-ENV UV_LINK_MODE=copy \
-    UV_COMPILE_BYTECODE=1 \
-    UV_PYTHON_DOWNLOADS=never \
-    UV_PROJECT_ENVIRONMENT=/opt/venv \
-    PYTHONDONTWRITEBYTECODE=1
+WORKDIR /app/backend/rust
 
-COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /bin/uv
+COPY backend/rust/Cargo.toml backend/rust/Cargo.lock ./
+COPY backend/rust/crates ./crates
 
-WORKDIR /app/backend
-
-# Layer 1: third-party dependencies only. Every workspace member's manifest is copied so `--locked` sees the
-# workspace the lock was made for.
-COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
-COPY backend/packages/agent-core/pyproject.toml packages/agent-core/pyproject.toml
-COPY backend/packages/secret-cipher/pyproject.toml packages/secret-cipher/pyproject.toml
-COPY backend/apps/agent/pyproject.toml apps/agent/pyproject.toml
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync ${UV_SYNC_FLAGS} --no-dev --no-install-workspace --package agent-app
-
-# Layer 2: the workspace members, editable (the runtime image keeps these sources at the same paths).
-COPY backend/packages/agent-core packages/agent-core
-COPY backend/packages/secret-cipher packages/secret-cipher
-COPY backend/apps/agent apps/agent
-RUN uv sync ${UV_SYNC_FLAGS} --no-cache --no-dev --package agent-app
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,target=/app/backend/rust/target \
+    cargo build --release -p agent-server --bin agent \
+    && cp /app/backend/rust/target/release/agent /usr/local/bin/agent \
+    && strip /usr/local/bin/agent
 
 
-FROM python:3.12-slim-bookworm AS runtime
+FROM debian:bookworm-slim AS runtime
 
-ENV PATH="/opt/venv/bin:${PATH}" \
-    PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
-
-
-RUN groupadd --system --gid 10001 agent \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates libssl3 git curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 agent \
     && useradd --system --uid 10001 --gid agent --home-dir /home/agent --create-home --shell /usr/sbin/nologin agent \
     && mkdir -p /data \
     && chown agent:agent /data
 
-COPY --from=builder /opt/venv /opt/venv
-COPY --from=builder /app/backend/packages/agent-core /app/backend/packages/agent-core
-COPY --from=builder /app/backend/packages/secret-cipher /app/backend/packages/secret-cipher
-COPY --from=builder /app/backend/apps/agent /app/backend/apps/agent
+COPY --from=builder /usr/local/bin/agent /usr/local/bin/agent
+COPY backend/apps/agent/agents /app/backend/apps/agent/agents
+
+COPY backend/apps/agent/plugins/web/plugin.toml /app/backend/apps/agent/plugins/web/plugin.toml
+COPY backend/apps/agent/plugins/knowledge/plugin.toml /app/backend/apps/agent/plugins/knowledge/plugin.toml
+COPY backend/apps/agent/plugins/skills/plugin.toml /app/backend/apps/agent/plugins/skills/plugin.toml
+COPY backend/apps/agent/plugins/conversations/plugin.toml /app/backend/apps/agent/plugins/conversations/plugin.toml
+COPY backend/apps/agent/plugins/jev/plugin.toml /app/backend/apps/agent/plugins/jev/plugin.toml
+COPY backend/apps/agent/plugins/follow_up/plugin.toml /app/backend/apps/agent/plugins/follow_up/plugin.toml
+COPY backend/apps/agent/plugins/connectors/plugin.toml /app/backend/apps/agent/plugins/connectors/plugin.toml
+
+COPY backend/apps/agent/plugins/knowledge/migrations /app/backend/apps/agent/plugins/knowledge/migrations
+COPY backend/apps/agent/plugins/skills/migrations /app/backend/apps/agent/plugins/skills/migrations
+COPY backend/apps/agent/plugins/conversations/migrations /app/backend/apps/agent/plugins/conversations/migrations
+
 COPY --from=ui /build/plugins/web/ui/dist /app/backend/apps/agent/plugins/web/ui/dist
 COPY --from=ui /build/plugins/knowledge/ui/dist /app/backend/apps/agent/plugins/knowledge/ui/dist
 COPY --from=ui /build/plugins/skills/ui/dist /app/backend/apps/agent/plugins/skills/ui/dist

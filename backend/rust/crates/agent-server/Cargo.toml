@@ -1,0 +1,44 @@
+[package]
+name = "agent-server"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "agent"
+path = "src/main.rs"
+
+[dependencies]
+agent-proto.workspace = true
+secret-cipher.workspace = true
+core-context.workspace = true
+core-llm-tools.workspace = true
+core-loop.workspace = true
+runtime-store.workspace = true
+runtime-dispatch.workspace = true
+runtime-cases-plugins.workspace = true
+plugins-auth-conn.workspace = true
+plugins-care-jev.workspace = true
+plugin-skills.workspace = true
+plugins-conv-skills.workspace = true
+plugin-knowledge.workspace = true
+plugin-knowledge-admin.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+clap.workspace = true
+futures.workspace = true
+hmac.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
