@@ -10,7 +10,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use agent_proto::valid_channel_name;
-use axum::extract::Request;
+use axum::extract::{OriginalUri, Request};
+use axum::http::uri::PathAndQuery;
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
@@ -361,6 +362,10 @@ impl PluginManager {
             )
                 .into_response();
         };
+        if req.extensions().get::<OriginalUri>().is_none() {
+            let orig = req.uri().clone();
+            req.extensions_mut().insert(OriginalUri(orig));
+        }
         strip_plugin_prefix(&mut req, plugin);
         invoke(router, req).await
     }
@@ -833,13 +838,14 @@ impl PluginManager {
     }
 }
 
-/// Strips a leading `/{plugin}` segment from `req.uri()` (preserving query string),
-/// normalizing empty remainder to `"/"`.
+/// Strips a leading `/{plugin}` segment from `req.uri()` (preserving query string,
+/// scheme, and authority), trimming trailing slashes on subpaths and normalizing
+/// empty remainder to `"/"`.
 pub fn strip_plugin_prefix(req: &mut Request, plugin: &str) {
     let orig = req.uri();
     let path = orig.path();
     let prefix = format!("/{plugin}");
-    let stripped = if let Some(rest) = path.strip_prefix(&prefix) {
+    let raw_stripped = if let Some(rest) = path.strip_prefix(&prefix) {
         if rest.is_empty() {
             "/"
         } else if rest.starts_with('/') {
@@ -850,14 +856,20 @@ pub fn strip_plugin_prefix(req: &mut Request, plugin: &str) {
     } else {
         path
     };
+    let trimmed = raw_stripped.trim_end_matches('/');
+    let stripped = if trimmed.is_empty() { "/" } else { trimmed };
 
     let mut path_and_query = stripped.to_string();
     if let Some(query) = orig.query() {
         path_and_query.push('?');
         path_and_query.push_str(query);
     }
-    if let Ok(new_uri) = path_and_query.parse::<Uri>() {
-        *req.uri_mut() = new_uri;
+    if let Ok(pq) = path_and_query.parse::<PathAndQuery>() {
+        let mut parts = orig.clone().into_parts();
+        parts.path_and_query = Some(pq);
+        if let Ok(new_uri) = Uri::from_parts(parts) {
+            *req.uri_mut() = new_uri;
+        }
     }
 }
 

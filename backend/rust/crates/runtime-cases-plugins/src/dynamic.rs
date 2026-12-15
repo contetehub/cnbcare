@@ -30,7 +30,7 @@ use agent_proto::{
 use anyhow::{anyhow, bail};
 use async_trait::async_trait;
 use axum::body::{to_bytes, Body};
-use axum::extract::Request;
+use axum::extract::{OriginalUri, Request};
 use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
@@ -976,6 +976,10 @@ async fn forward_exec_http(client: ExecClient, kind: &'static str, req: Request)
     let method: Method = req.method().clone();
     let path = req.uri().path().to_string();
     let query = req.uri().query().unwrap_or("").to_string();
+    let (original_path, original_uri) = match req.extensions().get::<OriginalUri>() {
+        Some(OriginalUri(orig)) => (orig.path().to_string(), orig.to_string()),
+        None => (path.clone(), req.uri().to_string()),
+    };
 
     let mut headers_map = Map::new();
     for (k, v) in req.headers() {
@@ -1000,6 +1004,8 @@ async fn forward_exec_http(client: ExecClient, kind: &'static str, req: Request)
         "kind": kind,
         "method": method.as_str(),
         "path": path,
+        "original_path": original_path,
+        "original_uri": original_uri,
         "query": query,
         "headers": headers_map,
         "body": body_text,

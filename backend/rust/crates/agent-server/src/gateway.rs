@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use agent_proto::{Block, InboundMessage, IngressRow, Principal, Role, ToolSpecMeta};
 use axum::body::{to_bytes, Body};
 use axum::extract::{ConnectInfo, DefaultBodyLimit, OriginalUri, Path, Query, Request, State};
+use axum::http::uri::PathAndQuery;
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response, Sse};
@@ -397,6 +398,7 @@ pub fn build_router(runtime: Arc<AppRuntime>, settings: GatewaySettings) -> anyh
         )
         // Dynamic plugin admin routes
         .route("/v1/plugins/:plugin", any(handle_plugin_admin_root))
+        .route("/v1/plugins/:plugin/", any(handle_plugin_admin_root))
         .route("/v1/plugins/:plugin/*rest", any(handle_plugin_admin_rest))
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -409,6 +411,7 @@ pub fn build_router(runtime: Arc<AppRuntime>, settings: GatewaySettings) -> anyh
         .route("/health", get(handle_health))
         .route("/ready", get(handle_ready))
         .route("/v1/hooks/:plugin", any(handle_plugin_hook_root))
+        .route("/v1/hooks/:plugin/", any(handle_plugin_hook_root))
         .route("/v1/hooks/:plugin/*rest", any(handle_plugin_hook_rest));
 
     let app = open_routes
@@ -430,10 +433,15 @@ pub fn build_router(runtime: Arc<AppRuntime>, settings: GatewaySettings) -> anyh
 // ============================================================================
 
 fn body_limit_for(state: &GatewayState, path: &str) -> usize {
-    if path == ZIP_INSTALL_PATH {
+    let clean = if path.len() > 1 {
+        path.trim_end_matches('/')
+    } else {
+        path
+    };
+    if clean == ZIP_INSTALL_PATH {
         return MAX_ZIP_BYTES;
     }
-    if let Some(rest) = path.strip_prefix(&format!("{PLUGIN_ROUTES_PREFIX}/")) {
+    if let Some(rest) = clean.strip_prefix(&format!("{PLUGIN_ROUTES_PREFIX}/")) {
         let plugin = rest.split('/').next().unwrap_or("");
         return state
             .runtime
@@ -441,7 +449,7 @@ fn body_limit_for(state: &GatewayState, path: &str) -> usize {
             .max_body_kb(plugin)
             .saturating_mul(1024);
     }
-    if path.starts_with(&format!("{PLUGIN_HOOKS_PREFIX}/")) {
+    if clean.starts_with(&format!("{PLUGIN_HOOKS_PREFIX}/")) {
         return MAX_HOOK_BODY_BYTES;
     }
     MAX_BODY_BYTES
@@ -650,18 +658,24 @@ fn preserve_original_uri(req: &mut Request) {
 fn strip_mount_prefix(req: &mut Request, mount_prefix: &str) {
     let orig = req.uri();
     let path = orig.path();
-    let stripped = match path.strip_prefix(mount_prefix) {
+    let raw_stripped = match path.strip_prefix(mount_prefix) {
         Some(rest) if rest.is_empty() => "/",
         Some(rest) if rest.starts_with('/') => rest,
         _ => path,
     };
+    let trimmed = raw_stripped.trim_end_matches('/');
+    let stripped = if trimmed.is_empty() { "/" } else { trimmed };
     let mut pq = stripped.to_string();
     if let Some(q) = orig.query() {
         pq.push('?');
         pq.push_str(q);
     }
-    if let Ok(uri) = pq.parse::<Uri>() {
-        *req.uri_mut() = uri;
+    if let Ok(new_pq) = pq.parse::<PathAndQuery>() {
+        let mut parts = orig.clone().into_parts();
+        parts.path_and_query = Some(new_pq);
+        if let Ok(uri) = Uri::from_parts(parts) {
+            *req.uri_mut() = uri;
+        }
     }
 }
 

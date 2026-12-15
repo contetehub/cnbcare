@@ -16,6 +16,7 @@ use agent_proto::{
     SessionData, SessionStore, StepInfo, ToolExecutorPort, TurnInfo, TurnObserver, TurnResult,
     TurnRunnerPort, TurnTrace, DEFAULT_TENANT,
 };
+use axum::ServiceExt;
 use chrono::Utc;
 use clap::{Args, Parser, Subcommand};
 use core_context::MemoryService;
@@ -37,6 +38,7 @@ use crate::gateway::{build_router, GatewaySettings};
 use crate::runtime::{
     find_bundled_plugins_dir, AppRuntime, DATABASE_URL_ENV, MIGRATION_URL_ENV,
 };
+use crate::uri_norm::NormalizeUriService;
 
 pub const EXIT_CONFIG_ERROR: i32 = 2;
 pub const DEFAULT_HOST: &str = "127.0.0.1";
@@ -482,9 +484,12 @@ async fn cmd_serve(args: ServeArgs) -> i32 {
         "agent gateway listening"
     );
 
+    let normalized_app = NormalizeUriService::new(app);
     let serve_result = axum::serve(
         listener,
-        app.into_make_service_with_connect_info::<SocketAddr>(),
+        ServiceExt::<axum::extract::Request>::into_make_service_with_connect_info::<SocketAddr>(
+            normalized_app,
+        ),
     )
     .with_graceful_shutdown(shutdown_signal())
     .await;

@@ -4,6 +4,7 @@ mod assembly;
 mod cli;
 mod gateway;
 mod runtime;
+mod uri_norm;
 
 use std::process::ExitCode;
 
