@@ -19,7 +19,7 @@ use axum::http::uri::PathAndQuery;
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response, Sse};
-use axum::routing::{any, get, patch, post, put};
+use axum::routing::{get, patch, post, put};
 use axum::{Extension, Json, Router};
 use regex::Regex;
 use runtime_cases_plugins::{
@@ -321,6 +321,13 @@ pub fn build_router(runtime: Arc<AppRuntime>, settings: GatewaySettings) -> anyh
             require_chat_scope,
         ));
 
+    let plugin_admin_service = Router::new()
+        .fallback(handle_plugin_admin_nested)
+        .with_state(state.clone());
+    let plugin_hook_service = Router::new()
+        .fallback(handle_plugin_hook_nested)
+        .with_state(state.clone());
+
     // Admin-scoped routes (`admin` scope).
     let admin_routes = Router::new()
         // Activity
@@ -397,9 +404,7 @@ pub fn build_router(runtime: Arc<AppRuntime>, settings: GatewaySettings) -> anyh
             patch(handle_configure_plugin),
         )
         // Dynamic plugin admin routes
-        .route("/v1/plugins/:plugin", any(handle_plugin_admin_root))
-        .route("/v1/plugins/:plugin/", any(handle_plugin_admin_root))
-        .route("/v1/plugins/:plugin/*rest", any(handle_plugin_admin_rest))
+        .nest_service(PLUGIN_ROUTES_PREFIX, plugin_admin_service)
         .layer(middleware::from_fn_with_state(
             state.clone(),
             require_admin_scope,
@@ -410,9 +415,7 @@ pub fn build_router(runtime: Arc<AppRuntime>, settings: GatewaySettings) -> anyh
         .route("/", get(handle_home))
         .route("/health", get(handle_health))
         .route("/ready", get(handle_ready))
-        .route("/v1/hooks/:plugin", any(handle_plugin_hook_root))
-        .route("/v1/hooks/:plugin/", any(handle_plugin_hook_root))
-        .route("/v1/hooks/:plugin/*rest", any(handle_plugin_hook_rest));
+        .nest_service(PLUGIN_HOOKS_PREFIX, plugin_hook_service);
 
     let app = open_routes
         .merge(chat_routes)
@@ -575,23 +578,18 @@ async fn handle_ready(State(state): State<GatewayState>) -> Response {
     }
 }
 
-async fn handle_plugin_hook_root(
-    State(state): State<GatewayState>,
-    Path(plugin): Path<String>,
-    req: Request,
-) -> Response {
-    dispatch_plugin_hook(&state, &plugin, req).await
+fn extract_nested_plugin_name(path: &str) -> Option<String> {
+    path.trim_start_matches('/')
+        .split('/')
+        .next()
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
 }
 
-async fn handle_plugin_hook_rest(
+async fn handle_plugin_hook_nested(
     State(state): State<GatewayState>,
-    Path((plugin, _rest)): Path<(String, String)>,
-    req: Request,
+    mut req: Request,
 ) -> Response {
-    dispatch_plugin_hook(&state, &plugin, req).await
-}
-
-async fn dispatch_plugin_hook(state: &GatewayState, plugin: &str, mut req: Request) -> Response {
     let client = client_ip(&req);
     let now = Instant::now();
     if state.hook_limiter.blocked(&client, now) {
@@ -607,42 +605,83 @@ async fn dispatch_plugin_hook(state: &GatewayState, plugin: &str, mut req: Reque
     preserve_original_uri(&mut req);
     strip_mount_prefix(&mut req, PLUGIN_HOOKS_PREFIX);
 
-    state
+    let Some(plugin) = extract_nested_plugin_name(req.uri().path()) else {
+        return api_error(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "no such plugin route",
+            None,
+        );
+    };
+
+    let method = req.method().clone();
+    let orig_path = req
+        .extensions()
+        .get::<OriginalUri>()
+        .map(|o| o.0.path().to_string())
+        .unwrap_or_else(|| req.uri().path().to_string());
+
+    let resp = state
         .runtime
         .plugin_manager
-        .dispatch_route_with(plugin, RouteKind::Hooks, req, |router, req| async move {
+        .dispatch_route_with(&plugin, RouteKind::Hooks, req, |router, req| async move {
             router.oneshot(req).await.unwrap_or_else(|e| match e {})
         })
-        .await
+        .await;
+
+    if resp.status().is_server_error() {
+        warn!(
+            plugin = %plugin,
+            method = %method,
+            path = %orig_path,
+            status = resp.status().as_u16(),
+            "plugin hook route returned server error"
+        );
+    }
+    resp
 }
 
-async fn handle_plugin_admin_root(
+async fn handle_plugin_admin_nested(
     State(state): State<GatewayState>,
-    Path(plugin): Path<String>,
-    req: Request,
+    mut req: Request,
 ) -> Response {
-    dispatch_plugin_admin(&state, &plugin, req).await
-}
-
-async fn handle_plugin_admin_rest(
-    State(state): State<GatewayState>,
-    Path((plugin, _rest)): Path<(String, String)>,
-    req: Request,
-) -> Response {
-    dispatch_plugin_admin(&state, &plugin, req).await
-}
-
-async fn dispatch_plugin_admin(state: &GatewayState, plugin: &str, mut req: Request) -> Response {
     preserve_original_uri(&mut req);
     strip_mount_prefix(&mut req, PLUGIN_ROUTES_PREFIX);
 
-    state
+    let Some(plugin) = extract_nested_plugin_name(req.uri().path()) else {
+        return api_error(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "no such plugin route",
+            None,
+        );
+    };
+
+    let method = req.method().clone();
+    let orig_path = req
+        .extensions()
+        .get::<OriginalUri>()
+        .map(|o| o.0.path().to_string())
+        .unwrap_or_else(|| req.uri().path().to_string());
+
+    let resp = state
         .runtime
         .plugin_manager
-        .dispatch_route_with(plugin, RouteKind::Admin, req, |router, req| async move {
+        .dispatch_route_with(&plugin, RouteKind::Admin, req, |router, req| async move {
             router.oneshot(req).await.unwrap_or_else(|e| match e {})
         })
-        .await
+        .await;
+
+    if resp.status().is_server_error() {
+        warn!(
+            plugin = %plugin,
+            method = %method,
+            path = %orig_path,
+            status = resp.status().as_u16(),
+            "plugin admin route returned server error"
+        );
+    }
+    resp
 }
 
 /// Inserts `OriginalUri` into `req.extensions_mut()` if not already set so downstream
