@@ -13,7 +13,7 @@ function AuthPage() {
     <div className="mx-auto max-w-3xl">
       <PageHeader
         title="Tài khoản của tôi"
-        subtitle={`${user.display_name} · ${ROLE_LABEL[user.role]} · ${user.clinic_name}`}
+        subtitle={`${user.display_name} · ${ROLE_LABEL[user.role]}`}
       />
       <div className="rounded-card border border-line bg-surface p-5 shadow-card">
         <ChangePasswordSection />

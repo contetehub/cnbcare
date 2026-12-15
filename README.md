@@ -9,7 +9,7 @@ Cần Docker. Từ thư mục gốc của repo, với giá trị demo (cổng ch
 
     docker compose up --build
 
-Mở http://localhost:3000. Lần đăng nhập đầu tiên tạo tài khoản quản trị của agent. Khóa API của model đặt trên dashboard.
+Mở http://localhost:3010. Lần đăng nhập đầu tiên tạo tài khoản quản trị của agent. Khóa API của model đặt trên dashboard.
 
 Cài thật (file `infra/.env` với mật khẩu ngẫu nhiên, Caddy, sao lưu): [infra/README.md](infra/README.md).
 

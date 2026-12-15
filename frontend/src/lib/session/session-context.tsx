@@ -51,5 +51,5 @@ export function useSession(): SessionValue {
 
 /** Vietnamese label of each role, for the user chip. */
 export const ROLE_LABEL: Record<Role, string> = {
-  owner: "Chủ phòng khám",
+  owner: "Quản trị viên",
 };

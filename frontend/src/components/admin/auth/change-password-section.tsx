@@ -73,8 +73,7 @@ export function ChangePasswordSection() {
 
       {!CHANGE_PASSWORD_SUPPORTED && (
         <div className="mb-3 rounded-control border border-warning-line bg-warning-soft px-3 py-2 text-small text-warning">
-          Chức năng đổi mật khẩu đang chờ máy chủ cung cấp. Trong lúc này, nhờ chủ phòng khám đặt
-          lại mật khẩu.
+          Chức năng đổi mật khẩu đang chờ máy chủ cung cấp. Trong lúc này, nhờ quản trị viên đặt lại mật khẩu.
         </div>
       )}
 

@@ -2,8 +2,8 @@
 #
 #   docker compose up --build
 #
-#   http://localhost:3000   the agent dashboard; the first sign-in creates the agent's admin account (plugin web)
-#   (the agent and the Zalo connector publish no port: staff reach them through the dashboard)
+#   http://localhost:3010   the agent dashboard; the first sign-in creates the agent's admin account (plugin web)
+#   (local loopback ports: dashboard 3010, agent 18088, zalo 18089, postgres 15442; staff reach agent/zalo through the dashboard)
 #
 # The stack (postgres, agent-migrate, agent, egress, zalo, frontend) comes from infra: its compose file plus
 # docker-compose.local.yml, with the demo values of infra/.env.local-demo (local use only, ports on 127.0.0.1).

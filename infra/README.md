@@ -7,7 +7,7 @@ The Contete Agent stack on one machine: Postgres (database `pema_agent`), the ag
 
 ```
 make infra-secrets      # infra/.env with random hex secrets; refuses to overwrite an existing file
-make up                 # postgres, agent-migrate (one-shot), agent, egress, zalo, frontend -> http://127.0.0.1:3000
+make up                 # postgres, agent-migrate (one-shot), agent, egress, zalo, frontend -> http://127.0.0.1:3010
 make ps
 make db-migrate         # the agent's role and migrations again (safe to rerun)
 make infra-config       # validate the compose files (default, and proxy with the override)
@@ -37,7 +37,7 @@ dashboard and stored encrypted in the database; it is never in `.env`.
 ## Reverse proxy (profile `proxy`)
 
 * **No proxy** (`make up`): the dashboard publishes on loopback (`CONTETE_FRONTEND_BIND`, `CONTETE_FRONTEND_PORT`), the
-  browser opens `http://127.0.0.1:3000`. No TLS.
+  browser opens `http://127.0.0.1:3010`. No TLS.
 * **Behind Caddy** (any machine other people reach): `make up-proxy`, which is
 
 ```

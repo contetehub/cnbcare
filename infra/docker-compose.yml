@@ -50,7 +50,7 @@ services:
       - -c
       - password_encryption=scram-sha-256
     ports:
-      - "${CONTETE_PG_BIND:-127.0.0.1}:${CONTETE_PG_PORT:-5432}:5432"
+      - "${CONTETE_PG_BIND:-127.0.0.1}:${CONTETE_PG_PORT:-15442}:5432"
     volumes:
       - pg-data:/var/lib/postgresql/data
     shm_size: 256mb
@@ -212,7 +212,7 @@ services:
       - default
       - edge
     ports:
-      - "${CONTETE_FRONTEND_BIND:-127.0.0.1}:${CONTETE_FRONTEND_PORT:-3000}:3000"
+      - "${CONTETE_FRONTEND_BIND:-127.0.0.1}:${CONTETE_FRONTEND_PORT:-3010}:3000"
     healthcheck:
       test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 10s

@@ -17,7 +17,7 @@ import {
 
 export const AGENT_PREFIX = "/agent";
 const FORWARDED = ["/v1/", "/ui/"];
-const DEFAULT_AGENT_URL = "http://127.0.0.1:8088";
+const DEFAULT_AGENT_URL = "http://127.0.0.1:18088";
 const SESSION_COOKIE = "contete_session";
 const BODYLESS_METHODS = new Set(["GET", "HEAD"]);
 

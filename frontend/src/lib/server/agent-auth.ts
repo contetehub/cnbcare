@@ -105,7 +105,7 @@ async function me(request: Request, env: Env, fetchImpl: typeof fetch): Promise<
   const { email } = (await answer.json().catch(() => ({}))) as { email?: unknown };
   const name = typeof email === "string" ? email : "";
   return json(200, {
-    user: { id: name, clinic_id: "", clinic_name: "Agent", display_name: name, role: "owner" },
+    user: { id: name, display_name: name, role: "owner" },
     permissions: PERMISSIONS,
   });
 }

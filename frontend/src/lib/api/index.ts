@@ -35,8 +35,6 @@ export type ErrorResponse = {
 /** Signed-in user summary returned by `GET /api/v1/me`. */
 export type UserSummary = {
   id: string;
-  clinic_id: string;
-  clinic_name: string;
   display_name: string;
   role: Role;
 };

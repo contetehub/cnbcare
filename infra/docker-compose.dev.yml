@@ -10,8 +10,8 @@
 #     `bun run dev:mock` on the host.
 #   - the Zalo connector (service `zalo`, connectors/zalo/) is not mounted: it is its own image, rebuild it
 #     (`docker compose build zalo`) after a change.
-#   - the agent listens on 127.0.0.1:8088 too, so `bun run dev` on the host can use it:
-#       CONTETE_AGENT_INTERNAL_URL=http://127.0.0.1:8088 bun run dev
+#   - the agent listens on 127.0.0.1:18088 too, so `bun run dev` on the host can use it:
+#       CONTETE_AGENT_INTERNAL_URL=http://127.0.0.1:18088 bun run dev
 #
 # Changes to dependencies (pyproject.toml, uv.lock, package.json) still need an image build.
 services:
@@ -22,8 +22,8 @@ services:
       - ./backend/packages/agent-core:/app/backend/packages/agent-core:ro
       - ./backend/packages/secret-cipher:/app/backend/packages/secret-cipher:ro
       - web-ui-dist:/app/backend/apps/agent/plugins/web/ui/dist
-    ports:
-      - "127.0.0.1:8088:8088"
+    ports: !override
+      - "${CONTETE_AGENT_BIND:-127.0.0.1}:${CONTETE_AGENT_PORT:-18088}:8088"
 
 volumes:
   # Filled from the image the first time; remove them (docker volume rm) after an agent image build to refresh.

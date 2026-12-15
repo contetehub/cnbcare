@@ -3,7 +3,7 @@
 // in a real browser and doing what an admin does. The Chrome installed on the machine is used (no download).
 //
 //   E2E_EMAIL=... E2E_PASSWORD=... bun run e2e        (the owner account of the stack under test)
-//   E2E_BASE_URL=http://localhost:3000                 where the web listens (default)
+//   E2E_BASE_URL=http://localhost:3010                 where the web listens (default)
 //   E2E_ALLOW_SEND=1                                   lets the test that writes to a real customer chat run
 import { defineConfig } from "playwright/test";
 
@@ -16,7 +16,7 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: [["list"]],
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
+    baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3010",
     channel: "chrome",
     locale: "vi-VN",
     timezoneId: "Asia/Ho_Chi_Minh",

@@ -8,7 +8,7 @@ import { Card } from "./card";
 import { Dialog, Sheet } from "./dialog";
 import { EmptyState } from "./empty-state";
 import { Field, FIELD_CONTROL_CLASS } from "./field";
-import { IconCalendar } from "./icons";
+import { IconPuzzle } from "./icons";
 import { TabPanel, Tabs } from "./tabs";
 import { EmptyRow, TableShell } from "./table-shell";
 import { Tile } from "./tile";
@@ -17,9 +17,9 @@ import { PageHeading, Workspace } from "./workspace";
 const TONES: readonly BadgeTone[] = ["neutral", "brand", "info", "success", "warning", "danger"];
 const TABS = [
   { id: "overview", label: "Tổng quan" },
-  { id: "consult", label: "Khám", count: 2 },
-  { id: "plan", label: "Liệu trình" },
-  { id: "photos", label: "Ảnh" },
+  { id: "sessions", label: "Phiên", count: 2 },
+  { id: "model", label: "Model" },
+  { id: "plugins", label: "Plugins" },
 ] as const;
 
 export function KitExamples() {
@@ -53,10 +53,10 @@ export function KitExamples() {
       />
 
       <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Tile label="Lịch hẹn hôm nay" value="24" note="6 chưa xác nhận" tone="warning" />
-        <Tile label="Đang chờ khám" value="3" note="Ổn định" tone="success" />
-        <Tile label="Việc quá hạn" value="2" note="Cần xử lý hôm nay" tone="danger" />
-        <Tile label="Bệnh nhân mới" value="5" icon={<IconCalendar size={16} />} />
+        <Tile label="Phiên hôm nay" value="24" note="6 chờ phản hồi" tone="warning" />
+        <Tile label="Ca đang mở" value="3" note="Ổn định" tone="success" />
+        <Tile label="Lượt cần kiểm" value="2" note="Cần xử lý hôm nay" tone="danger" />
+        <Tile label="Tài liệu kho" value="5" icon={<IconPuzzle size={16} />} />
       </div>
 
       <Workspace
@@ -90,22 +90,22 @@ export function KitExamples() {
         </Card>
 
         <Card title="Trường nhập" className="mb-4">
-          <Field label="Họ và tên" hint="Như trên hồ sơ" required>
+          <Field label="Tên agent" hint="Tên hiển thị trên dashboard" required>
             {(control) => (
-              <input className={FIELD_CONTROL_CLASS} defaultValue="Nguyễn Văn A" {...control} />
+              <input className={FIELD_CONTROL_CLASS} defaultValue="Agent A" {...control} />
             )}
           </Field>
-          <Field label="Số điện thoại" error="Số điện thoại chưa đúng định dạng">
+          <Field label="Số lượt thử" error="Nhập số nguyên lớn hơn 0">
             {(control) => (
-              <input className={FIELD_CONTROL_CLASS} defaultValue="09xx" {...control} />
+              <input className={FIELD_CONTROL_CLASS} defaultValue="0" {...control} />
             )}
           </Field>
         </Card>
 
-        <TableShell headers={["Khách", "Dịch vụ", "Giờ"]} minWidth={420}>
+        <TableShell headers={["Agent", "Connector", "Giờ"]} minWidth={420}>
           <tr className="border-t border-line hover:bg-row-hover">
-            <td className="px-4 py-3">Khách mẫu 1</td>
-            <td className="px-4 py-3">Điều trị mụn</td>
+            <td className="px-4 py-3">Agent A</td>
+            <td className="px-4 py-3">Connector 1</td>
             <td className="px-4 py-3">09:30</td>
           </tr>
           <EmptyRow colSpan={3} text="Hết dữ liệu mẫu" />
@@ -114,9 +114,9 @@ export function KitExamples() {
 
       <h2 className="mt-6 mb-3 text-body-lg font-bold text-heading">Lưới thẻ (4 cột từ 1600px)</h2>
       <Workspace layout="cards">
-        {["Bác sĩ A", "Bác sĩ B", "Phòng 1", "Phòng 2"].map((name) => (
+        {["Agent A", "Agent B", "Connector 1", "Connector 2"].map((name) => (
           <Card key={name} title={name} subtitle="Thẻ mẫu">
-            <p className="text-body text-ink-soft">Ca sáng · 8 lịch</p>
+            <p className="text-body text-ink-soft">8 phiên hôm nay</p>
           </Card>
         ))}
       </Workspace>
@@ -125,7 +125,7 @@ export function KitExamples() {
         <EmptyState
           title="Chưa có dữ liệu"
           hint="Thêm bản ghi đầu tiên để bắt đầu."
-          icon={<IconCalendar size={20} />}
+          icon={<IconPuzzle size={20} />}
         />
       </div>
 

@@ -12,7 +12,7 @@ httpOnly cookie `contete_session`, and forwards `/agent/...` to the agent (`CONT
 
 ```
 bun install
-bun run dev:mock        # mock agent and connector on :4010 plus vite dev on :3000 (no other service needed)
+bun run dev:mock        # mock agent and connector on :4010 plus vite dev on :3010 (no other service needed)
 bun run dev             # against a real agent (CONTETE_AGENT_INTERNAL_URL)
 bun run build && bun run start      # the build is the Nitro server in .output/, run by bun
 bun run e2e             # Playwright on a running stack (e2e/playwright.config.ts); the only tests of this repo

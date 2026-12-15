@@ -1,7 +1,4 @@
-// The sidebar of the old Pema Clinic Web (white, 232px, logo + "PHÒNG KHÁM DA LIỄU", small-caps section
-// titles, active item on a pale blue pill) carrying the old sections first and the sections of this app
-// after them (see `lib/nav.tsx`). From `lg` it is a fixed column; below `lg` a drawer opened from the top bar.
-//
+// The sidebar is a fixed column from `lg` and a drawer opened from the top bar below `lg`.
 // `lg:h-screen` is required: the outer frame only sets a floor (`min-h-[100dvh]`), so without a ceiling the
 // sidebar grows with its content, the whole document scrolls and the logo drifts away. The `<nav>` scrolls
 // inside the column instead.
@@ -74,7 +71,7 @@ export function Sidebar({
               className="h-auto w-[118px] dark:rounded-tile dark:bg-plate dark:p-1.5"
             />
             <span className="mt-2 block text-eyebrow font-semibold tracking-[0.1em] text-ink-soft">
-              PHÒNG KHÁM DA LIỄU
+              QUẢN TRỊ AGENT
             </span>
           </GuardedLink>
           <button
@@ -141,7 +138,7 @@ export function Sidebar({
             <div className="min-w-0">
               <div className="truncate text-label font-bold text-ink">{user.display_name}</div>
               <div className="truncate text-eyebrow text-ink-soft">
-                {ROLE_LABEL[user.role]} · {user.clinic_name}
+                {ROLE_LABEL[user.role]}
               </div>
             </div>
           </div>

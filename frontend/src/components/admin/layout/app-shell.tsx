@@ -1,12 +1,4 @@
-// ported from: web/src/app.tsx (DashboardShell)
-
-// Deviations: react-router `Routes` became the TanStack file-route tree (this component is the `_admin` layout);
-// the shell loads `GET /api/v1/me` (user + permissions) instead of `api.overview()`, filters the menu by
-// permission, and adds a phone tab bar. The decorative page background of the original is dropped (waves
-// belong to identity areas only, never behind tables). Auth redirects: no session -> /login.
-//
-// Package U0: the frame, sidebar and top bar are the Pema design kit (`src/ui/`, old Clinic Web look);
-// this component only loads the session and the menu and fills the kit's slots.
+// The signed-in layout filters navigation by the permissions returned by `GET /api/v1/me`.
 import { usePathname, useRouter } from "@/lib/navigation";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -136,9 +128,6 @@ function ShellFrame({
   online,
   user,
   pathname,
-  searchHref,
-  bellHref,
-  notifyHref,
   menuOpen,
   onMenu,
   onLogoutRequest,
@@ -150,9 +139,6 @@ function ShellFrame({
   online: boolean | null;
   user: UserSummary;
   pathname: string;
-  searchHref?: string;
-  bellHref?: string;
-  notifyHref?: string;
   menuOpen: boolean;
   onMenu: (open: boolean) => void;
   onLogoutRequest: (logout: () => Promise<void>) => Promise<void>;
@@ -177,23 +163,14 @@ function ShellFrame({
           onCloseMobile={closeMenu}
         />
       }
-      topBar={
-        <TopBar
-          title={currentNavItem(pathname)?.label ?? ""}
-          clinicName={user.clinic_name}
-          onOpenMenu={openMenu}
-          searchHref={searchHref}
-          bellHref={bellHref}
-          notifyHref={notifyHref}
-        />
-      }
+      topBar={<TopBar title={currentNavItem(pathname)?.label ?? ""} onOpenMenu={openMenu} />}
       tabBar={<MobileTabBar tabs={tabs} onOpenMenu={openMenu} />}
     >
       {forbidden ? (
         <div className="gc-card mx-auto max-w-md p-6 text-center">
           <p className="text-body-lg font-semibold text-ink">Bạn không có quyền xem màn này</p>
           <p className="mt-1 text-small text-ink-soft">
-            Vai trò hiện tại không được cấp quyền. Liên hệ chủ phòng khám hoặc quản lý nếu cần.
+            Vai trò hiện tại không được cấp quyền. Liên hệ quản trị viên nếu cần.
           </p>
         </div>
       ) : (

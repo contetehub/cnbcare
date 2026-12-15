@@ -20,7 +20,7 @@ const { version } = JSON.parse(
  * `bun run build` writes the production server to `.output/` (Nitro, preset bun): `bun .output/server/index.mjs`.
  */
 export default defineConfig({
-  server: { port: 3000 },
+  server: { port: 3010 },
   resolve: { tsconfigPaths: true },
   define: { "import.meta.env.VITE_APP_VERSION": JSON.stringify(version) },
   plugins: [tailwindcss(), tanstackStart(), nitro({ preset: "bun" }), viteReact()],

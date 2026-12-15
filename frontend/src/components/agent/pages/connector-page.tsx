@@ -51,8 +51,8 @@ function ConnectorPage({ name, pageId }: { name: string; pageId?: string }) {
       ) : (
         <Card title="Connector">
           <p className="text-small text-ink-soft">
-            Connector {name} chạy như một dịch vụ riêng; web phòng khám chỉ chuyển tiếp tới nó. Các
-            trang quản trị của nó nằm ở các tab phía trên.
+            Connector {name} chạy như một dịch vụ riêng và dashboard chỉ chuyển tiếp tới nó.
+            Các trang quản trị của nó nằm ở các tab phía trên.
           </p>
         </Card>
       )}

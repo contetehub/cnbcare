@@ -4,12 +4,7 @@ import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { AppShell } from "@/components/admin/layout/app-shell";
 import { ToastProvider } from "@/components/ops/toast";
 
-/**
- * Everything behind sign-in. Route tree (the original react-router tree, plus the clinic screens):
- *   /today /patients /patients/$id                                      clinic operations
- *   /admin/auth                                                         the signed-in account
- *   /admin/agent (/plugins/$name/$page)                                 the agent and the pages its plugins ship
- */
+/** Shared layout for the signed-in account, agent, plugin and connector pages. */
 export const Route = createFileRoute("/_admin")({
   component: () => (
     <ToastProvider>
