@@ -3,11 +3,9 @@
 // request is still checked by the BE, so a hidden entry is a convenience and never a security control.
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 
+import type { Permission, Role, UserSummary } from "@/lib/api";
 import { http, unwrap } from "@/lib/api/client";
-import type { Schemas } from "@/lib/api";
-
-export type Permission = Schemas["Permission"];
-export type UserSummary = Schemas["UserSummary"];
+export type { Permission, UserSummary } from "@/lib/api";
 
 type SessionValue = {
   user: UserSummary;
@@ -52,12 +50,6 @@ export function useSession(): SessionValue {
 }
 
 /** Vietnamese label of each role, for the user chip. */
-export const ROLE_LABEL: Record<Schemas["Role"], string> = {
+export const ROLE_LABEL: Record<Role, string> = {
   owner: "Chủ phòng khám",
-  manager: "Quản lý",
-  doctor: "Bác sĩ",
-  cs_staff: "CSKH",
-  reception: "Lễ tân",
-  accountant: "Kế toán",
-  patient: "Bệnh nhân",
 };

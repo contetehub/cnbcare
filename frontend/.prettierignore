@@ -2,9 +2,6 @@
 dist
 src/routeTree.gen.ts
 node_modules
-src/lib/api/schema.d.ts
 public
 playwright-report
 shots
-FEATURE-INVENTORY.md
-visual-ref

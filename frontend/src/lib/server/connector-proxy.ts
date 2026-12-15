@@ -7,7 +7,7 @@
 // pages' host knows which connectors to ask for their scripts. Addresses come from `CONTETE_CONNECTOR_URLS`, a comma list
 // of `name=url` (`zalo=http://zalo:8089`), read on every request.
 
-import { type Env, errorResponse, parseHttpUrl } from "@/lib/server/api-proxy";
+import { type Env, errorResponse, parseHttpUrl } from "@/lib/server/http-proxy";
 import {
   type AgentForwardOptions,
   forwardResolved,

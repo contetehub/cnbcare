@@ -5,12 +5,7 @@
 // role matrix only exists so the menu and the 403 states can be exercised.
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import type { components } from "../src/lib/api/schema";
-
-export type Schemas = components["schemas"];
-export type Permission = Schemas["Permission"];
-export type ErrorCode = Schemas["ErrorCode"];
-export type Role = Schemas["Role"];
+import type { ErrorCode, ErrorResponse, Permission, Role } from "@/lib/api";
 
 export type Session = {
   id: string;
@@ -118,7 +113,7 @@ export class Router {
   }
 }
 
-export function errorBody(code: ErrorCode, message: string): Schemas["ErrorResponse"] {
+export function errorBody(code: ErrorCode, message: string): ErrorResponse {
   return { error: { code, message, request_id: `mock-${Date.now().toString(36)}` } };
 }
 

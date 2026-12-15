@@ -6,7 +6,7 @@
 // page does on its first visit. Any other `/api/v1` path answers 404.
 
 import { agentBaseUrl } from "@/lib/server/agent-proxy";
-import { type Env, errorResponse } from "@/lib/server/api-proxy";
+import { type Env, errorResponse } from "@/lib/server/http-proxy";
 
 const SESSION_COOKIE = "contete_session";
 /** What an agent login may open on these screens: all of it (the plugin has one kind of account, the admin). */

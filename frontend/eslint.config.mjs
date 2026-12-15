@@ -32,7 +32,6 @@ export default defineConfig([
     "dist/**",
     "node_modules/**",
     "src/routeTree.gen.ts",
-    "src/lib/api/schema.d.ts",
     "shots/**",
   ]),
   {

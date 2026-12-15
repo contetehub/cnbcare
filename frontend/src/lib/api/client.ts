@@ -1,15 +1,6 @@
-// ported from: web/src/dashboard-api-client.ts
-//
-// Deviations: the hand-written `request()` wrappers and the ~100 hand-written types became the typed
-// `openapi-fetch` client over `schema.d.ts` (generated from backend/apps/api/openapi.json). Auth is the
-// BE's httpOnly session cookie (first-party through the Next `/api` rewrite), so there is no token in
-// JS. Errors are the BE's `ErrorResponse` (`code` + Vietnamese `message`, never PII) turned into an
-// `ApiError`; a 401 outside `/auth/` sends the browser to `/login` exactly like the original.
-import createClient from "openapi-fetch";
+import type { ErrorCode, MeResponse } from "./index";
 
-import type { ErrorCode } from "./index";
-import type { paths } from "./schema";
-
+/** Error raised when a dashboard request fails. */
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -22,18 +13,63 @@ export class ApiError extends Error {
   }
 }
 
-/** Typed client. Paths already carry the `/api/v1` prefix, so the base URL is the page origin. */
-export const http = createClient<paths>({ baseUrl: "", credentials: "include" });
-
 type MaybeResult<T> = { data?: T; error?: unknown; response: Response };
+type LoginBody = { email: string; password: string };
+type LoginResponse = { email: string };
+type LoginPath = "/api/v1/auth/login";
+type LogoutPath = "/api/v1/auth/logout";
+type MePath = "/api/v1/me";
 
+async function request<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<MaybeResult<T>> {
+  const response = await fetch(path, {
+    method,
+    credentials: "include",
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) {
+    let error: unknown;
+    try {
+      error = await response.json();
+    } catch {
+      error = undefined;
+    }
+    return { error, response };
+  }
+  if (response.status === 204) return { response };
+  return { data: (await response.json()) as T, response };
+}
+
+type HttpClient = {
+  GET(path: MePath): Promise<MaybeResult<MeResponse>>;
+  POST(path: LoginPath, options: { body: LoginBody }): Promise<MaybeResult<LoginResponse>>;
+  POST(path: LogoutPath): Promise<MaybeResult<undefined>>;
+};
+
+function post(path: LoginPath, options: { body: LoginBody }): Promise<MaybeResult<LoginResponse>>;
+function post(path: LogoutPath): Promise<MaybeResult<undefined>>;
+function post(
+  path: LoginPath | LogoutPath,
+  options?: { body: LoginBody },
+): Promise<MaybeResult<LoginResponse> | MaybeResult<undefined>> {
+  return options === undefined
+    ? request<undefined>("POST", path)
+    : request<LoginResponse>("POST", path, options.body);
+}
+
+/** Same-origin session client used by the login form and signed-in shell. */
+export const http: HttpClient = {
+  GET: (path) => request<MeResponse>("GET", path),
+  POST: post,
+};
+
+/** Redirect a browser with an expired session to the login screen. */
 export function redirectToLogin(): void {
   if (typeof window === "undefined") return;
-  // Outside the React tree there is no router; a full navigation also drops stale client state.
   if (window.location.pathname !== "/login") window.location.href = "/login";
 }
 
-/** FastAPI validation errors (`{detail: [...]}`) and anything else that is not our ErrorResponse. */
+/** Read a server error body into the message shown in the dashboard. */
 function messageFromUnknown(error: unknown, status: number): string {
   if (error && typeof error === "object") {
     const body = error as { error?: { message?: string }; detail?: unknown };
@@ -43,10 +79,7 @@ function messageFromUnknown(error: unknown, status: number): string {
   return `Lỗi ${status}`;
 }
 
-/**
- * Await an openapi-fetch call and return its body, or throw `ApiError`. Empty bodies (204, DELETE)
- * resolve to `undefined`, which is why `T` is whatever the operation declares.
- */
+/** Await a request result and throw `ApiError` for network or HTTP failures. */
 export async function unwrap<T>(promise: Promise<MaybeResult<T>>): Promise<T> {
   let result: MaybeResult<T>;
   try {
@@ -71,7 +104,7 @@ export async function unwrap<T>(promise: Promise<MaybeResult<T>>): Promise<T> {
   return data as T;
 }
 
-/** One key per user action; reuse it when retrying the same action (BE returns the first result). */
+/** One key per user action. */
 export function newIdempotencyKey(): string {
   return crypto.randomUUID();
 }

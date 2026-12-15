@@ -3,7 +3,7 @@
 // The browser calls `/agent/v1/**` (the agent's API) and `/agent/ui/**` (the pages its plugins ship) with its session
 // cookie, which holds the agent's own login token (`agent-auth.ts` sets it). This server drops the cookie, sends the
 // token as `Authorization: Bearer` and streams the answer back; the agent checks it. The header and path rules are
-// those of `api-proxy.ts`.
+// those of `http-proxy.ts`.
 
 import {
   decodeSegment,
@@ -13,7 +13,7 @@ import {
   parseHttpUrl,
   requestHeadersForUpstream,
   responseHeadersFromUpstream,
-} from "@/lib/server/api-proxy";
+} from "@/lib/server/http-proxy";
 
 export const AGENT_PREFIX = "/agent";
 const FORWARDED = ["/v1/", "/ui/"];

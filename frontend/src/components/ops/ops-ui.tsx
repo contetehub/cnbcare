@@ -2,13 +2,8 @@
 // dashboard bits (`ui-bits.tsx`), which stay the source for Badge, TableShell, SectionCard, PageHeader.
 import type { ReactNode } from "react";
 
-import { Badge } from "@/components/admin/shared/ui-bits";
-import type { Schemas } from "@/lib/api";
-import { PRIORITY_LABEL } from "@/lib/ops/labels";
 import { Button } from "@/ui/button";
 import { cx } from "@/ui/classnames";
-
-type Tone = "blue" | "gray" | "green" | "red" | "amber";
 
 /** Toggle chip of a filter row; at least 44px high on phones. */
 export function FilterChip({
@@ -60,16 +55,6 @@ export function ChipRow({ label, children }: { label: string; children: ReactNod
       {children}
     </div>
   );
-}
-
-const PRIORITY_TONE: Record<Schemas["TaskPriority"], Tone> = {
-  high: "red",
-  normal: "blue",
-  low: "gray",
-};
-
-export function PriorityBadge({ priority }: { priority: Schemas["TaskPriority"] }) {
-  return <Badge tone={PRIORITY_TONE[priority]}>{PRIORITY_LABEL[priority]}</Badge>;
 }
 
 export function Spinner({ label = "Đang tải" }: { label?: string }) {

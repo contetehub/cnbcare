@@ -6,12 +6,6 @@ shots/
 playwright-report/
 test-results/
 
-# Visual harness output: images and summaries stay local, only the READMEs are committed
-visual-ref/old/*
-visual-ref/new/*
-!visual-ref/old/README.md
-!visual-ref/old/manifest.json
-!visual-ref/new/README.md
 .output
 dist
 .nitro

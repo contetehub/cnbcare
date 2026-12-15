@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 
 import { coCanHoiTruocKhiRoi, xinPhepRoiTrang } from "@/lib/admin/shared/unsaved-changes-guard";
 import { ApiError, errorMessage, http, unwrap } from "@/lib/api/client";
-import { currentNavItem, homeFor, visibleSections, type NavItem, type NavSection } from "@/lib/nav";
+import { currentNavItem, visibleSections, type NavItem, type NavSection } from "@/lib/nav";
 import {
   SessionProvider,
   useSession,
@@ -67,13 +67,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
   const sections = useMemo(() => visibleSections(allows), [allows]);
 
-  // `/` redirects to `/today`, the CSKH queue. A role without it (the accountant) goes to its own home instead
-  // of a "no permission" card; every other path keeps the card.
-  useEffect(() => {
-    if (!me || pathname !== "/today" || allows(["crm.task.read"])) return;
-    const home = homeFor(allows);
-    if (home !== "/login" && home !== "/today") router.replace(home);
-  }, [me, pathname, allows, router]);
   const tabs = useMemo<NavItem[]>(
     () => sections.flatMap((s) => s.items).filter((i) => i.tab && !i.planned),
     [sections],
@@ -126,7 +119,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         online={null}
         user={me.user}
         pathname={pathname}
-        searchHref={allows(["patient.read"]) ? "/patients" : undefined}
         menuOpen={menuOpen}
         onMenu={setMenuOpen}
         onLogoutRequest={guardedLogout}
