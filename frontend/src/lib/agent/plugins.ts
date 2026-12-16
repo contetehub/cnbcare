@@ -35,7 +35,7 @@ export interface PluginListing {
 export const PLUGINS_PATH = "/v1/admin/plugins";
 export const PLUGINS_HREF = "/admin/agent/plugins";
 
-/** The agent's own dashboard plugin: the clinic web replaces it, so it is not listed or switched here. */
+/** The agent's own dashboard plugin: the host dashboard replaces it, so it is not listed or switched here. */
 const OWN_DASHBOARD = "web";
 
 export function pluginHref(name: string): string {
@@ -50,7 +50,7 @@ const fold = (text: string): string =>
     .replace(/Đ/g, "D")
     .toLowerCase();
 
-/** The plugins the clinic web offers, filtered by a search on the name and the description (accents ignored). */
+/** The plugins the host dashboard offers, filtered by a search on the name and the description (accents ignored). */
 export function shownPlugins(plugins: readonly AgentPlugin[], search: string): AgentPlugin[] {
   const query = fold(search.trim());
   return plugins

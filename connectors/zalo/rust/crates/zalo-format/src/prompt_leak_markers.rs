@@ -1,5 +1,6 @@
-//! Characteristic snippets of the clinic agent's persona and rules used to detect
-//! system-prompt leakage before sending a reply to Zalo.
+//! Characteristic snippets of CNB Agent's persona and rules (profile files and
+//! text saved on the dashboard) used to detect system-prompt leakage before
+//! sending a reply to Zalo.
 
 /// The set of signs used to conclude that an answer leaked the system prompt.
 pub const DAU_HIEU_RO_PROMPT: &[&str] = &[

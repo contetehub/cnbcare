@@ -1,8 +1,8 @@
 // Fake agent service for `bun run dev:mock` (plan C): `scripts/dev-mock.mjs` points `CONTETE_AGENT_INTERNAL_URL` at this
-// server, so the clinic web's `/agent/...` proxy reaches it with a token from `POST /api/v1/auth/agent-token`. It
+// server, so the dashboard's `/agent/...` proxy reaches it with a token from `POST /api/v1/auth/agent-token`. It
 // answers only what the plugin pages read when they open: the list of plugin scripts and the agent's own admin
 // routes. Zalo is a connector now: `CONTETE_CONNECTOR_URLS` points `zalo` at `<this server>/connectors/zalo`, answered
-// by `connector-zalo.ts` with the same token check. Not part of the clinic contract (`openapi.json`), so its routes
+// by `connector-zalo.ts` with the same token check. Not part of the host API contract (`openapi.json`), so its routes
 // live in their own table, not in `handlers/`.
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -329,8 +329,8 @@ type MockSession = {
 
 let sessions: MockSession[] = [
   {
-    session_id: "clinic:zalo-cskh-mau:u-mau-1001:0",
-    channel: "zalo-cskh-mau",
+    session_id: "cnb:zalo-support-mau:u-mau-1001:0",
+    channel: "zalo-support-mau",
     user_id: "u-mau-1001",
     created_at: isoFromNow(-3 * HOUR),
     updated_at: isoFromNow(-20 * MIN),
@@ -338,36 +338,36 @@ let sessions: MockSession[] = [
     messages: [
       {
         role: "user",
-        text: "Cho mình hỏi giá laser trị nám?",
+        text: "Cho mình hỏi bảng giá gói triển khai CNB Agent?",
         tools: [],
         at: isoFromNow(-3 * HOUR),
       },
       {
         role: "assistant",
-        text: "Dạ, bên em có gói laser trị nám từ 1.500.000đ/lần. Chị muốn em đặt lịch tư vấn không ạ?",
+        text: "Dạ, bên em có gói triển khai CNB Agent từ 1.500.000đ/tháng. Anh/chị muốn em đặt lịch tư vấn cấu hình không ạ?",
         tools: ["kb_search"],
         at: isoFromNow(-3 * HOUR + MIN),
       },
     ],
   },
   {
-    session_id: "clinic:zalo-cskh-mau:u-mau-1002:0",
-    channel: "zalo-cskh-mau",
+    session_id: "cnb:zalo-support-mau:u-mau-1002:0",
+    channel: "zalo-support-mau",
     user_id: "u-mau-1002",
     created_at: isoFromNow(-2 * DAY),
     updated_at: isoFromNow(-26 * HOUR),
-    summary: "Khách hỏi về lịch tái khám sau tiêm filler; đã hẹn thứ Sáu.",
+    summary: "Khách hỏi về lịch hỗ trợ kỹ thuật sau khi kích hoạt hệ thống; đã hẹn thứ Sáu.",
     messages: [
       {
         role: "user",
-        text: "Mai mình tái khám được không?",
+        text: "Mai mình đặt lịch hỗ trợ kỹ thuật được không?",
         tools: [],
         at: isoFromNow(-26 * HOUR),
       },
     ],
   },
   {
-    session_id: "clinic:http:u-mau-03:0",
+    session_id: "cnb:http:u-mau-03:0",
     channel: "http",
     user_id: "u-mau-03",
     created_at: isoFromNow(-5 * HOUR),
@@ -386,8 +386,8 @@ const TURN_IDS = [
 const turns = [
   {
     turn_id: TURN_IDS[0],
-    session_id: "clinic:zalo-cskh-mau:u-mau-1001:0",
-    channel: "zalo-cskh-mau",
+    session_id: "cnb:zalo-support-mau:u-mau-1001:0",
+    channel: "zalo-support-mau",
     user_id: "u-mau-1001",
     model: "deepseek-v4-pro",
     started_at: isoFromNow(-3 * HOUR),
@@ -400,8 +400,8 @@ const turns = [
   },
   {
     turn_id: TURN_IDS[1],
-    session_id: "clinic:zalo-cskh-mau:u-mau-1002:0",
-    channel: "zalo-cskh-mau",
+    session_id: "cnb:zalo-support-mau:u-mau-1002:0",
+    channel: "zalo-support-mau",
     user_id: "u-mau-1002",
     model: "deepseek-v4-pro",
     started_at: isoFromNow(-26 * HOUR),
@@ -414,7 +414,7 @@ const turns = [
   },
   {
     turn_id: TURN_IDS[2],
-    session_id: "clinic:http:u-mau-03:0",
+    session_id: "cnb:http:u-mau-03:0",
     channel: "http",
     user_id: "u-mau-03",
     model: "deepseek-v4-pro",
@@ -542,7 +542,7 @@ export function buildAgentRouter(): Router {
     return { body: { today: new Date().toISOString().slice(0, 10), days: usageDays(days) } };
   });
   r.get("/v1/admin/channels", null, (): Reply => ({
-    body: { channels: [{ name: "zalo-cskh-mau", running: true, error: null }] },
+    body: { channels: [{ name: "zalo-support-mau", running: true, error: null }] },
   }));
   r.get("/v1/admin/jobs", null, (): Reply => ({
     body: {

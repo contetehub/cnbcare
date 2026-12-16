@@ -1,4 +1,4 @@
-// The plugin SDK host (plan C): the clinic web plays the agent dashboard's part (`plugins/web/ui/src/sdk.ts`) so the
+// The plugin SDK host (plan C): the host dashboard plays the standalone agent UI's part (`plugins/web/ui/src/sdk.ts`) so the
 // pages a plugin ships run here. A plugin's script is an IIFE with React left outside (`window.__CONTETE_AGENT__.React`
 // and `.jsxRuntime`), so it renders with this app's React; it calls `window.__CONTETE_AGENT__.register(name,
 // {pages})`. Its calls go through `api` (same-origin `/agent/...`, the proxy signs them) and it draws with `ui`.
@@ -27,8 +27,8 @@ export interface PluginPage {
 
 export interface Contribution {
   pages?: PluginPage[];
-  /** A top-level tab of its own for this plugin's area (the knowledge store), opening the page `page`. The clinic
-   * web adds it to "Điều khiển agent" while the plugin is enabled; the agent dashboard lists the pages as usual. */
+  /** A top-level tab of its own for this plugin's area (the knowledge store), opening the page `page`. The host
+   * dashboard adds it to "Điều khiển agent" while the plugin is enabled; the standalone UI lists the pages as usual. */
   section?: { title: string; page: string };
   /** Display names of the people of a channel (chat lists), `{ <user id>: <name> }` for the ones it knows; a plugin
    * answers `{}` for a channel that is not its own. */

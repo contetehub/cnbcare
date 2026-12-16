@@ -416,11 +416,11 @@ pub fn content_warnings(body: &str, nodes: &[OutlineNode]) -> Vec<ContentWarning
             code: "personal_data".to_string(),
             level: "info".to_string(),
             text: format!(
-                "Có {} trong văn bản. Kho không dành cho dữ liệu bệnh nhân.",
+                "Có {} trong văn bản. Kiểm tra kỹ trước khi lưu thông tin định danh cá nhân vào kho tri thức.",
                 personal.join(", ")
             ),
             fix: Some(
-                "Nếu là thông tin của phòng khám thì giữ; nếu của khách thì xóa khỏi tệp."
+                "Nếu là thông tin liên hệ công việc cần tra cứu thì giữ; nếu là dữ liệu cá nhân nhạy cảm không cần thiết thì xóa khỏi tệp."
                     .to_string(),
             ),
         });

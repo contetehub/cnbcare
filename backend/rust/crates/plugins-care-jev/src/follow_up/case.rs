@@ -1,9 +1,9 @@
 //! Following up as a case on the agent's case engine:
 //!
-//! * trigger: the agent's answer to a customer in a followed one-to-one chat opens the case (or wakes
+//! * trigger: the agent's answer to a contact in a followed one-to-one chat opens the case (or wakes
 //!   the one that is there); the clock does the rest;
-//! * goal: a customer who went quiet hears from the clinic once, at the right time, if they still
-//!   care, and is left alone otherwise;
+//! * goal: a contact who went quiet hears a helpful follow-up from CNB Agent once, at the
+//!   right time, if they still care, and is left alone otherwise;
 //! * verify: `check` reads the state again right before each send, also before a send tried again
 //!   after an error (the error edge leads back to it);
 //! * stop: the judgement, the words that mean "stop" (`stop_if`), two messages in a row without an
@@ -41,8 +41,8 @@ pub const KIND: &str = "follow_up";
 pub const EVENT: &str = "replied";
 /// Messages read for a judgement (tool traffic included); the transcript keeps the newest.
 pub const HISTORY: usize = 60;
-/// Why a case stops when the customer used a word that means "stop".
-pub const STOP_WORDS: &str = "Khách nhắn đừng liên hệ nữa (từ khóa).";
+/// Why a case stops when the contact used a word that means "stop".
+pub const STOP_WORDS: &str = "Người đối thoại nhắn không cần nhắc lại nữa (từ khóa).";
 
 /// The plugin's settings, read from its profile config.
 #[derive(Debug, Clone)]
@@ -613,7 +613,7 @@ pub fn follow_up_case(follow_ups: Arc<FollowUps>) -> CaseSpec {
         initial_state: initial_state(),
         state_fields: STATE_FIELDS.iter().map(|f| (*f).to_string()).collect(),
         goal: Arc::new(|_: &Value| {
-            "Khách im lặng được nhắn lại một lần đúng lúc nếu còn quan tâm, không thì để yên"
+            "Người đối thoại im lặng được nhắn lại một lần đúng lúc nếu còn quan tâm, không thì để yên"
                 .to_string()
         }),
         triggers: vec![
@@ -657,7 +657,8 @@ pub fn follow_up_case(follow_ups: Arc<FollowUps>) -> CaseSpec {
             edge("write", "check", Some("retries"), EdgeOn::Error),
         ],
         verify: Arc::new(|_: &Value| {
-            "agent_case_event: phán đoán và tin đã gửi; cuộc chat: khách trả lời sau tin".to_string()
+            "agent_case_event: phán đoán và tin đã gửi; cuộc chat: người đối thoại trả lời sau tin"
+                .to_string()
         }),
         stop: StopRules {
             max_turns: 4,

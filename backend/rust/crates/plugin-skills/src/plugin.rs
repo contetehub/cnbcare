@@ -2,9 +2,9 @@
 //! here shows at once, one made elsewhere within `refresh_s`), the prompt section that gives each
 //! question the rules, persona and skills index of its channel, and the tools `skill_list`,
 //! `skill_view` and `skill_search`. When the agent's profile sets `agent_writes` it also gets
-//! `skill_write` and `skill_patch`: the skills it writes are active at once (staff archive one on
+//! `skill_write` and `skill_patch`: the skills it writes are active at once (administrators archive one on
 //! the page if it is wrong) and, written on a channel of a chat plugin, bind to that channel only
-//! (elsewhere, the whole agent). It never changes an item staff wrote.
+//! (elsewhere, the whole agent). It never changes an item administrators wrote.
 //!
 //! The prompt section is a turn section, not a frozen session one: a Zalo chat lives for months,
 //! and a skill added on the page must reach it on the next question. It only reads memory (a
@@ -219,7 +219,7 @@ impl SkillsRuntime {
             .map_err(|err| ToolOutput::err(format!("Không đọc được kỹ năng: {err}")))?;
         match skills.into_iter().find(|i| i.name == name) {
             Some(found) if found.origin != "agent" => Err(ToolOutput::err(format!(
-                "Kỹ năng {name:?} do nhân viên viết; bạn không sửa được, hãy nhờ nhân viên sửa."
+                "Kỹ năng {name:?} do chủ hệ thống thiết lập trên bảng điều khiển; bạn không tự ghi đè được, hãy báo chủ hệ thống sửa."
             ))),
             found => Ok(found),
         }
@@ -411,7 +411,7 @@ impl SkillTool {
             ToolKind::Write => spec(
                 "skill_write",
                 "Lưu một kỹ năng mới hoặc ghi bản mới đầy đủ của kỹ năng bạn đã viết, khi bạn vừa tìm ra \
-                 cách làm đáng dùng lại. Có hiệu lực ngay. Không sửa được kỹ năng do nhân viên viết.",
+                 cách làm đáng dùng lại. Có hiệu lực ngay. Không ghi đè được kỹ năng do chủ hệ thống thiết lập trên bảng điều khiển.",
                 json!({
                     "type": "object",
                     "properties": {

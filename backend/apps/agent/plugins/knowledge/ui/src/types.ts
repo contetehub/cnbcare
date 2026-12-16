@@ -1,6 +1,6 @@
 /** What the knowledge store's admin routes (`/v1/plugins/knowledge`) send and take. See docs/PLAN-knowledge-ui.md. */
 
-/** Who may be answered from a source: the patient channel or staff only. */
+/** Who may be answered from a source: external chat channels (`patient`) or internal only (`staff`). */
 export type Audience = "patient" | "staff";
 /** The lifecycle of the content (not the processing state). */
 export type Lifecycle = "active" | "draft" | "superseded" | "expired" | "adversarial";
@@ -16,7 +16,7 @@ export interface Progress {
 export interface Source {
   id: string;
   title: string;
-  /** The code the answers cite (`doc_id` of the YAML head); unique in the clinic. */
+  /** The code the answers cite (`doc_id` of the YAML head); unique in the workspace. */
   doc_code: string | null;
   kind: "file" | "text";
   format: SourceFormat;
@@ -200,7 +200,7 @@ export interface SourceStructure {
 export interface Chunk {
   id: string;
   ordinal: number;
-  /** "Dịch vụ > Nám > Giá": the headings above it. */
+  /** "Dự án > Báo cáo > Quy trình": the headings above it. */
   path: string;
   text: string;
   chars: number;

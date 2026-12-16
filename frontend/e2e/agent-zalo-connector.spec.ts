@@ -1,4 +1,4 @@
-// Zalo is a connector, not an agent plugin: its pages are served by the connector service through the clinic web's
+// Zalo is a connector, not an agent plugin: its pages are served by the connector service through the dashboard's
 // `/connectors/zalo/...` proxy and hosted in "Điều khiển agent" (Plugins > Connector > zalo > Tài khoản Zalo).
 import { expect, test } from "playwright/test";
 

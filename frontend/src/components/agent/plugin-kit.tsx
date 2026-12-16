@@ -1,5 +1,5 @@
 // `sdk.ui` of the plugin SDK (plan C): the agent dashboard's kit (`plugins/web/ui/src/ui/kit.tsx`), same names and
-// props, drawn with this app's kit so plugin pages look like the rest of the clinic web. Where a prop does not fit
+// props, drawn with this app's kit so plugin pages look like the rest of the dashboard. Where a prop does not fit
 // the app's component (a ReactNode title, a label that wraps its control, the small inline empty line) the piece
 // is a thin adapter on the same tokens.
 import type {

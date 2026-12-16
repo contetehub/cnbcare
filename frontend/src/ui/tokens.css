@@ -1,7 +1,7 @@
 /*
- * Pema design tokens: the single source for the staff web and, through tokens.json, for the KMP app.
+ * CNB Agent design tokens: the single source for the dashboard web and, through tokens.json, for the KMP app.
  *
- * Extracted from the old Pema web (prototype/shared/design.css "Pema identity pass", styles.css,
+ * Extracted from the legacy design system (styles.css,
  * workspace-layout.css) and kept compatible with the names the FE already uses (brand-*, canvas,
  * surface, ink, ink-soft, line, tile). Do not hard-code colours in components: use these names.
  *
@@ -11,7 +11,7 @@
  *   - Name prefix decides the JSON group: color, radius, shadow, text, space, layout, breakpoint, z, font.
  */
 @theme static {
-  /* ---- Brand scale (docs: .agents/skills/contete-design/references/visual-system.md) ---- */
+  /* ---- Brand scale (CNB Agent visual system) ---- */
   --color-brand-50: #e8f4fb;
   --color-brand-100: #cfe6f6;
   --color-brand-200: #9fcdee;
@@ -22,7 +22,7 @@
 
   /* ---- Surfaces and text ---- */
   --color-canvas: #f4f8fb; /* app background */
-  --color-canvas-alt: #edf5f9; /* patient-facing pages behind the card column */
+  --color-canvas-alt: #edf5f9; /* external-facing pages behind the card column */
   --color-surface: #ffffff; /* cards, panels, forms: never bg-white directly */
   --color-ink: #17324d; /* main content */
   --color-ink-soft: #5a6d80; /* metadata (5.3:1 on white, 4.7:1 on tile; the old #5d7184 gave 4.4 on tile) */

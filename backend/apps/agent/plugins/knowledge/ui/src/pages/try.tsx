@@ -59,7 +59,7 @@ export function TryPage() {
                 rows={3}
                 value={question}
                 maxLength={500}
-                placeholder="vd: trị nám bao nhiêu tiền?"
+                placeholder="vd: quy trình tổng hợp báo cáo tuần như thế nào?"
                 onChange={(event) => setQuestion(event.target.value)}
                 onKeyDown={askOnCtrlEnter}
               />

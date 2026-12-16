@@ -65,7 +65,7 @@ export function Sidebar({
           <GuardedLink href="/" onNavigate={onCloseMobile} className="block" title="Về trang chính">
             <img
               src="/contete-logo.png"
-              alt="Contete Agent"
+              alt="CNB Agent"
               width={294}
               height={156}
               className="h-auto w-[118px] dark:rounded-tile dark:bg-plate dark:p-1.5"

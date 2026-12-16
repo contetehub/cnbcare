@@ -15,7 +15,7 @@ import {
   updateBody,
 } from "./services-logic";
 
-const SAMPLE = "code,name,aliases,description\nHORI,Bớt Hori,hori; bớt hori,Điều trị bớt Hori bằng laser";
+const SAMPLE = "code,name,aliases,description\nBAO_CAO,Báo cáo công việc,bao cao; tong hop,Quy trình tổng hợp và gửi báo cáo định kỳ";
 
 interface Preview {
   rows: ImportRow[];

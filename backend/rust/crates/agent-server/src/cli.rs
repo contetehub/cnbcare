@@ -56,7 +56,7 @@ const CHAT_HELP: &str = "Commands: /new (start a new session), /sessions (recent
 /memory (saved notes), /trace (timings of the last turn), /exit (quit), /help (this help)\n";
 
 #[derive(Parser, Debug)]
-#[command(name = "agent", about = "Pure-Rust Contete Agent Gateway & CLI")]
+#[command(name = "agent", about = "Pure-Rust CNB Agent Gateway & CLI")]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Commands,

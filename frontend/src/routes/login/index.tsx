@@ -13,6 +13,6 @@ function LoginPage() {
 }
 
 export const Route = createFileRoute("/login/")({
-  head: () => ({ meta: [{ title: "Đăng nhập · Contete Agent" }] }),
+  head: () => ({ meta: [{ title: "Đăng nhập · CNB Agent" }] }),
   component: LoginPage,
 });

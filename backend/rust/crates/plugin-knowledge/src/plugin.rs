@@ -42,21 +42,13 @@ pub const CATALOG_MAX_DOCS: usize = 40;
 pub const CATALOG_REFRESH_S: f64 = 60.0;
 
 pub const GUIDANCE: &str = "## Kho tri thức
-Phòng khám có một kho tài liệu (dịch vụ, bảng giá, gói, khuyến mại, chính sách đặt/đổi/hủy lịch, thanh toán,
-chăm sóc sau điều trị, câu hỏi thường gặp). Cách làm:
-- Câu hỏi về phòng khám, dịch vụ, giá, chính sách hay quy trình: gọi `kb_search` trước khi trả lời. Câu tìm
-  phải đủ ý: câu hỏi nối tiếp (\"còn giá cái đó?\", \"gói thì sao?\") thì ghép tên dịch vụ hay chủ đề đang nói vào
-  câu tìm. Câu hỏi có nhiều ý thì tìm từng ý.
-- Câu hỏi ngắn, mơ hồ hoặc khách nói theo lời thường (không có tên dịch vụ hay chính sách): viết thêm một
-  hay hai cách hỏi khác vào `alternatives` (dùng từ tài liệu hay dùng: tên dịch vụ, tên chính sách), tìm một
-  lần thay vì tìm đi tìm lại.
-- Kết quả chưa đủ để trả lời thì tìm lại với từ khác (tên dịch vụ, tên chính sách), hoặc đọc trọn tài liệu
-  bằng `kb_read` với mã ở đầu đoạn hay mã trong mục lục kho (khi cần cả bảng, điều kiện, ngoại lệ).
-- Chỉ trả lời bằng những gì các đoạn tìm được nói. Con số (giá, số buổi, số ngày, phần trăm) phải lấy đúng như
-  trong đoạn; tự tính (ví dụ giảm 10%) thì nói rõ là tính từ giá nào.
-- Chỉ nói chưa có thông tin sau khi đã tìm ít nhất hai cách khác nhau mà không thấy; khi đó nói thật và đề
-  nghị nhân viên liên hệ lại, không đoán.
-- Không nhắc tên công cụ hay mã tài liệu với khách; trả lời ngắn, tự nhiên, bằng tiếng Việt.";
+CNB Agent có một kho tri thức lưu trữ tài liệu, ghi chú, quy trình làm việc, dự án, biểu mẫu và dữ liệu tham khảo nội bộ đã được nạp vào hệ thống. Cách làm:
+- Khi người dùng hỏi về tài liệu nội bộ, ghi chú dự án, quy trình, số liệu hoặc thông tin riêng đã lưu: gọi `kb_search` trước khi trả lời. Câu tìm phải đủ ý: ở câu hỏi nối tiếp thì ghép rõ chủ đề hoặc dự án đang nói; câu hỏi có nhiều ý thì tìm từng ý.
+- Khi câu hỏi ngắn, mơ hồ hoặc đa cách gọi: viết thêm một hay hai cách hỏi khác vào `alternatives` (dùng từ ngữ thường xuất hiện trong tài liệu: tên tài liệu, quy trình, chủ đề), tìm một lần thay vì tìm đi tìm lại.
+- Nếu kết quả chưa đủ để trả lời thì tìm lại với từ khóa khác, hoặc đọc trọn tài liệu bằng `kb_read` theo mã tài liệu ở đầu đoạn hay trong mục lục kho (khi cần đọc trọn bảng biểu, điều kiện hay chi tiết).
+- Khi trích thông tin từ kho tri thức: nêu chính xác con số, quy định có trong đoạn tìm được, không tự bịa số liệu tài liệu nội bộ; nếu tự tính toán thêm thì nêu rõ tính từ dữ kiện nào.
+- Nếu đã tìm từ 2 cách khác nhau trở lên mà kho tri thức chưa có tài liệu đó thì báo rõ là chưa có trong kho tri thức, không đoán. Với các câu hỏi kiến thức chung, lập trình, soạn thảo hay tác vụ trợ lý thông thường không đòi hỏi tài liệu nội bộ thì trả lời và hỗ trợ trực tiếp bình thường.
+- Không nhắc tên hàm công cụ kỹ thuật hay mã tài liệu nội bộ trừ khi người dùng hỏi trực tiếp; trả lời ngắn gọn, tự nhiên bằng ngôn ngữ của người dùng (mặc định tiếng Việt).";
 
 pub const CATALOG_HEAD: &str = "## Mục lục kho tri thức
 Các tài liệu đang có hiệu lực (mã: tiêu đề). Biết tài liệu cần là tài liệu nào thì có thể gọi `kb_read` với mã
@@ -500,7 +492,7 @@ impl KbSearchTool {
     pub fn new(runtime: Arc<KnowledgeRuntime>) -> Self {
         let spec = ToolSpecMeta {
             name: "kb_search".to_string(),
-            description: "Tìm trong kho tài liệu của phòng khám (dịch vụ, giá, gói, khuyến mại, chính sách, chăm sóc, câu hỏi thường gặp). Trả về các đoạn liên quan kèm mã tài liệu. Câu tìm phải đủ ý; chưa thấy thì tìm lại bằng từ khác.".to_string(),
+            description: "Tìm kiếm trong kho tri thức của CNB Agent (tài liệu, ghi chú, quy trình, dự án, bảng biểu và dữ liệu tham khảo đã lưu). Trả về các đoạn liên quan kèm mã tài liệu. Câu tìm phải đủ ý; chưa thấy thì thử từ khóa khác.".to_string(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -508,14 +500,14 @@ impl KbSearchTool {
                         "type": "string",
                         "minLength": 2,
                         "maxLength": 300,
-                        "description": "Điều cần tìm, đủ ý (câu hỏi nối tiếp thì ghép chủ đề đang nói), bằng lời của khách hoặc từ khóa: tên dịch vụ, giá, chính sách..."
+                        "description": "Điều cần tìm, đủ ý (câu hỏi nối tiếp thì ghép chủ đề hoặc dự án đang nói), bằng lời người dùng hoặc từ khóa: tên tài liệu, quy trình, dự án, hạng mục..."
                     },
                     "alternatives": {
                         "type": "array",
                         "items": { "type": "string" },
                         "maxItems": 2,
                         "default": [],
-                        "description": "Tối đa hai cách hỏi khác của cùng ý (tên dịch vụ, tên chính sách, từ tài liệu hay dùng), tìm cùng lúc với câu tìm. Dùng khi câu hỏi ngắn hay mơ hồ."
+                        "description": "Tối đa hai cách hỏi khác của cùng ý (tên tài liệu, quy trình, chủ đề hoặc thuật ngữ tài liệu hay dùng), tìm cùng lúc với câu tìm. Dùng khi câu hỏi ngắn hay mơ hồ."
                     },
                     "results": {
                         "type": ["integer", "null"],

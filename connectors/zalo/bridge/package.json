@@ -2,7 +2,7 @@
   "name": "@contete/zalo-personal-bridge",
   "version": "0.1.0",
   "private": true,
-  "description": "Bun sidecar around zca-js for the Pema personal-account Zalo channel (flag off by default, secondary account only).",
+  "description": "Bun sidecar around zca-js for the CNB Agent personal-account Zalo channel (flag off by default, secondary account only).",
   "license": "MIT",
   "type": "module",
   "engines": {

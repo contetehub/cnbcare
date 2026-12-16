@@ -1,6 +1,6 @@
 /*
- * Pema design tokens, copied from frontend/src/ui/tokens.css (light theme) so the agent's dashboard
- * looks like the clinic web without depending on its sources. Change both together.
+ * CNB Agent design tokens, copied from frontend/src/ui/tokens.css (light theme) so the agent's standalone UI
+ * looks like the host dashboard without depending on its sources. Change both together.
  */
 @theme static {
   --color-brand-50: #e8f4fb;

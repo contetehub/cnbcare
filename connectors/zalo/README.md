@@ -1,6 +1,6 @@
 # Zalo connector
 
-Zalo for the Contete agent as a service of its own: Zalo Bot accounts, personal Zalo accounts (QR login through the Bun
+Zalo for **CNB Agent** as a service of its own: Zalo Bot accounts, personal Zalo accounts (QR login through the Bun
 bridge in `bridge/`) and, later, Official Accounts. It imports nothing from `backend/`. The only thing it shares with
 the agent is the protocol in [docs/CONNECTOR-PROTOCOL.md](../../docs/CONNECTOR-PROTOCOL.md) (plan:
 [docs/PLAN-zalo-service.md](../../docs/PLAN-zalo-service.md)).
@@ -9,7 +9,7 @@ the agent is the protocol in [docs/CONNECTOR-PROTOCOL.md](../../docs/CONNECTOR-P
 Zalo  <->  zalo-connector (Rust service, :8089)  <->  agent (:8088, /v1/hooks/connectors/...)
               |-- SQLite KV   /data/zalo.db   (accounts, sealed tokens, contacts, outbox)
               |-- Bun bridge  /app/bridge     (personal accounts; run by this service on 127.0.0.1)
-              `-- admin page  /ui/ + /v1/plugins/zalo/...   (the clinic web proxies /connectors/zalo/*)
+              `-- admin page  /ui/ + /v1/plugins/zalo/...   (the CNB Agent dashboard proxies /connectors/zalo/*)
 ```
 
 ## Run
@@ -27,7 +27,7 @@ It listens on `0.0.0.0:8089`. `GET /ready` is open (container health check via `
 
 ## Getting `CONNECTOR_KEY`
 
-On the clinic web: Điều khiển agent > Connectors > Thêm, name `zalo`. The key is shown **once**; paste it into
+On the CNB Agent dashboard: Điều khiển agent > Connectors > Thêm, name `zalo`. The key is shown **once**; paste it into
 `CONNECTOR_KEY`. Revoking it there silences this service at once. Without it the service still runs (admin page,
 polling) and keeps what it hears in its outbox, but cannot talk to the agent.
 

@@ -5,8 +5,8 @@ import { cx } from "./classnames";
 /**
  * Page body layout of the old web (workspace-layout.css):
  *  - `split` (default): main column plus an optional `aside` column. One column below 1280px; from 1280px
- *    two columns (main : aside = 1.8fr : 1fr, aside at least 360px) as the Patient 360 and schedule screens.
- *  - `cards`: a grid of equal cards (doctors, rooms, services): 1 column on a phone, 2 from `sm`, 3 from
+ *    two columns (main : aside = 1.8fr : 1fr, aside at least 360px) for detail and schedule screens.
+ *  - `cards`: a grid of equal cards (items, workspaces, modules): 1 column on a phone, 2 from `sm`, 3 from
  *    1280px, 4 from 1600px.
  * Children use `min-w-0` so long Vietnamese names and tables never push the page wider than the viewport.
  */

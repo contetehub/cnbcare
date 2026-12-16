@@ -1,5 +1,5 @@
 //! Runtime message dispatch, channel hub, proactive outbox, live agent/SSE streaming,
-//! and recent activity queries for the pure-Rust Contete Agent runtime.
+//! and recent activity queries for the pure-Rust CNB Agent runtime.
 
 pub mod activity;
 pub mod channel_hub;

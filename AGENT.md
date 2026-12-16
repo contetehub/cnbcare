@@ -1,15 +1,16 @@
 # AGENT.md — Working rules for the agent
 
-This repository is Contete Agent, a product of its own (branch `contete-agent`; cut from the Pema clinic project at tag
-`split-base`, the CRM link removed on 2026-11-19). Goal: an **agentic RAG** agent that answers from its knowledge
-store, on the web console and on the chat platforms its connectors bring.
+This repository is **CNB Agent** — a versatile AI assistant and workflow orchestrator with an **agentic RAG**
+knowledge store, web tools, long-term memory, and skills, operating on the web dashboard and connected chat platforms
+(Zalo personal/bot accounts and groups).
 
 ## Where things are
 
-- `backend`: the agent core (`packages/agent-core`), the agent service and its plugins (`apps/agent`),
-  `packages/secret-cipher`.
-- `connectors/zalo`: the Zalo connector, its own service (`docs/CONNECTOR-PROTOCOL.md`).
-- `frontend`: the dashboard (TanStack Start). Its server signs staff in with the agent's own account
+- `backend/rust`: the Rust agent core, runtime, plugins, and HTTP server (`agent-server`).
+- `backend/apps/agent`: agent profiles (`agents/rag`, `agents/dev`) and plugin manifests/UI (`plugins/`).
+- `connectors/zalo`: the Rust Zalo connector (`rust/`), Bun personal-account bridge (`bridge/`), and admin UI (`ui/`),
+  communicating over the signed connector protocol (`docs/CONNECTOR-PROTOCOL.md`).
+- `frontend`: the dashboard (TanStack Start). Its server signs the owner in with the agent's own account
   (plugin `web`) and forwards `/agent/...` and `/connectors/<name>/...`.
 - `infra`: compose stack, Caddy, backups. Default profile of the agent: `agents/rag`.
 
@@ -18,7 +19,7 @@ store, on the web console and on the chat platforms its connectors bring.
 - Harness rules H1–H11: `.claude/rules/agent-harness.md`. Boundary rules L1–L7: `.claude/rules/agent-boundary.md`.
 - Checks: `.claude/rules/code-checks.md` (the bar is `bun run build` and a backend that starts). Tests: only e2e
   through the UI, `.claude/rules/test-writing.md`.
-- Big changes (core concepts, the engine, behaviour toward customers, new tools or plugins of a profile): a written
+- Big changes (core concepts, the engine, assistant behavior, new tools or plugins of a profile): a written
   plan first, code after the owner says "go".
 
 ## Git and handover

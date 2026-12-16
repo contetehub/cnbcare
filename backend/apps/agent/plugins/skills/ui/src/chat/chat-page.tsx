@@ -8,9 +8,9 @@ import { type ChatItem, DraftCard } from "./draft-card";
 import { type ChatMessage, useChat } from "./use-chat";
 
 const SUGGESTIONS = [
-  "Soạn kỹ năng trả lời khi khách hỏi giá và đặt lịch khám",
-  "Viết quy tắc giọng điệu: xưng em, gọi khách là anh/chị, nhẹ nhàng",
-  "Tôi dán đoạn tin nhắn mẫu của phòng khám, bạn rút thành một kỹ năng",
+  "Soạn kỹ năng tổng hợp báo cáo tiến độ công việc hằng ngày",
+  "Viết quy tắc giọng điệu: trả lời ngắn gọn, rõ ràng, đi thẳng vào trọng tâm",
+  "Tôi mô tả một quy trình làm việc hoặc mẫu báo cáo, bạn rút thành một kỹ năng",
 ];
 
 /** A change that asks the chat to open with this text (from "Sửa bằng chat" in the list). */

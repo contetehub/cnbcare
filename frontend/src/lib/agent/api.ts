@@ -1,7 +1,7 @@
-// The `api` of the plugin SDK (plan C): the agent dashboard's `lib/api.ts` contract on the clinic web. Plugin code
+// The `api` of the plugin SDK (plan C): the agent dashboard's `lib/api.ts` contract on the host dashboard. Plugin code
 // passes the agent's own paths (`/v1/...`, `/ui/...`); every call goes same-origin to `/agent<path>` with the
 // session cookie, and the server-side proxy (`src/lib/server/agent-proxy.ts`) adds the agent token. Errors keep
-// the server's words: the gateway and the clinic API answer `{error: {message}}`, plugin routes `{detail}`.
+// the server's words: the gateway and the host API answer `{error: {message}}`, plugin routes `{detail}`.
 import { redirectToLogin } from "@/lib/api/client";
 
 export const AGENT_PREFIX = "/agent";
@@ -61,7 +61,7 @@ export interface AgentApiOptions {
   /** Where the calls go: `/agent` (default) or `/connectors/<name>`. */
   prefix?: string;
   fetcher?: typeof fetch;
-  /** A 401: the clinic session ended (the proxy found no session or the API refused it). */
+  /** A 401: the dashboard session ended (the proxy found no session or the API refused it). */
   onUnauthorized?: () => void;
 }
 

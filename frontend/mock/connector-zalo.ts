@@ -1,8 +1,8 @@
 // Fake Zalo connector for `bun run dev:mock` (docs/CONNECTOR-PROTOCOL.md section 5): `scripts/dev-mock.mjs` sets
-// `CONTETE_CONNECTOR_URLS=zalo=<this server>/connectors/zalo`, so the clinic web's `/connectors/zalo/...` proxy lands
+// `CONTETE_CONNECTOR_URLS=zalo=<this server>/connectors/zalo`, so the dashboard's `/connectors/zalo/...` proxy lands
 // here (with the same short token as the agent; `answerAgent` in `agent.ts` checks it and strips `ZALO_BASE`). It
 // answers the connector's admin UI listing, its built script and the lists the Zalo pages read, with FICTIONAL
-// accounts and contacts. Not part of the clinic contract (`openapi.json`).
+// accounts and contacts. Not part of the host API contract (`openapi.json`).
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -30,8 +30,8 @@ const ACCOUNT_DEFAULTS = {
 const accounts = [
   {
     ...ACCOUNT_DEFAULTS,
-    id: "zalo-cskh-mau",
-    label: "Zalo CSKH (mẫu)",
+    id: "zalo-support-mau",
+    label: "Zalo Hỗ trợ (mẫu)",
     channel: "zalo_personal",
     enabled: true,
     allowlist: { mode: "list", user_ids: ["u-mau-1001"] },
@@ -56,7 +56,7 @@ const accounts = [
 
 const contacts = [
   {
-    account_id: "zalo-cskh-mau",
+    account_id: "zalo-support-mau",
     user_id: "u-mau-1001",
     display_name: "Khách mẫu Một",
     first_seen: isoFromNow(-20 * DAY),
@@ -64,7 +64,7 @@ const contacts = [
     message_count: 14,
   },
   {
-    account_id: "zalo-cskh-mau",
+    account_id: "zalo-support-mau",
     user_id: "u-mau-1002",
     display_name: "Khách mẫu Hai",
     first_seen: isoFromNow(-3 * DAY),
@@ -84,7 +84,7 @@ const contacts = [
 const friendRequests = [
   {
     from_uid: "u-mau-3001",
-    message: "Chào phòng khám, mình muốn hỏi lịch (mẫu)",
+    message: "Chào CNB Agent, mình muốn hỏi lịch tư vấn (mẫu)",
     sender_name: "Khách mẫu Bốn",
     avatar_url: null,
     received_at: isoFromNow(-45 * MIN),
@@ -104,9 +104,9 @@ const friends = [
 ];
 
 const groups = [
-  { account_id: "zalo-cskh-mau", thread_id: "g-mau-01", name: "Nhóm hỏi đáp (mẫu)" },
+  { account_id: "zalo-support-mau", thread_id: "g-mau-01", name: "Nhóm hỏi đáp (mẫu)" },
   ...Array.from({ length: 8 }, (_, i) => ({
-    account_id: "zalo-cskh-mau",
+    account_id: "zalo-support-mau",
     thread_id: `g-mau-${String(i + 2).padStart(2, "0")}`,
     name: `Nhóm mẫu ${i + 2}`,
   })),
@@ -153,7 +153,7 @@ export function buildZaloConnectorRouter(): Router {
       .filter((c) => !q || `${c.display_name} ${c.user_id}`.toLowerCase().includes(q));
     return { body: found.slice(offset, offset + limit) };
   });
-  // The mock ignores the account: the chat channel `zalo-cskh-mau` and the account `zalo-cskh-mau` differ by a prefix.
+  // The mock ignores the account: the chat channel `zalo-support-mau` and the account `zalo-support-mau` differ by a prefix.
   r.get("/v1/plugins/zalo/contacts/names", null, (ctx): Reply => {
     const wanted = new Set((ctx.query.get("ids") ?? "").split(","));
     const names = contacts

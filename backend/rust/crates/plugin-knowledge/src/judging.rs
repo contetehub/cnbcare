@@ -32,10 +32,10 @@ pub fn default_questions() -> Map<String, Value> {
         RANK.to_string(),
         json!({
             "type": "noul",
-            "instructions": "Should this passage be ranked top for the customer's question under the clinic's policy?",
+            "instructions": "Should this passage be ranked top for answering the user's question from the knowledge base?",
             "criteria": {
-                "true": "It states the specific fact the question asks for (a price, a duration, a condition, a step) for the service the question is about, as an official clinic document would",
-                "false": "It only shares words or the topic, or it is about a different service, or it is general background that does not state the fact asked, or it answers a different question"
+                "true": "It states the specific fact, rule, figure, condition, or step the question asks for, directly addressing the subject of the query",
+                "false": "It only shares keywords or general background without stating the specific information asked, or it addresses a different topic"
             }
         }),
     );
@@ -124,12 +124,12 @@ pub fn reasons(ranks: &[f64], level: &str) -> Vec<JudgeReason> {
 }
 
 pub fn state_of(question: &str, variants: &[String], hit: &Hit) -> String {
-    let asked = format!("Customer question: {question}");
+    let asked = format!("User question: {question}");
     let others = if variants.is_empty() {
         String::new()
     } else {
         format!(
-            "\nOther ways the customer may have asked it: {}",
+            "\nOther ways the user may have asked it: {}",
             variants.join("; ")
         )
     };

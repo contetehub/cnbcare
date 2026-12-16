@@ -1,57 +1,42 @@
 # kb-samples
 
-FICTIONAL dermatology documents (Vietnamese, markdown) to demo and test the knowledge base of the CSKH agent.
+Tài liệu Markdown mẫu (tiếng Việt, có YAML frontmatter chuẩn `doc_id`) dùng để nạp thử và kiểm chứng kho tri thức (plugin `knowledge`) của hệ thống **CNB Agent**.
 
-| File | Content |
-|---|---|
-| `cham-soc-sau-laser.md` | after-laser skin care: first 24 hours, first week, when to call the clinic |
-| `thuoc-boi-thuong-gap.md` | generic topical products and the rule "prescription items only as the doctor says" |
-| `khi-nao-can-kham-lai.md` | red-flag signs (bleeding, pus, fever, breathing trouble...) and routine follow-up |
+| Tệp | Mã tài liệu (`doc_id`) | Nội dung |
+|---|---|---|
+| `so-tay-cnb-agent.md` | `CNB-HANDBOOK-001` | Nguyên tắc phối hợp, phân loại ưu tiên công việc, quy tắc tra cứu và ghi nhớ của CNB Agent |
+| `quy-tac-bao-cao-cong-viec.md` | `CNB-REPORT-002` | Khuôn mẫu tổng hợp báo cáo ngày/tuần, quy ước tệp đính kèm và quy trình gửi vào nhóm Zalo |
 
-Every file starts with the banner **"NỘI DUNG GIẢ LẬP, CẦN BÁC SĨ DUYỆT"**: the text is invented, contains no
-real protocol, drug name, dose or patient data. Real content is uploaded by the clinic doctor through the admin
-screen, who also signs it off (`approved_by_clinical_owner`). A `patient_channel` agent cites a document ONLY
-after that sign-off, so after loading these samples a demo needs the approval step too.
+## Cấu trúc YAML frontmatter
 
-## Load them (API)
+Mỗi tệp Markdown có thể khai báo phần đầu `--- ... ---` để trình nhập tài liệu của plugin `knowledge` tự điền siêu dữ liệu:
 
-```text
-POST /api/v1/admin/kb/sources/file      (multipart: file=<one of the .md>, name=<optional>)
-PATCH /api/v1/admin/kb/sources/{id}/approval   {"approved": true}     (role doctor or owner)
-PUT   /api/v1/admin/kb/agents/{agent_id}/sources   {"ids": ["<source id>"]}
-POST  /api/v1/admin/kb/search           {"query": "sau laser cần tránh gì", "agent_id": "...", "limit": 5}
+```yaml
+---
+doc_id: CNB-HANDBOOK-001
+title: Sổ tay vận hành CNB Agent
+version: "1.0"
+status: active
+effective_from: 2026-01-01
+ingest_role: kb
+---
 ```
 
-The ingest worker (`python -m pema.workers.kb_ingest_worker`) turns a `cho_xu_ly` source into chunks and
-vectors within a few seconds.
+Các trường thường dùng:
+- `doc_id`: mã định danh tài liệu (hiển thị trong mục lục kho tri thức và trích dẫn).
+- `title`: tiêu đề tài liệu.
+- `version`: phiên bản nội dung.
+- `status`: trạng thái vòng đời (`active`, `draft`, `superseded`).
+- `effective_from` / `effective_to`: khoảng ngày hiệu lực (`YYYY-MM-DD`).
+- `ingest_role`: `kb` cho tài liệu tri thức thông thường.
 
-## Hybrid search and the embedding model
+## Cách nạp vào kho tri thức
 
-Search is Postgres full-text (keyword, diacritics folded) fused by RRF with pgvector (meaning) when an
-embedding endpoint is configured. Without one it still works on keywords alone, so everything above runs on a
-machine with no GPU. To use the real model (`bge-m3`, 1024 dimensions) through Ollama:
+1. Mở bảng điều khiển Web của **CNB Agent** và vào mục **Kho tri thức**.
+2. Chọn **Thêm tài liệu** và tải lên một hoặc cả hai tệp `.md` trong thư mục này.
+3. Kiểm tra siêu dữ liệu được đọc từ YAML frontmatter rồi xác nhận nạp; hệ thống sẽ tự tách đoạn (chunk), lập chỉ mục từ khóa và tạo vector (nếu đã cấu hình endpoint embedding trong phần cài đặt của **Kho tri thức**).
+4. Dùng màn hình **Thử tìm kiếm** hoặc hỏi trực tiếp trên khung chat (ví dụ: *"quy trình gửi báo cáo vào nhóm Zalo như thế nào?"*) để kiểm tra `kb_search` và `kb_read`.
 
-```bash
-ollama pull bge-m3                       # once, on the machine that runs Ollama
-# environment of the worker AND of the API process (names are prefixed PEMA_EMBEDDING_):
-PEMA_EMBEDDING_BASE_URL=http://localhost:11434/v1     # OpenAI-compatible root of Ollama (or llama-server)
-PEMA_EMBEDDING_MODEL=bge-m3
-# PEMA_EMBEDDING_ENABLED=false           # keyword-only mode
-```
+## Tìm kiếm lai (từ khóa + ngữ nghĩa)
 
-The URL must be a machine inside the clinic network (loopback, private range, Tailscale `100.64.0.0/10`, a
-single-label host such as `ollama`, `*.ts.net`, `*.local`): a public host is refused unless
-`PEMA_EMBEDDING_ALLOW_REMOTE=true`. Check the endpoint before relying on it:
-
-```bash
-curl -s http://localhost:11434/v1/embeddings -H 'content-type: application/json' \
-  -d '{"model":"bge-m3","input":["chăm sóc da sau laser"]}' | python -c "import sys,json; print(len(json.load(sys.stdin)['data'][0]['embedding']))"   # must print 1024
-```
-
-Sources processed while the endpoint was down are stored without vectors (found by keyword only); press
-"reindex" on them once it is back.
-
-The tests of the hybrid search use fake embedding clients (`tests/knowledge/test_kb_search_hybrid.py`), so they
-need no Ollama. The distance cut-off of the vector side (`KHOANG_CACH_VECTOR_TOI_DA` in
-`pema/knowledge/kb_search.py`) is an estimate: calibrate it on these samples with the real model before the
-pilot.
+Kho tri thức kết hợp tìm kiếm toàn văn (từ khóa, không phụ thuộc dấu tiếng Việt) với tìm kiếm vector ngữ nghĩa khi đã cấu hình `embedding_base_url`, `embedding_model` và khóa API trên trang cài đặt **Kho tri thức**. Khi chưa cấu hình endpoint embedding, hệ thống vẫn hoạt động bình thường theo tìm kiếm từ khóa.

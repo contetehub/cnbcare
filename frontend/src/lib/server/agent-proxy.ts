@@ -46,7 +46,7 @@ export function resolveAgentUpstream(
   return resolveUnder(AGENT_PREFIX, pathname, search, base);
 }
 
-/** The same for any service the clinic web fronts: `<prefix>/v1/x` → `<base>/v1/x` (connectors reuse it). */
+/** The same for any service the dashboard fronts: `<prefix>/v1/x` → `<base>/v1/x` (connectors reuse it). */
 export function resolveUnder(
   prefixPath: string,
   pathname: string,

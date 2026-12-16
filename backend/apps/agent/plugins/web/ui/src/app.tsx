@@ -63,7 +63,7 @@ function Shell({ email }: { email: string }) {
     <div className="min-h-dvh md:grid md:grid-cols-[var(--layout-sidebar-w)_1fr]">
       <aside className="border-b border-line bg-surface md:min-h-dvh md:border-r md:border-b-0">
         <div className="flex items-center justify-between px-4 py-4">
-          <span className="text-section font-bold text-heading">Contete Agent</span>
+          <span className="text-section font-bold text-heading">CNB Agent</span>
           <Button variant="ghost" className="md:hidden" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
             Menu
           </Button>

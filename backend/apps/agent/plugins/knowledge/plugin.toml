@@ -28,7 +28,7 @@ default = 6000
 [user_config.timezone]
 type = "string"
 title = "Time zone"
-description = "The clinic's time zone: the day a question is asked on, for prices and rules in force that day."
+description = "The assistant's time zone: the local day used when checking document effective dates."
 default = "Asia/Ho_Chi_Minh"
 
 [user_config.benchmark_mode]
@@ -59,7 +59,7 @@ default = 1024
 type = "string"
 title = "Question prefix"
 description = "Put before a question when it is embedded (Qwen3 wants an instruction)."
-default = "Instruct: Given a question from a skin clinic's customer, retrieve the passages of the clinic's documents that answer it\nQuery: "
+default = "Instruct: Given a user query, retrieve the most relevant passages from the knowledge base that answer it\nQuery: "
 
 [user_config.embedding_document_prefix]
 type = "string"

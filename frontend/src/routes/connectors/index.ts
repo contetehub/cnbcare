@@ -1,4 +1,4 @@
-// `GET /connectors`: the names of the connectors the clinic web fronts (see `./$.ts` and `connector-proxy`).
+// `GET /connectors`: the names of the connectors the dashboard fronts (see `./$.ts` and `connector-proxy`).
 import { createFileRoute } from "@tanstack/react-router";
 
 import { forwardToConnector } from "@/lib/server/connector-proxy";

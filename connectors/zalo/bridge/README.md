@@ -1,8 +1,8 @@
 # zalo-personal bridge
 
-A small Bun sidecar (Hono) around [`zca-js`](https://github.com/RFS-ADRENO/zca-js) 2.1.2 that lets the Pema
-backend use a **personal Zalo account** as a messaging channel. `zca-js` is not ported to Python: it stays here, behind
-a flag, and the Python side talks to it over signed HTTP (`contete/channels/zalo_personal/bridge_client.py`). It is the
+A small Bun sidecar (Hono) around [`zca-js`](https://github.com/RFS-ADRENO/zca-js) 2.1.2 that lets the **CNB Agent**
+backend use a **personal Zalo account** as a messaging channel. `zca-js` stays here behind a flag, and the Rust
+connector (`connectors/zalo/rust/crates/zalo-bridge-api`) talks to it over signed HTTP. It is the
 Bun half of the faithful port of `vuhai2002/zalo-agent` (`src/zalo/zalo-client.ts`, `zalo-listener.ts`,
 `reconnect-planner.ts`, `qr-login-manager.ts`, `reaction-icons.ts`).
 
@@ -11,25 +11,25 @@ Bun half of the faithful port of `vuhai2002/zalo-agent` (`src/zalo/zalo-client.t
 **`zca-js` is an unofficial, reverse-engineered client of the Zalo web app.** Using it:
 
 - **can get the Zalo account locked or permanently banned** by Zalo, without notice and without appeal;
-- **may breach the Zalo terms of service**. The clinic's owner, not the developers, accepts that risk;
+- **may breach the Zalo terms of service**. The system owner, not the developers, accepts that risk;
 - is not the official API (the official channels are the Zalo Bot API and, later, the OA/ZNS APIs).
 
 Rules that follow from this, and that the code enforces where it can:
 
-1. Use a **SECONDARY account only**: never the clinic's main account, never an account whose loss would hurt (a
-   number patients already know, an account tied to payments or to the owner's personal life).
+1. Use a **SECONDARY account only**: never the system owner's main account, never an account whose loss would hurt (a
+   number important contacts already know, an account tied to payments or to the owner's personal life).
 2. Zalo allows ONE web listener per account. Opening Zalo Web on the same account kicks the bridge's listener, and the
    bridge reconnecting kicks the web session back. Do not keep Zalo Web open on this account.
 3. Keep volume low and human-like. The bridge adds hard per-account ceilings on top of the daily cap and the random gaps
    of the API (see "Safety design").
-4. Never put real patient data in test conversations of this account while evaluating.
+4. Never put real sensitive or personal data in test conversations of this account while evaluating.
 
 ## Safety design
 
 | Layer             | What it does                                                                                                                                                                                                                                                                                                               |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Flag              | `CONTETE_ZALO_PERSONAL_ENABLED` is `false` in code. When false every route except `GET /health` answers `503 bridge_disabled` and `zca-js` is never instantiated. `.env.example` sets it to `true`, but **nothing runs until somebody scans a QR code** (or the API pushes a stored credential).                              |
-| Secondary account | See the warning above. The admin UI creates personal accounts with the `patient_channel` policy profile by default (every outgoing text is reviewed by a person).                                                                                                                                                          |
+| Secondary account | See the warning above. The admin UI creates personal accounts with a review-first policy profile by default (every outgoing text is reviewed by a person).                                                                                                                                                          |
 | Daily cap         | The API caps proactive messages per (account, thread, day) with `SCHEDULER_MAX_PROACTIVE_PER_DAY` (default 10, configurable per channel in the admin UI). The bridge adds its own ceiling, `ZALO_BRIDGE_MAX_PROACTIVE_PER_DAY_PER_ACCOUNT` (default 100), and `ZALO_BRIDGE_MAX_SENDS_PER_MINUTE_PER_ACCOUNT` (default 20). |
 | Kill switch       | Instant. Off by default. Set from the admin UI, from the API, or straight on the bridge (`bun run kill-switch on`). Scope `proactive` blocks every proactive message, scope `all` blocks every send.                                                                                                                          |
 | Breaker           | After `ZALO_BRIDGE_BLOCK_AFTER_REJECTED_SENDS` (default 5) consecutive sends refused by the Zalo server the account goes `blocked`, refuses all sends and the bridge reports `account_state: blocked`.                                                                                                                     |
@@ -40,10 +40,10 @@ Rules that follow from this, and that the code enforces where it can:
 ## What happens when Zalo locks or logs the account out
 
 The bridge posts an `account_state` event (`blocked`, `logged_out` or `session_dead`). The API then: stores the bridge
-state on the channel (`clinic.channel_setting.bridge_state`), **turns the kill switch on** (reason `bridge_blocked`,
+state on the channel (`channel_setting.bridge_state`), **turns the kill switch on** (reason `bridge_blocked`,
 `bridge_logged_out` or `bridge_session_dead`), drops the channel from its registry and writes an audit row. From that
 moment every proactive send is rejected with `channel_kill_switch_on`, which is the signal that moves the scheduled
-messages of the account to **manual sending** by staff. A reconnect never turns the kill switch off by itself: a person
+messages of the account to **manual sending** by the system owner. A reconnect never turns the kill switch off by itself: a person
 decides when sending resumes. After a `logged_out` or `session_dead` the account needs a new QR scan.
 
 ## How to scan the QR code
@@ -95,7 +95,7 @@ only unsigned route and returns `{ok, enabled, accounts}`.
 **Answers.** Success `{ok: true, ...}`. Failure `{ok: false, error: {kind, message, code?}}` with `kind` one of
 `zalo_rejected` (a `ZaloApiError`: `code` is its numeric code, HTTP 502), `transport` (502), `bridge_disabled` (503),
 `kill_switch` (409), `rate_limited` (429), `blocked` (409), `not_running` (409), `bad_request` (400/422),
-`unauthorized` (401). The Python side retries without styles/quote only for `zalo_rejected` (the Zalo server answered
+`unauthorized` (401). The Rust connector retries without styles/quote only for `zalo_rejected` (the Zalo server answered
 and nothing was delivered).
 
 **Routes (API to bridge).**
