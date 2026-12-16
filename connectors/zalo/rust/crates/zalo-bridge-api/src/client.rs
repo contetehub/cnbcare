@@ -501,6 +501,29 @@ impl BridgeAccountApi {
         })
     }
 
+    pub async fn get_group_history(
+        &self,
+        thread_id: &str,
+        count: usize,
+    ) -> Result<Vec<Value>, ZaloBridgeError> {
+        let count_str = count.clamp(1, 200).to_string();
+        let payload = self
+            .client
+            .request(
+                "GET",
+                &self.path("group-history"),
+                None,
+                Some(&[("thread_id", thread_id), ("count", &count_str)]),
+            )
+            .await?;
+        let messages = payload
+            .get("messages")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        Ok(messages)
+    }
+
     pub async fn get_all_groups(&self) -> Result<Vec<Map<String, Value>>, ZaloBridgeError> {
         let payload = self
             .client

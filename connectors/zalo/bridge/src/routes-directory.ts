@@ -1,12 +1,17 @@
 // ported from: src/server/routes/friend-routes.ts (list, accept, reject). The pending-request store
 // (`xoaFriendRequest`) is the Python API's: it deletes its row after the bridge answers ok.
 /**
- * Read routes and friend actions: user-info, friends, accept/reject, group-info, groups.
+ * Read routes and friend actions: user-info, friends, accept/reject, group-info, groups, group-history.
  *
  * `friends` returns ONLY userId/displayName/zaloName, never phone or date of birth (PII of the friends of
  * the account): see `summarizeFriends`.
  */
 import { Hono } from "hono";
+import {
+  groupMessageDedupeKey,
+  normalizeGroupMessage,
+  type BufferedGroupMessage,
+} from "./account-registry.js";
 import type { AppDeps } from "./deps.js";
 import { summarizeFriends } from "./friends.js";
 import {
@@ -22,6 +27,7 @@ import { createLogger, errorInfo } from "./logger.js";
 import {
   accountIdSchema,
   friendActionBodySchema,
+  groupHistoryQuerySchema,
   groupInfoQuerySchema,
   userInfoQuerySchema,
 } from "./schemas.js";
@@ -145,6 +151,51 @@ export function directoryRoutes(deps: AppDeps): Hono<AppEnv> {
       log.warn(errorInfo(err), "getAllGroups lỗi");
       return failFromThrown(err);
     }
+  });
+
+  app.get("/accounts/:id/group-history", async (c) => {
+    const accountId = c.req.param("id");
+    const resolved = resolveApi(accountId);
+    if ("response" in resolved) return resolved.response;
+    const query = parseQuery(c, groupHistoryQuerySchema);
+    if (!query.ok) return query.response;
+
+    const fetched: BufferedGroupMessage[] = [];
+    try {
+      const history = await resolved.api.getGroupChatHistory(
+        query.data.thread_id,
+        query.data.count,
+      );
+      const rawMsgs = Array.isArray(history?.groupMsgs) ? history.groupMsgs : [];
+      for (const raw of rawMsgs) {
+        const normalized = normalizeGroupMessage(raw);
+        if (normalized) fetched.push(normalized.message);
+      }
+    } catch (err) {
+      log.warn(errorInfo(err), "getGroupChatHistory lỗi");
+    }
+
+    const buffered = accounts.getBufferedGroupMessages(accountId, query.data.thread_id);
+    const merged: BufferedGroupMessage[] = [];
+    const seen = new Map<string, number>();
+    for (const message of [...fetched, ...buffered]) {
+      const key = groupMessageDedupeKey(message);
+      if (key.length > 0) {
+        const existingIndex = seen.get(key);
+        if (existingIndex !== undefined) {
+          if (!merged[existingIndex].sender_name && message.sender_name) {
+            merged[existingIndex] = message;
+          }
+          continue;
+        }
+        seen.set(key, merged.length);
+      }
+      merged.push(message);
+    }
+
+    merged.sort((a, b) => a.ts_ms - b.ts_ms);
+    const messages = merged.slice(-query.data.count);
+    return ok({ thread_id: query.data.thread_id, messages });
   });
 
   return app;

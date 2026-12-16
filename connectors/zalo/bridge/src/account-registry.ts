@@ -2,6 +2,7 @@
 // Deviations: there is no account store and no scheduler here: the accounts are driven over HTTP by the
 // Python API, a credential arrives in the `start` call and lives only in zca-js' own memory, and what the
 // original did in-process (message handling, friend events) is sent to the API as signed events.
+import { ThreadType } from "zca-js";
 import type { BridgeConfig } from "./config.js";
 import type { BridgeEvent, EventPublisher, AccountStateEventState } from "./event-publisher.js";
 import { normalizeFriendEvent } from "./friends.js";
@@ -27,6 +28,95 @@ type ListenerState = Exclude<AccountState, "blocked">;
 
 /** States in which the session is unusable: sends are refused as `not_running`. */
 const UNUSABLE: ReadonlySet<ListenerState> = new Set(["stopped", "session_dead", "logged_out"]);
+
+/** Số tin nhắn nhóm tối đa giữ trong bộ đệm vòng RAM cho mỗi khóa `accountId:threadId`. */
+const MAX_BUFFERED_GROUP_MESSAGES = 300;
+
+/** Tin nhắn nhóm đã chuẩn hóa để lưu bộ đệm vòng và trả về qua `/group-history`. */
+export type BufferedGroupMessage = {
+  msg_id: string;
+  cli_msg_id: string;
+  sender_id: string;
+  sender_name: string;
+  is_self: boolean;
+  ts_ms: number;
+  msg_type: string;
+  text: string;
+  quote: { sender_name: string; text: string } | null;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/**
+ * Khóa khử trùng tin nhắn nhóm: ưu tiên `msg_id`, fallback sang `cli_msg_id` khi `msg_id` rỗng.
+ *
+ * @param message Tin nhắn nhóm đã chuẩn hóa.
+ * @returns Khóa khử trùng hoặc chuỗi rỗng nếu không có cả hai mã.
+ */
+export function groupMessageDedupeKey(message: BufferedGroupMessage): string {
+  if (message.msg_id.length > 0) return `m:${message.msg_id}`;
+  if (message.cli_msg_id.length > 0) return `c:${message.cli_msg_id}`;
+  return "";
+}
+
+/**
+ * Chuẩn hóa đối tượng `Message` từ zca-js thành `BufferedGroupMessage` cùng `threadId`.
+ *
+ * @param raw Đối tượng tin nhắn thô từ listener hoặc `getGroupChatHistory`.
+ * @returns Đối tượng chứa `threadId` và `message`, hoặc `null` nếu dữ liệu không phải object.
+ */
+export function normalizeGroupMessage(
+  raw: unknown,
+): { threadId: string; message: BufferedGroupMessage } | null {
+  if (!isRecord(raw)) return null;
+  const data = isRecord(raw.data) ? raw.data : undefined;
+  const threadId = String(raw.threadId ?? data?.idTo ?? "").trim();
+  const msg_id = String(data?.msgId ?? "");
+  const cli_msg_id = String(data?.cliMsgId ?? "");
+  const sender_id = String(data?.uidFrom ?? "");
+  const sender_name = typeof data?.dName === "string" ? data.dName.trim() : "";
+  const is_self = Boolean(raw.isSelf);
+  const ts_ms = Number(data?.ts ?? 0) || 0;
+  const msg_type = String(data?.msgType ?? "");
+
+  let text = "[media/đính kèm]";
+  const content = data?.content;
+  if (typeof content === "string") {
+    text = content;
+  } else if (isRecord(content) && typeof content.title === "string") {
+    text = content.title;
+  }
+
+  const rawQuote = data?.quote;
+  const quote = isRecord(rawQuote)
+    ? {
+        sender_name: String(rawQuote.fromD ?? ""),
+        text: String(rawQuote.msg ?? ""),
+      }
+    : null;
+
+  return {
+    threadId,
+    message: {
+      msg_id,
+      cli_msg_id,
+      sender_id,
+      sender_name,
+      is_self,
+      ts_ms,
+      msg_type,
+      text,
+      quote,
+    },
+  };
+}
+
+function isGroupRawMessage(raw: unknown): boolean {
+  if (!isRecord(raw)) return false;
+  return raw.type === ThreadType.Group || raw.type === 1;
+}
 
 export class ManagedAccount {
   listenerState: ListenerState = "stopped";
@@ -75,6 +165,7 @@ export type AccountManagerDeps = {
 export class AccountManager {
   private readonly accounts = new Map<string, ManagedAccount>();
   private readonly locks = new Map<string, Promise<unknown>>();
+  private readonly groupMessageBuffers = new Map<string, BufferedGroupMessage[]>();
   private readonly now: () => number;
   private readonly stableMs: number;
 
@@ -85,6 +176,46 @@ export class AccountManager {
 
   get(accountId: string): ManagedAccount | undefined {
     return this.accounts.get(accountId);
+  }
+
+  /**
+   * Trả danh sách tin nhắn nhóm gần nhất đang được giữ trong bộ đệm vòng RAM.
+   *
+   * @param accountId Mã tài khoản Zalo.
+   * @param threadId Mã nhóm Zalo.
+   * @returns Bản sao danh sách tin nhắn nhóm đã chuẩn hóa.
+   */
+  getBufferedGroupMessages(accountId: string, threadId: string): BufferedGroupMessage[] {
+    const buffer = this.groupMessageBuffers.get(`${accountId}:${threadId}`);
+    return buffer ? [...buffer] : [];
+  }
+
+  private recordGroupMessage(accountId: string, raw: unknown): void {
+    if (!isGroupRawMessage(raw)) return;
+    const normalized = normalizeGroupMessage(raw);
+    if (!normalized || normalized.threadId.length === 0) return;
+
+    const bufferKey = `${accountId}:${normalized.threadId}`;
+    let buffer = this.groupMessageBuffers.get(bufferKey);
+    if (!buffer) {
+      buffer = [];
+      this.groupMessageBuffers.set(bufferKey, buffer);
+    }
+
+    const dedupeKey = groupMessageDedupeKey(normalized.message);
+    if (dedupeKey.length > 0) {
+      const existingIndex = buffer.findIndex((item) => groupMessageDedupeKey(item) === dedupeKey);
+      if (existingIndex !== -1) {
+        buffer[existingIndex] = normalized.message;
+        return;
+      }
+    }
+
+    buffer.push(normalized.message);
+    if (buffer.length > MAX_BUFFERED_GROUP_MESSAGES) {
+      buffer.sort((a, b) => a.ts_ms - b.ts_ms);
+      buffer.splice(0, buffer.length - MAX_BUFFERED_GROUP_MESSAGES);
+    }
   }
 
   /** Accounts that are not stopped (the `accounts` count of /health). */
@@ -192,6 +323,7 @@ export class AccountManager {
         session.api,
         (message) => {
           if (!current()) return;
+          this.recordGroupMessage(account.id, message);
           this.deps.publisher.publish(target, {
             type: "message",
             self_id: session.ownId,
@@ -219,6 +351,7 @@ export class AccountManager {
           onOldMessages: (messages) => {
             if (!current()) return;
             for (const message of messages) {
+              this.recordGroupMessage(account.id, message);
               this.deps.publisher.publish(target, {
                 type: "message",
                 self_id: session.ownId,

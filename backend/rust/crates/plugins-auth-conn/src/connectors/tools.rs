@@ -1,16 +1,24 @@
-//! Agent tools exposed by the `connectors` plugin for Zalo group discovery and proactive dispatch:
+//! Agent tools exposed by the `connectors` plugin for Zalo group discovery, message history,
+//! and proactive dispatch:
 //! - `zalo_list_groups`: queries connected Zalo personal accounts' groups via `POST /groups`.
+//! - `zalo_get_group_messages`: reads recent group chat history from the Zalo connector with
+//!   PostgreSQL fallback (`agent_rt.cv_message` & `agent_rt.agent_message`), deduplicated and
+//!   filterable by `sender` and `query`.
 //! - `zalo_send_group_message`: sends a proactive message/report (with optional attachments) to a
 //!   target Zalo group via `POST /send` or `POST /send-attachment`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use agent_proto::{ToolContext, ToolHandler, ToolNetwork, ToolOutput, ToolSpecMeta};
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
+use chrono::{DateTime, SecondsFormat, Utc};
+use chrono_tz::Asia::Ho_Chi_Minh;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sqlx::Row;
+use tracing::warn;
 use uuid::Uuid;
 
 use crate::connectors::channel::ConnectorChannel;
@@ -950,10 +958,742 @@ impl ToolHandler for ZaloSendGroupMessageTool {
     }
 }
 
+/// Normalizes Vietnamese text to lowercase ASCII without diacritics (including `đ`/`Đ` -> `d`
+/// and stripping Unicode combining diacritical marks `\u{0300}..=\u{036F}`) and trims whitespace.
+fn fold_vi(input: &str) -> String {
+    let trimmed = input.trim();
+    let mut out = String::with_capacity(trimmed.len());
+    for ch in trimmed.chars() {
+        if ('\u{0300}'..='\u{036F}').contains(&ch) {
+            continue;
+        }
+        let mapped = match ch {
+            'à' | 'á' | 'ả' | 'ã' | 'ạ' | 'ă' | 'ằ' | 'ắ' | 'ẳ' | 'ẵ' | 'ặ' | 'â' | 'ầ' | 'ấ'
+            | 'ẩ' | 'ẫ' | 'ậ' | 'À' | 'Á' | 'Ả' | 'Ã' | 'Ạ' | 'Ă' | 'Ằ' | 'Ắ' | 'Ẳ' | 'Ẵ' | 'Ặ'
+            | 'Â' | 'Ầ' | 'Ấ' | 'Ẩ' | 'Ẫ' | 'Ậ' => Some('a'),
+            'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' | 'È' | 'É' | 'Ẻ'
+            | 'Ẽ' | 'Ẹ' | 'Ê' | 'Ề' | 'Ế' | 'Ể' | 'Ễ' | 'Ệ' => Some('e'),
+            'ì' | 'í' | 'ỉ' | 'ĩ' | 'ị' | 'Ì' | 'Í' | 'Ỉ' | 'Ĩ' | 'Ị' => Some('i'),
+            'ò' | 'ó' | 'ỏ' | 'õ' | 'ọ' | 'ô' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'ơ' | 'ờ' | 'ớ'
+            | 'ở' | 'ỡ' | 'ợ' | 'Ò' | 'Ó' | 'Ỏ' | 'Õ' | 'Ọ' | 'Ô' | 'Ồ' | 'Ố' | 'Ổ' | 'Ỗ' | 'Ộ'
+            | 'Ơ' | 'Ờ' | 'Ớ' | 'Ở' | 'Ỡ' | 'Ợ' => Some('o'),
+            'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' | 'Ù' | 'Ú' | 'Ủ'
+            | 'Ũ' | 'Ụ' | 'Ư' | 'Ừ' | 'Ứ' | 'Ử' | 'Ữ' | 'Ự' => Some('u'),
+            'ỳ' | 'ý' | 'ỷ' | 'ỹ' | 'ỵ' | 'Ỳ' | 'Ý' | 'Ỷ' | 'Ỹ' | 'Ỵ' => Some('y'),
+            'đ' | 'Đ' => Some('d'),
+            _ => None,
+        };
+        if let Some(ascii) = mapped {
+            out.push(ascii);
+        } else {
+            for lower in ch.to_lowercase() {
+                out.push(lower);
+            }
+        }
+    }
+    out
+}
+
+fn value_to_string_id(v: Option<&Value>) -> String {
+    match v {
+        Some(Value::String(s)) => s.trim().to_string(),
+        Some(Value::Number(n)) => n.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn value_to_ts_ms(item: &Value) -> i64 {
+    let raw = item
+        .get("ts_ms")
+        .or_else(|| item.get("ts"))
+        .or_else(|| item.get("timestamp"));
+    let parsed = match raw {
+        Some(Value::Number(n)) => n.as_i64(),
+        Some(Value::String(s)) => s.trim().parse::<i64>().ok(),
+        _ => None,
+    };
+    if let Some(ts) = parsed {
+        if ts > 0 && ts < 10_000_000_000 {
+            return ts * 1000;
+        }
+        return ts;
+    }
+    if let Some(at_str) = item.get("at").and_then(Value::as_str) {
+        if let Ok(dt) = DateTime::parse_from_rfc3339(at_str.trim()) {
+            return dt.timestamp_millis();
+        }
+    }
+    0
+}
+
+fn format_ts_ms_iso(ts_ms: i64) -> String {
+    DateTime::<Utc>::from_timestamp_millis(ts_ms)
+        .map(|dt| {
+            dt.with_timezone(&Ho_Chi_Minh)
+                .to_rfc3339_opts(SecondsFormat::Secs, false)
+        })
+        .unwrap_or_default()
+}
+
+#[derive(Debug, Clone)]
+struct GroupMsgRecord {
+    msg_id: String,
+    sender_id: String,
+    sender_name: String,
+    origin: String,
+    ts_ms: i64,
+    text: String,
+    sender_folded: String,
+    text_folded: String,
+    from_connector: bool,
+}
+
+impl GroupMsgRecord {
+    fn new(
+        msg_id: String,
+        sender_id: String,
+        sender_name: String,
+        origin: String,
+        ts_ms: i64,
+        text: String,
+        from_connector: bool,
+    ) -> Self {
+        let sender_folded = fold_vi(&sender_name);
+        let text_folded = fold_vi(&text);
+        Self {
+            msg_id,
+            sender_id,
+            sender_name,
+            origin,
+            ts_ms,
+            text,
+            sender_folded,
+            text_folded,
+            from_connector,
+        }
+    }
+}
+
+/// Validates group access under Zero-Trust rules (mirroring `send_zalo_group_message`), fetches
+/// recent Zalo group messages from the connector `/group-messages` endpoint and supplements/falls
+/// back to PostgreSQL (`agent_rt.cv_message` and `agent_rt.agent_message`), deduplicates, sorts
+/// chronologically, and filters by optional `sender` and `query`.
+pub(crate) async fn read_zalo_group_messages(
+    state: &ConnectorsState,
+    thread_id: &str,
+    account_id: Option<&str>,
+    limit: usize,
+    sender: Option<&str>,
+    query: Option<&str>,
+    qc_policy: Option<&QuickConnectPolicy>,
+) -> Result<Value, ZaloSendError> {
+    let thread_id = thread_id.trim().to_string();
+    if thread_id.is_empty() {
+        return Err(ZaloSendError::BadInput(
+            "Thiếu mã thread_id của nhóm Zalo cần đọc tin nhắn.".to_string(),
+        ));
+    }
+    let limit = limit.clamp(1, 200);
+
+    if let Some(policy) = qc_policy {
+        if !policy.can_use_zalo() {
+            return Err(ZaloSendError::Forbidden(
+                "Kênh Quick Connect hiện không được phép truy cập Zalo.".to_string(),
+            ));
+        }
+        if !policy.is_group_allowed(&thread_id) {
+            return Err(ZaloSendError::Forbidden(format!(
+                "Kênh Quick Connect không có quyền đọc tin nhắn nhóm Zalo '{thread_id}'."
+            )));
+        }
+    }
+
+    let requested_account_id = account_id.map(str::trim).filter(|s| !s.is_empty());
+
+    let Some(any_zalo_ch) = pick_zalo_channel(state) else {
+        return Err(ZaloSendError::Unavailable(
+            "Chưa có tài khoản Zalo nào đang hoạt động trên connector Zalo.".to_string(),
+        ));
+    };
+
+    let mut groups = any_zalo_ch
+        .query_connector(
+            "/groups",
+            &json!({
+                "refresh": false,
+                "account_id": Value::Null,
+                "include_disabled": true,
+            }),
+        )
+        .await
+        .map_err(|err| {
+            ZaloSendError::Upstream(format!(
+                "Không thể tra cứu danh sách nhóm từ connector Zalo: {err}"
+            ))
+        })?
+        .get("groups")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+
+    if find_matching_group(&groups, &thread_id, requested_account_id).is_none() {
+        groups = any_zalo_ch
+            .query_connector(
+                "/groups",
+                &json!({
+                    "refresh": true,
+                    "account_id": Value::Null,
+                    "include_disabled": true,
+                }),
+            )
+            .await
+            .map_err(|err| {
+                ZaloSendError::Upstream(format!(
+                    "Không thể đồng bộ danh sách nhóm từ connector Zalo: {err}"
+                ))
+            })?
+            .get("groups")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+    }
+
+    let Some(matched) = find_matching_group(&groups, &thread_id, requested_account_id) else {
+        if qc_policy.is_some() {
+            return Err(ZaloSendError::Forbidden(format!(
+                "Nhóm Zalo '{thread_id}' không tồn tại hoặc không thuộc phạm vi được phép."
+            )));
+        }
+        return Err(match requested_account_id {
+            Some(acc) => ZaloSendError::NotFound(format!(
+                "Không tìm thấy nhóm Zalo với thread_id '{thread_id}' trên tài khoản Zalo '{acc}' đang chạy."
+            )),
+            None => ZaloSendError::NotFound(format!(
+                "Không tìm thấy nhóm Zalo với thread_id '{thread_id}' trên tài khoản Zalo cá nhân đang chạy."
+            )),
+        });
+    };
+
+    let target_account_id = matched
+        .get("account_id")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if target_account_id.is_empty() {
+        return Err(ZaloSendError::Upstream(format!(
+            "Không xác định được tài khoản Zalo sở hữu nhóm '{thread_id}'."
+        )));
+    }
+
+    let group_name = matched
+        .get("name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(thread_id.as_str())
+        .to_string();
+    let report_enabled = matched
+        .get("report_enabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+
+    if qc_policy.is_some() {
+        if !report_enabled {
+            return Err(ZaloSendError::Forbidden(format!(
+                "Nhóm '{group_name}' ({thread_id}) chưa được bật quyền 'Nhận báo cáo AI' trên Dashboard Zalo."
+            )));
+        }
+    } else {
+        let account_has_whitelist = groups.iter().any(|g| {
+            g.get("account_id").and_then(Value::as_str) == Some(target_account_id.as_str())
+                && g.get("report_enabled").and_then(Value::as_bool) == Some(true)
+        });
+        if account_has_whitelist && !report_enabled {
+            return Err(ZaloSendError::Forbidden(format!(
+                "Nhóm '{group_name}' ({thread_id}) chưa được bật quyền 'Nhận báo cáo AI' trên Dashboard Zalo."
+            )));
+        }
+    }
+
+    let target_channel_name = format!("zalo-{target_account_id}");
+
+    // Step 3: Query Zalo connector `/group-messages` (non-fatal on upstream error so PostgreSQL fallback runs).
+    let mut connector_err: Option<String> = None;
+    let mut connector_msgs: Vec<GroupMsgRecord> = Vec::new();
+    match any_zalo_ch
+        .query_connector(
+            "/group-messages",
+            &json!({
+                "thread_id": thread_id,
+                "account_id": target_account_id,
+                "limit": 200,
+            }),
+        )
+        .await
+    {
+        Ok(resp) => {
+            if let Some(items) = resp.get("messages").and_then(Value::as_array) {
+                for item in items {
+                    let text = item
+                        .get("text")
+                        .or_else(|| item.get("content"))
+                        .or_else(|| item.get("body"))
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string();
+                    if text.is_empty() {
+                        continue;
+                    }
+                    let msg_id = value_to_string_id(
+                        item.get("msg_id")
+                            .or_else(|| item.get("id"))
+                            .or_else(|| item.get("external_id")),
+                    );
+                    let sender_id = value_to_string_id(
+                        item.get("sender_id")
+                            .or_else(|| item.get("uid_from"))
+                            .or_else(|| item.get("from_id")),
+                    );
+                    let sender_name = item
+                        .get("sender_name")
+                        .or_else(|| item.get("d_name"))
+                        .or_else(|| item.get("sender"))
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string();
+                    let origin = item
+                        .get("origin")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string)
+                        .unwrap_or_else(|| {
+                            if item.get("is_self").and_then(Value::as_bool) == Some(true) {
+                                "own".to_string()
+                            } else {
+                                "inbound".to_string()
+                            }
+                        });
+                    let ts_ms = value_to_ts_ms(item);
+                    connector_msgs.push(GroupMsgRecord::new(
+                        msg_id,
+                        sender_id,
+                        sender_name,
+                        origin,
+                        ts_ms,
+                        text,
+                        true,
+                    ));
+                }
+            }
+        }
+        Err(err) => {
+            warn!(
+                thread_id = %thread_id,
+                account_id = %target_account_id,
+                error = %err,
+                "zalo connector /group-messages failed; falling back to PostgreSQL history"
+            );
+            connector_err = Some(err.to_string());
+        }
+    }
+
+    // Step 4: Supplemental / fallback history from PostgreSQL (`cv_message` and `agent_message`).
+    let mut pg_cv_msgs: Vec<GroupMsgRecord> = Vec::new();
+    match sqlx::query(
+        "SELECT m.external_id, m.sender_id, m.sender_name, m.origin, \
+                (EXTRACT(EPOCH FROM m.at) * 1000)::bigint AS ts_ms, m.text \
+         FROM agent_rt.cv_message m \
+         JOIN agent_rt.cv_conversation c \
+           ON c.tenant_id = m.tenant_id \
+          AND c.agent = m.agent \
+          AND c.id = m.conversation_id \
+         WHERE m.tenant_id = $1 \
+           AND m.agent = $2 \
+           AND c.channel = $3 \
+           AND c.external_id = $4 \
+         ORDER BY m.at DESC \
+         LIMIT 200",
+    )
+    .bind(&state.ctx().tenant_id)
+    .bind(&state.ctx().agent_name)
+    .bind(&target_channel_name)
+    .bind(&thread_id)
+    .fetch_all(&state.ctx().db)
+    .await
+    {
+        Ok(rows) => {
+            for row in rows {
+                let text: String = row.try_get("text").unwrap_or_default();
+                let text_trimmed = text.trim();
+                if text_trimmed.is_empty() {
+                    continue;
+                }
+                let msg_id: String = row.try_get("external_id").unwrap_or_default();
+                let sender_id: String = row.try_get("sender_id").unwrap_or_default();
+                let sender_name: String = row.try_get("sender_name").unwrap_or_default();
+                let origin: String = row.try_get("origin").unwrap_or_default();
+                let ts_ms: i64 = row.try_get("ts_ms").unwrap_or(0);
+                pg_cv_msgs.push(GroupMsgRecord::new(
+                    msg_id.trim().to_string(),
+                    sender_id.trim().to_string(),
+                    sender_name.trim().to_string(),
+                    origin.trim().to_string(),
+                    ts_ms,
+                    text_trimmed.to_string(),
+                    false,
+                ));
+            }
+        }
+        Err(err) => {
+            warn!(
+                thread_id = %thread_id,
+                channel = %target_channel_name,
+                error = %err,
+                "failed to query agent_rt.cv_message for Zalo group history"
+            );
+        }
+    }
+
+    let mut pg_agent_msgs: Vec<GroupMsgRecord> = Vec::new();
+    let session_pattern = format!("{}:{}:{}:%", state.ctx().agent_name, target_channel_name, thread_id);
+    match sqlx::query(
+        "SELECT message, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS ts_ms \
+         FROM agent_rt.agent_message \
+         WHERE tenant_id = $1 \
+           AND session_id LIKE $2 \
+         ORDER BY created_at DESC \
+         LIMIT 200",
+    )
+    .bind(&state.ctx().tenant_id)
+    .bind(&session_pattern)
+    .fetch_all(&state.ctx().db)
+    .await
+    {
+        Ok(rows) => {
+            for row in rows {
+                let message: Value = row.try_get("message").unwrap_or(Value::Null);
+                if message.get("role").and_then(Value::as_str) != Some("user") {
+                    continue;
+                }
+                let raw_text = message
+                    .get("blocks")
+                    .and_then(Value::as_array)
+                    .and_then(|blocks| blocks.first())
+                    .and_then(|block| block.get("text"))
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .trim();
+                if raw_text.is_empty() || raw_text.starts_with("[System]") {
+                    continue;
+                }
+                let (sender_name, body_text) = match raw_text.split_once(": ") {
+                    Some((prefix, rest))
+                        if !prefix.trim().is_empty()
+                            && !prefix.contains('\n')
+                            && !rest.trim().is_empty() =>
+                    {
+                        (prefix.trim().to_string(), rest.trim().to_string())
+                    }
+                    _ => (String::new(), raw_text.to_string()),
+                };
+                let ts_ms: i64 = row.try_get("ts_ms").unwrap_or(0);
+                pg_agent_msgs.push(GroupMsgRecord::new(
+                    String::new(),
+                    String::new(),
+                    sender_name,
+                    "inbound".to_string(),
+                    ts_ms,
+                    body_text,
+                    false,
+                ));
+            }
+        }
+        Err(err) => {
+            warn!(
+                thread_id = %thread_id,
+                session_pattern = %session_pattern,
+                error = %err,
+                "failed to query agent_rt.agent_message for Zalo group history"
+            );
+        }
+    }
+
+    if connector_msgs.is_empty() && pg_cv_msgs.is_empty() && pg_agent_msgs.is_empty() {
+        if let Some(err_msg) = connector_err {
+            return Err(ZaloSendError::Upstream(format!(
+                "Không thể đọc lịch sử tin nhắn nhóm Zalo '{group_name}' ({thread_id}): {err_msg}"
+            )));
+        }
+    }
+
+    // Step 5: Merge & deduplicate (connector > cv_message > agent_message), sort ascending by ts_ms.
+    let mut merged: Vec<GroupMsgRecord> = Vec::new();
+    let mut seen_msg_ids: HashSet<String> = HashSet::new();
+
+    for cand in connector_msgs
+        .into_iter()
+        .chain(pg_cv_msgs.into_iter())
+        .chain(pg_agent_msgs.into_iter())
+    {
+        if !cand.msg_id.is_empty() && seen_msg_ids.contains(&cand.msg_id) {
+            continue;
+        }
+        let is_fuzzy_dup = merged.iter().any(|existing| {
+            let cross_source_or_unkeyed = existing.from_connector != cand.from_connector
+                || existing.msg_id.is_empty()
+                || cand.msg_id.is_empty();
+            cross_source_or_unkeyed
+                && existing.sender_folded == cand.sender_folded
+                && existing.text_folded == cand.text_folded
+                && existing.ts_ms.abs_diff(cand.ts_ms) < 120_000
+        });
+        if is_fuzzy_dup {
+            continue;
+        }
+        if !cand.msg_id.is_empty() {
+            seen_msg_ids.insert(cand.msg_id.clone());
+        }
+        merged.push(cand);
+    }
+
+    merged.sort_by_key(|m| m.ts_ms);
+
+    // Step 6: Apply optional `sender` and `query` filters, then keep last `limit` messages.
+    let sender_raw = sender.map(str::trim).filter(|s| !s.is_empty());
+    let sender_folded = sender_raw.map(fold_vi).filter(|s| !s.is_empty());
+    let query_folded = query
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(fold_vi)
+        .filter(|s| !s.is_empty());
+
+    let mut filtered: Vec<GroupMsgRecord> = merged
+        .into_iter()
+        .filter(|m| {
+            if let Some(s_raw) = sender_raw {
+                let name_matches = sender_folded
+                    .as_deref()
+                    .is_some_and(|sf| !sf.is_empty() && m.sender_folded.contains(sf));
+                let id_matches = !m.sender_id.is_empty() && m.sender_id == s_raw;
+                if !name_matches && !id_matches {
+                    return false;
+                }
+            }
+            if let Some(ref qf) = query_folded {
+                if !m.text_folded.contains(qf.as_str()) {
+                    return false;
+                }
+            }
+            true
+        })
+        .collect();
+
+    if filtered.len() > limit {
+        let drop_count = filtered.len() - limit;
+        filtered.drain(0..drop_count);
+    }
+
+    let final_msgs: Vec<Value> = filtered
+        .into_iter()
+        .map(|m| {
+            json!({
+                "msg_id": m.msg_id,
+                "sender_id": m.sender_id,
+                "sender_name": m.sender_name,
+                "origin": m.origin,
+                "ts_ms": m.ts_ms,
+                "at": format_ts_ms_iso(m.ts_ms),
+                "text": m.text,
+            })
+        })
+        .collect();
+
+    Ok(json!({
+        "ok": true,
+        "channel": target_channel_name,
+        "account_id": target_account_id,
+        "thread_id": thread_id,
+        "group_name": group_name,
+        "total": final_msgs.len(),
+        "messages": final_msgs,
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+struct GetGroupMessagesArgs {
+    thread_id: String,
+    #[serde(default)]
+    limit: Option<usize>,
+    #[serde(default)]
+    sender: Option<String>,
+    #[serde(default)]
+    query: Option<String>,
+    #[serde(default)]
+    account_id: Option<String>,
+}
+
+/// `zalo_get_group_messages` tool handler.
+pub struct ZaloGetGroupMessagesTool {
+    state: Arc<ConnectorsState>,
+    spec: ToolSpecMeta,
+}
+
+impl ZaloGetGroupMessagesTool {
+    pub fn new(state: Arc<ConnectorsState>) -> Self {
+        let spec = ToolSpecMeta {
+            name: "zalo_get_group_messages".to_string(),
+            description: "Đọc lịch sử tin nhắn gần đây trong một nhóm Zalo cụ thể (theo thread_id lấy từ zalo_list_groups), hỗ trợ lọc theo tên hoặc mã người gửi (sender) và từ khóa nội dung (query) không phân biệt dấu tiếng Việt.".to_string(),
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "thread_id": {
+                        "type": "string",
+                        "description": "Mã thread_id của nhóm Zalo cần đọc lịch sử tin nhắn (bắt buộc lấy từ zalo_list_groups)."
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 200,
+                        "description": "Số tin nhắn gần nhất cần lấy (mặc định 50, tối đa 200)."
+                    },
+                    "sender": {
+                        "type": "string",
+                        "description": "Lọc theo tên hiển thị (không phân biệt dấu/hoa thường) hoặc sender_id của thành viên cần xem tin nhắn (tùy chọn)."
+                    },
+                    "query": {
+                        "type": "string",
+                        "description": "Lọc theo từ khóa trong nội dung tin nhắn không phân biệt dấu tiếng Việt (tùy chọn)."
+                    },
+                    "account_id": {
+                        "type": "string",
+                        "description": "Mã tài khoản Zalo cá nhân sở hữu nhóm (tùy chọn)."
+                    }
+                },
+                "required": ["thread_id"],
+                "additionalProperties": false
+            }),
+            timeout_s: 30.0,
+            max_result_chars: 24000,
+            read_only: true,
+            prompt_args: vec![],
+            network: ToolNetwork::Internal,
+        };
+        Self { state, spec }
+    }
+}
+
+#[async_trait]
+impl ToolHandler for ZaloGetGroupMessagesTool {
+    fn spec(&self) -> &ToolSpecMeta {
+        &self.spec
+    }
+
+    async fn call(&self, args: Value, ctx: &ToolContext) -> ToolOutput {
+        if let Err(out) = check_caller_allowed(ctx) {
+            return out;
+        }
+        let qc_guard = match resolve_qc_zalo_policy(&self.state, ctx).await {
+            Ok(v) => v,
+            Err(out) => return out,
+        };
+
+        let parsed: GetGroupMessagesArgs = match serde_json::from_value(args) {
+            Ok(v) => v,
+            Err(err) => {
+                return ToolOutput::err(format!(
+                    "Tham số zalo_get_group_messages không hợp lệ: {err}"
+                ));
+            }
+        };
+
+        let thread_id = parsed.thread_id.trim().to_string();
+        if let Some((ref store, ref policy)) = qc_guard {
+            if !thread_id.is_empty() && !policy.is_group_allowed(&thread_id) {
+                store
+                    .record_event(
+                        "zalo_read_denied",
+                        Some(&policy.channel_id),
+                        None,
+                        Some(&policy.name),
+                        None,
+                        Some(&format!("tool denied group thread_id={thread_id}")),
+                    )
+                    .await;
+                return ToolOutput::err(format!(
+                    "Kênh Quick Connect không có quyền đọc tin nhắn nhóm Zalo '{thread_id}'."
+                ));
+            }
+        }
+
+        let limit = parsed.limit.unwrap_or(50);
+        let policy_ref = qc_guard.as_ref().map(|(_, p)| p);
+        let payload = match read_zalo_group_messages(
+            &self.state,
+            &thread_id,
+            parsed.account_id.as_deref(),
+            limit,
+            parsed.sender.as_deref(),
+            parsed.query.as_deref(),
+            policy_ref,
+        )
+        .await
+        {
+            Ok(v) => v,
+            Err(err) => {
+                if let (Some((store, policy)), ZaloSendError::Forbidden(ref reason)) =
+                    (&qc_guard, &err)
+                {
+                    store
+                        .record_event(
+                            "zalo_read_denied",
+                            Some(&policy.channel_id),
+                            None,
+                            Some(&policy.name),
+                            None,
+                            Some(reason),
+                        )
+                        .await;
+                }
+                return ToolOutput::err(err.into_message());
+            }
+        };
+
+        let total = payload.get("total").and_then(Value::as_u64).unwrap_or(0);
+        if let Some((ref store, ref policy)) = qc_guard {
+            let detail = format!("thread_id={thread_id} total={total}");
+            store
+                .record_event(
+                    "zalo_messages_read",
+                    Some(&policy.channel_id),
+                    None,
+                    Some(&policy.name),
+                    None,
+                    Some(&detail),
+                )
+                .await;
+        }
+
+        match serde_json::to_string_pretty(&payload) {
+            Ok(text) => ToolOutput::ok(text).with_detail(json!({
+                "thread_id": thread_id,
+                "total": total,
+            })),
+            Err(err) => ToolOutput::err(format!(
+                "Không thể định dạng lịch sử tin nhắn nhóm Zalo: {err}"
+            )),
+        }
+    }
+}
+
 /// Returns all agent tools provided by the `connectors` plugin.
 pub fn connector_tools(state: Arc<ConnectorsState>) -> Vec<Arc<dyn ToolHandler>> {
     vec![
         Arc::new(ZaloListGroupsTool::new(state.clone())),
+        Arc::new(ZaloGetGroupMessagesTool::new(state.clone())),
         Arc::new(ZaloSendGroupMessageTool::new(state)),
     ]
 }

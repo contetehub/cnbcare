@@ -611,6 +611,7 @@ pub struct QuickConnectStateSnapshot {
 pub struct ConnectEndpoints {
     pub info: &'static str,
     pub groups: &'static str,
+    pub messages: &'static str,
     pub send: &'static str,
     pub chat: &'static str,
 }
@@ -620,6 +621,7 @@ impl ConnectEndpoints {
         Self {
             info: "/connect/v1/info",
             groups: "/connect/v1/zalo/groups",
+            messages: "/connect/v1/zalo/messages",
             send: "/connect/v1/zalo/send",
             chat: "/connect/v1/chat",
         }

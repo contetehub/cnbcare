@@ -722,7 +722,10 @@ impl PreToolHook for ChannelToolsHook {
     ) -> anyhow::Result<ToolDecision> {
         if let Some(ch_name) = ctx.channel.as_deref() {
             if let Some(channel_id) = ch_name.strip_prefix(QC_CHANNEL_PREFIX) {
-                if tool_name == "zalo_list_groups" || tool_name == "zalo_send_group_message" {
+                if tool_name == "zalo_list_groups"
+                    || tool_name == "zalo_get_group_messages"
+                    || tool_name == "zalo_send_group_message"
+                {
                     let Some(store) = self.state.quick_connect() else {
                         return Ok(ToolDecision::Deny {
                             reason: "Quick Connect chưa sẵn sàng — không thể dùng công cụ Zalo."
@@ -744,6 +747,31 @@ impl PreToolHook for ChannelToolsHook {
                                 .to_string(),
                             hook: self.name().to_string(),
                         });
+                    }
+                    if tool_name == "zalo_get_group_messages" {
+                        let thread_id = args
+                            .get("thread_id")
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .unwrap_or_default();
+                        if !thread_id.is_empty() && !policy.is_group_allowed(thread_id) {
+                            store
+                                .record_event(
+                                    "zalo_read_denied",
+                                    Some(&policy.channel_id),
+                                    None,
+                                    Some(&policy.name),
+                                    None,
+                                    Some(&format!("hook denied group thread_id={thread_id}")),
+                                )
+                                .await;
+                            return Ok(ToolDecision::Deny {
+                                reason: format!(
+                                    "Kênh Quick Connect không có quyền đọc tin nhắn nhóm Zalo '{thread_id}'."
+                                ),
+                                hook: self.name().to_string(),
+                            });
+                        }
                     }
                     if tool_name == "zalo_send_group_message" {
                         let thread_id = args

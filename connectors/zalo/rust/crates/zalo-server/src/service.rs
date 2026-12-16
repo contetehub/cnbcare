@@ -9,18 +9,25 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
-use serde_json::{Map, Value};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
-use zalo_bridge_api::{BridgeAccountApi, BridgeSupervisor, ZaloBridgeError};
+use zalo_bridge_api::{
+    parse_personal_message, BridgeAccountApi, BridgeSupervisor, ParsedPersonalInbound,
+    ZaloBridgeError,
+};
 use zalo_channels::{
     channel_name, ArchiveFn, BridgeGetterFn, Channel, HeardFn, ObserveFn, ReceiveFn,
     SecretLoaderFn, ZaloBotChannel, ZaloBotChannelConfig, ZaloPersonalChannel,
     ZaloPersonalChannelConfig, DEFAULT_BACKOFF_S, ECHO_WAIT_S,
 };
-use zalo_crypto_store::{Config, Seal, Store};
-use zalo_domain::{keeps_chat, AccountConfig, ChannelKind, GroupOut, InboundMessage, ZaloInbound};
+use zalo_crypto_store::{Config, Seal, Store, MAX_VALUE_BYTES};
+use zalo_domain::{
+    keeps_chat, should_respond, to_observed, AccountConfig, ChannelKind, GroupOut, InboundMessage,
+    ZaloInbound, IMAGE_ONLY,
+};
 use zalo_persistence::{
     auto_accept_round, group_name, handle_friend_event, AccountStore, AgentClient, ContactBook,
     FriendRequests, GroupNames, MediaArchive, SWEEP_EVERY_S,
@@ -31,6 +38,230 @@ pub const START_TIMEOUT_S: u64 = 30;
 pub const START_RETRY_S: u64 = 30;
 pub const HOOK_PREFIX: &str = "/v1/hooks/zalo";
 pub const LOCKED_OUT: &[&str] = &["logged_out", "session_dead", "blocked"];
+pub const GROUP_HIST_PREFIX: &str = "group_hist:";
+pub const GROUP_HIST_MAX: usize = 200;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct GroupHistoryEntry {
+    #[serde(default)]
+    msg_id: String,
+    #[serde(default)]
+    cli_msg_id: String,
+    #[serde(default)]
+    sender_id: String,
+    #[serde(default)]
+    sender_name: String,
+    #[serde(default)]
+    is_self: bool,
+    #[serde(default)]
+    ts_ms: i64,
+    #[serde(default)]
+    msg_type: String,
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    quote: Value,
+}
+
+impl GroupHistoryEntry {
+    fn from_inbound(msg: &ZaloInbound) -> Self {
+        let raw_msg_id = value_to_opt_str(msg.raw.get("msgId"));
+        let msg_id = sanitize_str(if !raw_msg_id.is_empty() {
+            &raw_msg_id
+        } else {
+            &msg.message_id
+        });
+        let cli_msg_id = sanitize_str(&value_to_opt_str(msg.raw.get("cliMsgId")));
+        let ts_ms = parse_ts_ms(msg.raw.get("ts")).unwrap_or_else(|| Utc::now().timestamp_millis());
+        let msg_type = sanitize_str(&value_to_opt_str(msg.raw.get("msgType")));
+        let text = if !msg.text.trim().is_empty() {
+            sanitize_str(&msg.text)
+        } else if !msg.image_urls.is_empty() {
+            IMAGE_ONLY.to_string()
+        } else {
+            String::new()
+        };
+        let quote = msg
+            .raw
+            .get("quote")
+            .filter(|v| !v.is_null())
+            .map(sanitize_json_value)
+            .unwrap_or(Value::Null);
+        Self {
+            msg_id,
+            cli_msg_id,
+            sender_id: sanitize_str(&msg.sender_id),
+            sender_name: sanitize_str(&msg.sender_name),
+            is_self: msg.is_self,
+            ts_ms,
+            msg_type,
+            text,
+            quote,
+        }
+    }
+
+    fn from_parsed(parsed: &ParsedPersonalInbound) -> Self {
+        let raw_msg_id = value_to_opt_str(parsed.raw.get("msgId"));
+        let msg_id = sanitize_str(if !raw_msg_id.is_empty() {
+            &raw_msg_id
+        } else {
+            &parsed.message_id
+        });
+        let cli_msg_id = sanitize_str(&value_to_opt_str(parsed.raw.get("cliMsgId")));
+        let ts_ms =
+            parse_ts_ms(parsed.raw.get("ts")).unwrap_or_else(|| Utc::now().timestamp_millis());
+        let msg_type = sanitize_str(&value_to_opt_str(parsed.raw.get("msgType")));
+        let text = if !parsed.text.trim().is_empty() {
+            sanitize_str(&parsed.text)
+        } else if !parsed.image_urls.is_empty() {
+            IMAGE_ONLY.to_string()
+        } else {
+            String::new()
+        };
+        let quote = parsed
+            .raw
+            .get("quote")
+            .filter(|v| !v.is_null())
+            .map(sanitize_json_value)
+            .unwrap_or(Value::Null);
+        Self {
+            msg_id,
+            cli_msg_id,
+            sender_id: sanitize_str(&parsed.sender_id),
+            sender_name: sanitize_str(&parsed.sender_name),
+            is_self: parsed.is_self,
+            ts_ms,
+            msg_type,
+            text,
+            quote,
+        }
+    }
+
+    fn from_bridge_value(value: &Value) -> Option<Self> {
+        let obj = value.as_object()?;
+        let msg_id = sanitize_str(&first_non_empty_str(obj, &["msg_id", "msgId", "message_id"]));
+        let cli_msg_id = sanitize_str(&first_non_empty_str(obj, &["cli_msg_id", "cliMsgId"]));
+        let sender_id = sanitize_str(&first_non_empty_str(
+            obj,
+            &["sender_id", "uidFrom", "senderId"],
+        ));
+        let sender_name = sanitize_str(&first_non_empty_str(
+            obj,
+            &["sender_name", "dName", "senderName"],
+        ));
+        let is_self = obj
+            .get("is_self")
+            .or_else(|| obj.get("isSelf"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let ts_ms = parse_ts_ms(obj.get("ts_ms").or_else(|| obj.get("ts"))).unwrap_or(0);
+        let msg_type = sanitize_str(&first_non_empty_str(obj, &["msg_type", "msgType"]));
+        let text = sanitize_str(&extract_bridge_text(obj));
+        let quote = obj
+            .get("quote")
+            .filter(|v| !v.is_null())
+            .map(sanitize_json_value)
+            .unwrap_or(Value::Null);
+        if msg_id.is_empty() && cli_msg_id.is_empty() && text.trim().is_empty() {
+            return None;
+        }
+        Some(Self {
+            msg_id,
+            cli_msg_id,
+            sender_id,
+            sender_name,
+            is_self,
+            ts_ms,
+            msg_type,
+            text,
+            quote,
+        })
+    }
+
+    fn completeness(&self) -> usize {
+        let mut score = 0usize;
+        if !self.msg_id.is_empty() {
+            score += 4;
+        }
+        if !self.cli_msg_id.is_empty() {
+            score += 2;
+        }
+        if !self.sender_id.is_empty() {
+            score += 2;
+        }
+        if !self.sender_name.is_empty() {
+            score += 3;
+        }
+        if self.ts_ms > 0 {
+            score += 2;
+        }
+        if !self.msg_type.is_empty() {
+            score += 1;
+        }
+        if !self.text.trim().is_empty() {
+            score += 4;
+        }
+        if !self.quote.is_null() {
+            score += 2;
+        }
+        score
+    }
+
+    fn matches(&self, other: &Self) -> bool {
+        if !self.msg_id.is_empty() && !other.msg_id.is_empty() {
+            return self.msg_id == other.msg_id;
+        }
+        if !self.cli_msg_id.is_empty() && !other.cli_msg_id.is_empty() {
+            return self.cli_msg_id == other.cli_msg_id;
+        }
+        if self.msg_id.is_empty()
+            && other.msg_id.is_empty()
+            && self.cli_msg_id.is_empty()
+            && other.cli_msg_id.is_empty()
+        {
+            return self.ts_ms == other.ts_ms
+                && self.sender_id == other.sender_id
+                && self.text == other.text;
+        }
+        false
+    }
+
+    fn merge_with(self, other: Self) -> Self {
+        let (mut primary, secondary) = if other.completeness() > self.completeness()
+            || (other.completeness() == self.completeness() && other.text.len() > self.text.len())
+        {
+            (other, self)
+        } else {
+            (self, other)
+        };
+        if primary.msg_id.is_empty() {
+            primary.msg_id = secondary.msg_id;
+        }
+        if primary.cli_msg_id.is_empty() {
+            primary.cli_msg_id = secondary.cli_msg_id;
+        }
+        if primary.sender_id.is_empty() {
+            primary.sender_id = secondary.sender_id;
+        }
+        if primary.sender_name.is_empty() {
+            primary.sender_name = secondary.sender_name;
+        }
+        primary.is_self = primary.is_self || secondary.is_self;
+        if primary.ts_ms <= 0 {
+            primary.ts_ms = secondary.ts_ms;
+        }
+        if primary.msg_type.is_empty() {
+            primary.msg_type = secondary.msg_type;
+        }
+        if primary.text.trim().is_empty() && !secondary.text.trim().is_empty() {
+            primary.text = secondary.text;
+        }
+        if primary.quote.is_null() && !secondary.quote.is_null() {
+            primary.quote = secondary.quote;
+        }
+        primary
+    }
+}
 
 pub const LUAT_KENH_BOT: &str = "Bạn đang trả lời qua TÀI KHOẢN BOT của Zalo. Kênh này chỉ hiện chữ thường (không in đậm, không tiêu đề) và mỗi tin tối đa 2000 ký tự. Kênh này KHÔNG gửi được file, tài liệu, ảnh tự tạo, video, không thả được cảm xúc, không tag được ai trong nhóm và không xem được thành viên nhóm - đó là giới hạn của nền tảng Zalo, KHÔNG phải bạn bị lỗi. Ai nhờ mấy việc đó thì nói thẳng là tài khoản bot không làm được.";
 
@@ -74,6 +305,7 @@ impl RunningEntry {
 struct ZaloServiceInner {
     config: Config,
     agent: AgentClient,
+    raw_store: Store,
     store: AccountStore,
     contacts: ContactBook,
     groups: GroupNames,
@@ -85,6 +317,7 @@ struct ZaloServiceInner {
     states: RwLock<HashMap<String, String>>,
     sync_lock: tokio::sync::Mutex<()>,
     start_lock: tokio::sync::Mutex<()>,
+    history_lock: tokio::sync::Mutex<()>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
     jobs: Mutex<Vec<JoinHandle<()>>>,
     install: Mutex<Option<JoinHandle<()>>>,
@@ -110,7 +343,7 @@ impl ZaloService {
         let contacts = ContactBook::new(raw_store.clone());
         let groups = GroupNames::new(raw_store.clone());
         let friend_requests = FriendRequests::new(raw_store.clone());
-        let media = MediaArchive::new(raw_store, config.data_dir.join("media"))?;
+        let media = MediaArchive::new(raw_store.clone(), config.data_dir.join("media"))?;
 
         let weak_holder: Arc<OnceLock<Weak<ZaloServiceInner>>> = Arc::new(OnceLock::new());
         let weak_for_restart = Arc::clone(&weak_holder);
@@ -133,6 +366,7 @@ impl ZaloService {
         let inner = Arc::new(ZaloServiceInner {
             config,
             agent,
+            raw_store,
             store,
             contacts,
             groups,
@@ -144,6 +378,7 @@ impl ZaloService {
             states: RwLock::new(HashMap::new()),
             sync_lock: tokio::sync::Mutex::new(()),
             start_lock: tokio::sync::Mutex::new(()),
+            history_lock: tokio::sync::Mutex::new(()),
             tasks: Mutex::new(Vec::new()),
             jobs: Mutex::new(Vec::new()),
             install: Mutex::new(None),
@@ -457,6 +692,169 @@ impl ZaloService {
             .map_err(SyncGroupsError::Storage)
     }
 
+    pub async fn group_messages(
+        &self,
+        account_id: Option<&str>,
+        thread_id: &str,
+        limit: usize,
+    ) -> Result<Value, String> {
+        let tid = thread_id.trim();
+        if tid.is_empty() {
+            return Err("thread_id is required".to_string());
+        }
+        let acc_filter = account_id.map(str::trim).filter(|s| !s.is_empty());
+        let effective_limit = limit.clamp(1, GROUP_HIST_MAX);
+
+        let initial_groups = self.inner.groups.list(acc_filter, false).await?;
+        let group = match self.pick_group(initial_groups, tid) {
+            Some(found) => found,
+            None => {
+                if let Err(err) = self.sync_groups(acc_filter).await {
+                    debug!("group_messages sync_groups skipped ({:?})", err);
+                }
+                let refreshed = self.inner.groups.list(acc_filter, false).await?;
+                self.pick_group(refreshed, tid)
+                    .ok_or_else(|| format!("group {tid} not found"))?
+            }
+        };
+
+        let acc_id = group.account_id.clone();
+        let running = self.running(&acc_id);
+
+        let bridge_entries: Vec<GroupHistoryEntry> = match self.personal_api(&acc_id) {
+            Some(api) => match api.get_group_history(tid, effective_limit).await {
+                Ok(items) => items
+                    .iter()
+                    .filter_map(GroupHistoryEntry::from_bridge_value)
+                    .collect(),
+                Err(err) => {
+                    warn!(
+                        "personal account {}: get_group_history({}) failed ({}: {})",
+                        acc_id, tid, err.kind, err.message
+                    );
+                    Vec::new()
+                }
+            },
+            None => Vec::new(),
+        };
+
+        let merged = self
+            .merge_group_history(&acc_id, &group.thread_id, bridge_entries)
+            .await;
+
+        let start = merged.len().saturating_sub(effective_limit);
+        let messages: Vec<Value> = merged[start..]
+            .iter()
+            .filter_map(|entry| serde_json::to_value(entry).ok())
+            .collect();
+
+        Ok(json!({
+            "channel": channel_name(&acc_id),
+            "account_id": acc_id,
+            "thread_id": group.thread_id,
+            "group_name": group.name,
+            "report_enabled": group.report_enabled,
+            "running": running,
+            "messages": messages,
+        }))
+    }
+
+    fn pick_group(&self, groups: Vec<GroupOut>, thread_id: &str) -> Option<GroupOut> {
+        let mut matches: Vec<GroupOut> = groups
+            .into_iter()
+            .filter(|g| g.thread_id == thread_id)
+            .collect();
+        if matches.is_empty() {
+            return None;
+        }
+        if let Some(pos) = matches
+            .iter()
+            .position(|g| self.personal_api(&g.account_id).is_some())
+        {
+            return Some(matches.swap_remove(pos));
+        }
+        Some(matches.remove(0))
+    }
+
+    async fn load_group_history(&self, account_id: &str, thread_id: &str) -> Vec<GroupHistoryEntry> {
+        let key = group_history_key(account_id, thread_id);
+        match self.inner.raw_store.get(&key).await {
+            Ok(Some(Value::Array(items))) => items
+                .into_iter()
+                .filter_map(|val| serde_json::from_value::<GroupHistoryEntry>(val).ok())
+                .collect(),
+            Ok(_) => Vec::new(),
+            Err(err) => {
+                warn!("failed to read {}: {}", key, err);
+                Vec::new()
+            }
+        }
+    }
+
+    async fn save_group_history(
+        &self,
+        account_id: &str,
+        thread_id: &str,
+        entries: &[GroupHistoryEntry],
+    ) {
+        let key = group_history_key(account_id, thread_id);
+        let mut trimmed: Vec<GroupHistoryEntry> = entries.to_vec();
+        if trimmed.len() > GROUP_HIST_MAX {
+            let drain = trimmed.len() - GROUP_HIST_MAX;
+            trimmed.drain(..drain);
+        }
+        loop {
+            let encoded = match serde_json::to_value(&trimmed) {
+                Ok(val) => val,
+                Err(err) => {
+                    warn!("failed to serialize {}: {}", key, err);
+                    return;
+                }
+            };
+            let serialized_len = serde_json::to_string(&encoded).map(|s| s.len()).unwrap_or(0);
+            if serialized_len <= MAX_VALUE_BYTES || trimmed.len() <= 1 {
+                if serialized_len <= MAX_VALUE_BYTES {
+                    if let Err(err) = self.inner.raw_store.put(&key, &encoded).await {
+                        warn!("failed to store {}: {}", key, err);
+                    }
+                } else {
+                    warn!("single group history entry exceeded MAX_VALUE_BYTES for {}", key);
+                }
+                return;
+            }
+            trimmed.remove(0);
+        }
+    }
+
+    async fn merge_group_history(
+        &self,
+        account_id: &str,
+        thread_id: &str,
+        incoming: Vec<GroupHistoryEntry>,
+    ) -> Vec<GroupHistoryEntry> {
+        let _guard = self.inner.history_lock.lock().await;
+        let stored = self.load_group_history(account_id, thread_id).await;
+        let merged = merge_history_entries(stored.clone(), incoming);
+        if merged != stored {
+            self.save_group_history(account_id, thread_id, &merged).await;
+        }
+        merged
+    }
+
+    async fn record_group_history(
+        &self,
+        account_id: &str,
+        thread_id: &str,
+        entry: GroupHistoryEntry,
+    ) {
+        if account_id.is_empty() || thread_id.is_empty() {
+            return;
+        }
+        let _ = self
+            .merge_group_history(account_id, thread_id, vec![entry])
+            .await;
+    }
+
     async fn wanted(&self, account: Option<&AccountConfig>) -> Option<(String, String)> {
         let account = account?;
         if !account.enabled || account.channel == ChannelKind::ZaloOa {
@@ -766,21 +1164,50 @@ impl ZaloService {
                 );
             }
         }
-        if msg.is_group && self.personal_api(&msg.account_id).is_some() {
-            let key = (msg.account_id.clone(), msg.thread_id.clone());
-            let inserted = {
-                let mut guard = self
+        if msg.is_group {
+            self.record_group_history(
+                &msg.account_id,
+                &msg.thread_id,
+                GroupHistoryEntry::from_inbound(&msg),
+            )
+            .await;
+
+            if !keep && !msg.is_self {
+                let report_enabled = self
                     .inner
-                    .groups_asked
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner());
-                guard.insert(key.clone())
-            };
-            if inserted {
-                let svc = self.clone();
-                self.background(async move {
-                    svc.name_group(key.0, key.1).await;
-                });
+                    .groups
+                    .list(Some(&msg.account_id), true)
+                    .await
+                    .map(|items| items.iter().any(|g| g.thread_id == msg.thread_id))
+                    .unwrap_or(false);
+                if report_enabled {
+                    let answered = account
+                        .as_ref()
+                        .is_some_and(|acc| should_respond(acc, &msg).respond);
+                    if let Some(observed) =
+                        to_observed(&channel_name(&msg.account_id), &msg, answered)
+                    {
+                        self.inner.agent.observed(observed).await;
+                    }
+                }
+            }
+
+            if self.personal_api(&msg.account_id).is_some() {
+                let key = (msg.account_id.clone(), msg.thread_id.clone());
+                let inserted = {
+                    let mut guard = self
+                        .inner
+                        .groups_asked
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner());
+                    guard.insert(key.clone())
+                };
+                if inserted {
+                    let svc = self.clone();
+                    self.background(async move {
+                        svc.name_group(key.0, key.1).await;
+                    });
+                }
             }
         }
     }
@@ -916,6 +1343,21 @@ impl ZaloService {
                         _ => false,
                     })
                     .unwrap_or(false);
+                if channel.listening() {
+                    if let Some(api) = channel.api() {
+                        let parsed =
+                            parse_personal_message(account_id, api.own_id(), message, "normal");
+                        if parsed.is_group
+                            && parsed.is_self
+                            && !parsed.thread_id.is_empty()
+                            && !parsed.message_id.is_empty()
+                        {
+                            let entry = GroupHistoryEntry::from_parsed(&parsed);
+                            self.record_group_history(account_id, &parsed.thread_id, entry)
+                                .await;
+                        }
+                    }
+                }
                 channel.handle(message, catchup).await;
             }
             Some("typing") => {
@@ -986,4 +1428,117 @@ fn value_to_opt_str(value: Option<&Value>) -> String {
         Some(Value::String(s)) => s.clone(),
         Some(other) => other.to_string(),
     }
+}
+
+fn group_history_key(account_id: &str, thread_id: &str) -> String {
+    format!("{GROUP_HIST_PREFIX}{account_id}:{thread_id}")
+}
+
+fn sanitize_str(s: &str) -> String {
+    if s.contains('\0') {
+        s.replace('\0', "")
+    } else {
+        s.to_string()
+    }
+}
+
+fn sanitize_json_value(value: &Value) -> Value {
+    match value {
+        Value::String(s) => Value::String(sanitize_str(s)),
+        Value::Array(items) => Value::Array(items.iter().map(sanitize_json_value).collect()),
+        Value::Object(map) => {
+            let mut out = Map::with_capacity(map.len());
+            for (k, v) in map {
+                out.insert(sanitize_str(k), sanitize_json_value(v));
+            }
+            Value::Object(out)
+        }
+        other => other.clone(),
+    }
+}
+
+fn first_non_empty_str(map: &Map<String, Value>, keys: &[&str]) -> String {
+    for key in keys {
+        let candidate = value_to_opt_str(map.get(*key));
+        let trimmed = candidate.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    String::new()
+}
+
+fn extract_bridge_text(map: &Map<String, Value>) -> String {
+    if let Some(Value::String(s)) = map.get("text") {
+        return s.clone();
+    }
+    match map.get("content") {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Object(content_map)) => {
+            let candidate = content_map
+                .get("title")
+                .filter(|v| !v.is_null())
+                .or_else(|| content_map.get("description"));
+            value_to_opt_str(candidate)
+        }
+        _ => String::new(),
+    }
+}
+
+fn parse_ts_ms(value: Option<&Value>) -> Option<i64> {
+    let raw = match value {
+        Some(Value::Number(n)) => n
+            .as_i64()
+            .or_else(|| n.as_u64().and_then(|u| i64::try_from(u).ok()))
+            .or_else(|| n.as_f64().filter(|f| f.is_finite()).map(|f| f.trunc() as i64)),
+        Some(Value::String(s)) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                trimmed.parse::<i64>().ok().or_else(|| {
+                    trimmed
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|f| f.is_finite())
+                        .map(|f| f.trunc() as i64)
+                })
+            }
+        }
+        _ => None,
+    }?;
+    if raw <= 0 {
+        return None;
+    }
+    if raw < 100_000_000_000 {
+        Some(raw.saturating_mul(1000))
+    } else {
+        Some(raw)
+    }
+}
+
+fn merge_history_entries(
+    stored: Vec<GroupHistoryEntry>,
+    incoming: Vec<GroupHistoryEntry>,
+) -> Vec<GroupHistoryEntry> {
+    let mut merged: Vec<GroupHistoryEntry> = Vec::with_capacity(stored.len() + incoming.len());
+    for item in stored.into_iter().chain(incoming.into_iter()) {
+        if let Some(pos) = merged.iter().position(|existing| existing.matches(&item)) {
+            let existing = merged.swap_remove(pos);
+            merged.push(existing.merge_with(item));
+        } else {
+            merged.push(item);
+        }
+    }
+    merged.sort_by(|a, b| {
+        a.ts_ms
+            .cmp(&b.ts_ms)
+            .then_with(|| a.msg_id.cmp(&b.msg_id))
+            .then_with(|| a.cli_msg_id.cmp(&b.cli_msg_id))
+    });
+    if merged.len() > GROUP_HIST_MAX {
+        let drain_count = merged.len() - GROUP_HIST_MAX;
+        merged.drain(..drain_count);
+    }
+    merged
 }

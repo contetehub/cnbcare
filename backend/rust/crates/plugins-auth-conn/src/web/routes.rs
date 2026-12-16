@@ -1,7 +1,7 @@
 //! HTTP routes for the `web` plugin:
 //! - Public hook routes (`/v1/hooks/web`): `GET /state`, `POST /setup`, `POST /login`,
 //!   `POST /connect/pair/claim`, `GET /connect/info`, `GET /connect/zalo/groups`,
-//!   `POST /connect/zalo/send`
+//!   `GET /connect/zalo/messages`, `POST /connect/zalo/send`
 //! - Admin routes (`/v1/plugins/web`): `GET /me`, `POST /password`,
 //!   `GET /api-keys`, `POST /api-keys`, `DELETE /api-keys/:key_id`,
 //!   `GET /quick-connect/state`, `GET /quick-connect/groups`, `POST /quick-connect/tickets`,
@@ -27,8 +27,8 @@ use serde_json::json;
 use tracing::{error, info, warn};
 
 use crate::connectors::tools::{
-    fetch_zalo_groups, filter_groups_for_quick_connect, send_zalo_group_message, AttachmentArg,
-    ZaloSendError, ZaloSendRequest,
+    fetch_zalo_groups, filter_groups_for_quick_connect, read_zalo_group_messages,
+    send_zalo_group_message, AttachmentArg, ZaloSendError, ZaloSendRequest,
 };
 use crate::quick_connect::{
     is_valid_qc_id, text_triggers_tag_all, zalo_sent_audit_detail, ChannelMode, CreateTicketInput,
@@ -277,6 +277,7 @@ pub fn public_routes(
         .route("/connect/pair/claim", post(handle_connect_pair_claim))
         .route("/connect/info", get(handle_connect_info))
         .route("/connect/zalo/groups", get(handle_connect_zalo_groups))
+        .route("/connect/zalo/messages", get(handle_connect_zalo_messages))
         .route("/connect/zalo/send", post(handle_connect_zalo_send))
         .with_state(state)
 }
@@ -809,6 +810,19 @@ struct ConnectGroupsQuery {
 }
 
 #[derive(Debug, Deserialize)]
+struct ConnectZaloMessagesQuery {
+    thread_id: String,
+    #[serde(default)]
+    limit: Option<usize>,
+    #[serde(default)]
+    sender: Option<String>,
+    #[serde(default)]
+    query: Option<String>,
+    #[serde(default)]
+    account_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 struct ConnectZaloSendBody {
     thread_id: String,
     #[serde(default)]
@@ -941,6 +955,117 @@ async fn handle_connect_zalo_groups(
 
     let filtered = filter_groups_for_quick_connect(&fetched.groups, &policy);
     (StatusCode::OK, Json(json!({ "groups": filtered }))).into_response()
+}
+
+async fn handle_connect_zalo_messages(
+    State(state): State<WebRouteState>,
+    headers: HeaderMap,
+    connect_info: Option<ConnectInfo<SocketAddr>>,
+    Query(query): Query<ConnectZaloMessagesQuery>,
+) -> Response {
+    let ip = extract_client_ip(&headers, connect_info);
+    let (policy, _) = match authenticate_connect_channel(&state, &headers, &ip).await {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+
+    if policy.global_paused {
+        state
+            .quick_connect
+            .record_event(
+                "zalo_read_denied",
+                Some(&policy.channel_id),
+                None,
+                Some(&policy.name),
+                Some(&ip),
+                Some("global_paused"),
+            )
+            .await;
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "Quick Connect đang tạm dừng toàn cục",
+        );
+    }
+
+    if !policy.mode.allows_zalo() {
+        state
+            .quick_connect
+            .record_event(
+                "zalo_read_denied",
+                Some(&policy.channel_id),
+                None,
+                Some(&policy.name),
+                Some(&ip),
+                Some("mode chat_only"),
+            )
+            .await;
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "Kênh kết nối này chỉ cho phép chat, không có quyền đọc tin nhắn nhóm Zalo",
+        );
+    }
+
+    let Some(conn) = state.quick_connect.connectors_state() else {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Connector Zalo chưa sẵn sàng",
+        );
+    };
+
+    let limit = query.limit.unwrap_or(50);
+    match read_zalo_group_messages(
+        &conn,
+        &query.thread_id,
+        query.account_id.as_deref(),
+        limit,
+        query.sender.as_deref(),
+        query.query.as_deref(),
+        Some(&policy),
+    )
+    .await
+    {
+        Ok(payload) => {
+            let tid = payload
+                .get("thread_id")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or(query.thread_id.trim());
+            let total = payload
+                .get("total")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0);
+            let detail = format!("thread_id={tid} total={total}");
+            state
+                .quick_connect
+                .record_event(
+                    "zalo_messages_read",
+                    Some(&policy.channel_id),
+                    None,
+                    Some(&policy.name),
+                    Some(&ip),
+                    Some(&detail),
+                )
+                .await;
+            (StatusCode::OK, Json(payload)).into_response()
+        }
+        Err(ZaloSendError::BadInput(msg)) => json_error(StatusCode::UNPROCESSABLE_ENTITY, msg),
+        Err(ZaloSendError::Forbidden(msg)) => {
+            state
+                .quick_connect
+                .record_event(
+                    "zalo_read_denied",
+                    Some(&policy.channel_id),
+                    None,
+                    Some(&policy.name),
+                    Some(&ip),
+                    Some(&msg),
+                )
+                .await;
+            json_error(StatusCode::FORBIDDEN, msg)
+        }
+        Err(ZaloSendError::NotFound(msg)) => json_error(StatusCode::NOT_FOUND, msg),
+        Err(ZaloSendError::Unavailable(msg)) => json_error(StatusCode::SERVICE_UNAVAILABLE, msg),
+        Err(ZaloSendError::Upstream(msg)) => json_error(StatusCode::BAD_GATEWAY, msg),
+    }
 }
 
 fn extract_idempotency_key(headers: &HeaderMap, body_key: Option<&str>) -> Option<String> {

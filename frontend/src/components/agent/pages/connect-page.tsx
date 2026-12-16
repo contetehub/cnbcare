@@ -45,6 +45,12 @@ const DEFAULT_TICKET_TTL_SECONDS = 300;
 const DEFAULT_CHANNEL_TTL_HOURS = 720;
 const DEFAULT_DAILY_QUOTA = 100;
 
+const CONNECT_EVENT_LABELS: Record<string, string> = {
+  ...QUICK_CONNECT_EVENT_LABELS,
+  zalo_messages_read: "Đọc lịch sử nhóm Zalo",
+  zalo_read_denied: "Chặn đọc nhóm Zalo trái phép",
+};
+
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : "Đã xảy ra lỗi không xác định.";
 }
@@ -594,10 +600,14 @@ export function ConnectPage() {
                       khi gọi{" "}
                       <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-label">
                         /connect/v1/zalo/send
-                      </code>{" "}
-                      hoặc{" "}
+                      </code>
+                      ,{" "}
                       <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-label">
                         /connect/v1/chat
+                      </code>{" "}
+                      hoặc đọc lịch sử tin nhắn nhóm qua{" "}
+                      <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-label">
+                        GET {displayOrigin}/connect/v1/zalo/messages?thread_id=...&amp;limit=50&amp;sender=...
                       </code>
                       .
                     </li>
@@ -1059,8 +1069,8 @@ export function ConnectPage() {
         ) : (
           <ul className="space-y-2">
             {state.events.map((ev) => {
-              const alert = isSecurityAlertEvent(ev.kind);
-              const kindLabel = QUICK_CONNECT_EVENT_LABELS[ev.kind] ?? ev.kind;
+              const alert = isSecurityAlertEvent(ev.kind) || ev.kind === "zalo_read_denied";
+              const kindLabel = CONNECT_EVENT_LABELS[ev.kind] ?? ev.kind;
               return (
                 <li
                   key={ev.id}

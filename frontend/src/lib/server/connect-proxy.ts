@@ -1,6 +1,6 @@
 // Isolated external proxy for `/connect/v1/**` (Quick Connect channels).
 //
-// Only five exact `(method, pathname)` pairs are forwarded to the agent service; every other path or method
+// Only six exact `(method, pathname)` pairs are forwarded to the agent service; every other path or method
 // answers 404. Dashboard session cookies (`contete_session`) are never read or forwarded, upstream `Set-Cookie`
 // headers are stripped, and every response carries `Cache-Control: no-store`.
 
@@ -19,6 +19,7 @@ const ALLOWED_ROUTES: ReadonlyMap<string, string> = new Map([
   ["POST /connect/v1/pair/claim", "/v1/hooks/web/connect/pair/claim"],
   ["GET /connect/v1/info", "/v1/hooks/web/connect/info"],
   ["GET /connect/v1/zalo/groups", "/v1/hooks/web/connect/zalo/groups"],
+  ["GET /connect/v1/zalo/messages", "/v1/hooks/web/connect/zalo/messages"],
   ["POST /connect/v1/zalo/send", "/v1/hooks/web/connect/zalo/send"],
   ["POST /connect/v1/chat", "/v1/chat"],
 ]);
@@ -78,7 +79,7 @@ export interface ConnectForwardOptions {
   fetchImpl?: typeof fetch;
 }
 
-/** Forward a single external Quick Connect request strictly within the 5-endpoint allowlist. */
+/** Forward a single external Quick Connect request strictly within the 6-endpoint allowlist. */
 export async function forwardToConnect(
   request: Request,
   options: ConnectForwardOptions = {},

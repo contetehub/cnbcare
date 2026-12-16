@@ -139,6 +139,10 @@ export const reactionBodySchema = z.object({
 export const friendActionBodySchema = z.object({ uid: z.string().min(1).max(64) });
 export const userInfoQuerySchema = z.object({ uid: z.string().min(1).max(64) });
 export const groupInfoQuerySchema = z.object({ thread_id: threadIdSchema });
+export const groupHistoryQuerySchema = z.object({
+  thread_id: threadIdSchema,
+  count: z.coerce.number().int().min(1).max(200).default(50),
+});
 
 /**
  * The validated body satisfies zca-js' `Style` (start/len/st checked against the library's own

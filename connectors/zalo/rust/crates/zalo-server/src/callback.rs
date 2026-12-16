@@ -1,5 +1,5 @@
 //! Agent-to-connector callback routes (`GET /health`, `POST /send`, `POST /typing`,
-//! `POST /groups`, `POST /send-attachment`) and background reply sender queue.
+//! `POST /groups`, `POST /group-messages`, `POST /send-attachment`) and background reply sender queue.
 //!
 //! Ported from `connectors/zalo/src/zalo_connector/callback.py`.
 
@@ -33,6 +33,10 @@ pub const IDLE_S: f64 = 5.0;
 
 fn default_true() -> bool {
     true
+}
+
+fn default_history_limit() -> usize {
+    50
 }
 
 fn now_secs_f64() -> f64 {
@@ -108,6 +112,26 @@ impl GroupsBody {
         self.account_id
             .as_ref()
             .is_none_or(|id| id.chars().count() <= 64)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct GroupMessagesBody {
+    pub thread_id: String,
+    #[serde(default)]
+    pub account_id: Option<String>,
+    #[serde(default = "default_history_limit")]
+    pub limit: usize,
+}
+
+impl GroupMessagesBody {
+    fn validate(&self) -> bool {
+        let tid_len = self.thread_id.trim().chars().count();
+        (1..=200).contains(&tid_len)
+            && self
+                .account_id
+                .as_ref()
+                .is_none_or(|id| id.chars().count() <= 64)
     }
 }
 
@@ -550,6 +574,32 @@ impl Sender {
         (StatusCode::OK, Json(json!({ "groups": out }))).into_response()
     }
 
+    pub async fn group_messages(&self, body: GroupMessagesBody) -> Response {
+        let thread_id = body.thread_id.trim();
+        let account_id = body
+            .account_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let limit = body.limit.clamp(1, 200);
+        match self
+            .inner
+            .service
+            .group_messages(account_id, thread_id, limit)
+            .await
+        {
+            Ok(payload) => (StatusCode::OK, Json(payload)).into_response(),
+            Err(err) => {
+                let status = if err.contains("not found") {
+                    StatusCode::NOT_FOUND
+                } else {
+                    StatusCode::UNPROCESSABLE_ENTITY
+                };
+                failure(status, &err, false, None)
+            }
+        }
+    }
+
     pub async fn send_attachment(&self, body: SendAttachmentBody) -> Response {
         let (exists, channel) = self.inner.service.channel_state(&body.channel);
         if !exists {
@@ -864,6 +914,38 @@ async fn handle_groups(
     state.sender.groups(parsed).await
 }
 
+async fn handle_group_messages(
+    State(state): State<CallbackState>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(resp) = check_signature(&state, &method, &uri, &headers, &body) {
+        return resp;
+    }
+    let parsed: GroupMessagesBody = match serde_json::from_slice(&body) {
+        Ok(val) => val,
+        Err(_) => {
+            return failure(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid group messages query",
+                false,
+                None,
+            );
+        }
+    };
+    if !parsed.validate() {
+        return failure(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid group messages query",
+            false,
+            None,
+        );
+    }
+    state.sender.group_messages(parsed).await
+}
+
 async fn handle_send_attachment(
     State(state): State<CallbackState>,
     method: Method,
@@ -903,6 +985,7 @@ pub fn callback_router(config: Config, sender: Sender) -> Router {
         .route("/send", post(handle_send))
         .route("/typing", post(handle_typing))
         .route("/groups", post(handle_groups))
+        .route("/group-messages", post(handle_group_messages))
         .route("/send-attachment", post(handle_send_attachment))
         .with_state(state)
 }
