@@ -8,9 +8,29 @@ import { AccountPicker, useAccounts } from "../parts";
 import { ui } from "../sdk";
 import type { Account, Group, GroupMetaUpdate } from "../types";
 
+type StatusFilter = "all" | "report" | "listening" | "allowed";
+
+const STATUS_FILTER_OPTIONS: readonly { value: StatusFilter; label: string }[] = [
+  { value: "all", label: "Mọi trạng thái" },
+  { value: "report", label: "Đang nhận báo cáo AI" },
+  { value: "listening", label: "Đang lắng nghe" },
+  { value: "allowed", label: "Được phép trả lời" },
+];
+
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase()
+    .trim();
+}
+
 export function GroupsPage() {
   const { accounts, error: accountsError, reload: reloadAccounts } = useAccounts();
   const [accountId, setAccountId] = useState("");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState("");
@@ -81,6 +101,25 @@ export function GroupsPage() {
   }
 
   const byId = new Map((accounts ?? []).map((a) => [a.id, a]));
+  const normalizedQuery = normalizeSearchText(search);
+  const tokens = normalizedQuery ? normalizedQuery.split(/\s+/).filter(Boolean) : [];
+  const filteredGroups = (groups ?? []).filter((g) => {
+    if (statusFilter === "report" && !g.report_enabled) return false;
+    if (statusFilter === "listening" && !byId.get(g.account_id)?.listen_group_ids.includes(g.thread_id)) return false;
+    if (statusFilter === "allowed") {
+      const acc = byId.get(g.account_id);
+      if (!acc || (acc.group_allowlist.mode !== "all" && !acc.group_allowlist.group_ids.includes(g.thread_id))) {
+        return false;
+      }
+    }
+    if (tokens.length === 0) return true;
+    const haystack = normalizeSearchText(
+      `${g.name} ${g.thread_id} ${g.description ?? ""} ${byId.get(g.account_id)?.label ?? ""} ${g.account_id}`,
+    );
+    return tokens.every((token) => haystack.includes(token));
+  });
+  const isFiltering = normalizedQuery !== "" || statusFilter !== "all";
+  const latestByKey = new Map((groups ?? []).map((g) => [`${g.account_id}:${g.thread_id}`, g]));
   const listened = (groups ?? []).filter((g) => byId.get(g.account_id)?.listen_group_ids.includes(g.thread_id)).length;
   const reportEnabledCount = (groups ?? []).filter((g) => Boolean(g.report_enabled)).length;
   return (
@@ -96,7 +135,20 @@ export function GroupsPage() {
           }
         />
         {(error || accountsError) && <ui.Notice tone="danger">{error || accountsError}</ui.Notice>}
-        <div className="mb-4 sm:max-w-sm">
+        <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_14rem_14rem]">
+          <ui.Input
+            type="search"
+            aria-label="Tìm nhóm Zalo"
+            placeholder="Tìm theo tên nhóm, chủ đề hoặc thread ID..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <ui.Select
+            aria-label="Lọc trạng thái nhóm"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+            options={STATUS_FILTER_OPTIONS}
+          />
           <AccountPicker accounts={accounts ?? []} value={accountId} all="Mọi tài khoản" onChange={setAccountId} />
         </div>
         <ui.Card>
@@ -106,10 +158,28 @@ export function GroupsPage() {
               nhắn đầu tiên của nhóm đó.
             </ui.Empty>
           )}
-          {groups !== null && groups.length > 0 && (
+          {groups !== null && groups.length > 0 && filteredGroups.length === 0 && (
+            <ui.Empty>
+              <span className="flex flex-col items-center gap-3">
+                <span>Không tìm thấy nhóm nào khớp từ khóa hoặc bộ lọc hiện tại.</span>
+                <ui.Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setSearch("");
+                    setStatusFilter("all");
+                  }}
+                >
+                  Xóa bộ lọc
+                </ui.Button>
+              </span>
+            </ui.Empty>
+          )}
+          {groups !== null && filteredGroups.length > 0 && (
             <GroupList
-              groups={groups}
-              scope={accountId}
+              groups={filteredGroups}
+              latestByKey={latestByKey}
+              scope={`${accountId}|${normalizedQuery}|${statusFilter}`}
               byId={byId}
               onListen={listen}
               onAllow={allow}
@@ -119,6 +189,7 @@ export function GroupsPage() {
         </ui.Card>
         {groups !== null && groups.length > 0 && (
           <p className="mt-3 text-label text-ink-soft">
+            {isFiltering && `Hiển thị ${filteredGroups.length}/${groups.length} nhóm · `}
             Đang nghe {listened}/{groups.length} nhóm · Nhận báo cáo AI {reportEnabledCount}/{groups.length} nhóm. Nhóm
             tắt: tin không được lưu. Việc trả lời theo cài đặt của tài khoản: mọi nhóm, hoặc chỉ nhóm được bật "Cho trả
             lời".
@@ -132,6 +203,7 @@ export function GroupsPage() {
 /** The groups of the page, five at first and five more each time the page is scrolled to the end of the list. */
 function GroupList({
   groups,
+  latestByKey,
   scope,
   byId,
   onListen,
@@ -139,6 +211,7 @@ function GroupList({
   onUpdateMeta,
 }: {
   groups: readonly Group[];
+  latestByKey: ReadonlyMap<string, Group>;
   scope: string;
   byId: ReadonlyMap<string, Account>;
   onListen: (account: Account, threadId: string, listening: boolean) => Promise<void>;
@@ -149,16 +222,20 @@ function GroupList({
   return (
     <>
       <ul className="divide-y divide-line">
-        {shown.map((g) => (
-          <GroupRow
-            key={`${g.account_id}:${g.thread_id}`}
-            group={g}
-            account={byId.get(g.account_id)}
-            onListen={onListen}
-            onAllow={onAllow}
-            onUpdateMeta={onUpdateMeta}
-          />
-        ))}
+        {shown.map((g) => {
+          const key = `${g.account_id}:${g.thread_id}`;
+          const liveGroup = latestByKey.get(key) ?? g;
+          return (
+            <GroupRow
+              key={key}
+              group={liveGroup}
+              account={byId.get(liveGroup.account_id)}
+              onListen={onListen}
+              onAllow={onAllow}
+              onUpdateMeta={onUpdateMeta}
+            />
+          );
+        })}
       </ul>
       {hasNext && (
         <div ref={endRef} className="py-3 text-center text-label text-ink-soft">
