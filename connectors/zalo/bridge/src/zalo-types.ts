@@ -11,11 +11,14 @@ import type { API, FriendEvent, Message, Typing } from "zca-js";
 /** The slice of zca-js' `Listener` the bridge uses (same methods the original `zalo-listener.ts` calls). */
 export type ListenerPort = {
   on(event: "message", handler: (message: Message) => unknown): unknown;
+  on(event: "old_messages", handler: (messages: Message[], threadType: number) => unknown): unknown;
+  on(event: "cipher_key", handler: (key: string) => unknown): unknown;
   on(event: "friend_event", handler: (event: FriendEvent) => unknown): unknown;
   on(event: "typing", handler: (typing: Typing) => unknown): unknown;
   onConnected(cb: () => unknown): void;
   onError(cb: (error: unknown) => unknown): void;
   onClosed(cb: (code: number, reason: string) => unknown): void;
+  requestOldMessages?(threadType: number, lastMsgId?: string | null): void;
   start(): void;
   stop(): void;
 };

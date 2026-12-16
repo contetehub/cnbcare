@@ -56,3 +56,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+3. zalo-archive-mcp
+
+Source: https://github.com/vuhai2002/zalo-archive-mcp (MIT License).
+The catchup replay handling for ``old_messages`` and the ``sha256``-deduplicated local media archive
+design in ``media_archive.py`` reference ideas from ``vuhai2002/zalo-archive-mcp``.

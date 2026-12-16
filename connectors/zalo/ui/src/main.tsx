@@ -4,6 +4,7 @@ import { AccountsPage } from "./pages/accounts";
 import { ContactsPage } from "./pages/contacts";
 import { FriendsPage } from "./pages/friends";
 import { GroupsPage } from "./pages/groups";
+import { MediaPage } from "./pages/media";
 import { zalo } from "./client";
 import { sdk } from "./sdk";
 
@@ -17,6 +18,7 @@ sdk.register("zalo", {
     { id: "contacts", title: "Danh bạ Zalo", component: ContactsPage },
     { id: "friends", title: "Bạn bè Zalo", component: FriendsPage },
     { id: "groups", title: "Nhóm Zalo", component: GroupsPage },
+    { id: "media", title: "Kho File Zalo", component: MediaPage },
     { id: "bridge", title: "Cầu nối Zalo", component: BridgePage },
   ],
   personNames: async (channel, userIds) => {

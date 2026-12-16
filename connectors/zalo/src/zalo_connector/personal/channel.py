@@ -21,7 +21,7 @@ import asyncio
 import json
 import logging
 from collections import deque
-from collections.abc import Callable, Coroutine, Mapping
+from collections.abc import Callable, Coroutine, Mapping, Sequence
 from typing import Any, Final, cast
 
 from ..channels import (
@@ -36,10 +36,11 @@ from ..channels import (
 from ..access import keeps_chat, should_respond
 from ..accounts import AccountStore
 from ..format.prepare_outgoing_text import dinh_dang_neu_bat, lam_sach_theo_cau_hinh
+from ..format.text_style import TextStyle
 from ..inbound import THREAD_GROUP, Heard, ZaloInbound, to_inbound, to_observed
 from ..models import AccountConfig
 from ..reaction_icons import to_zalo_reaction
-from .client import BridgeAccountApi, BridgeClient, ThreadKind, ZaloBridgeError
+from .client import BridgeAccountApi, BridgeClient, JsonObject, ThreadKind, ZaloBridgeError
 from .parser import parse_incoming_message
 from .receipts import quote_from, receipt_params
 
@@ -67,6 +68,7 @@ class ZaloPersonalChannel:
         generation: int,
         heard: Heard | None = None,
         observe: Observe | None = None,
+        archive: Callable[[ZaloInbound], Coroutine[Any, Any, Any]] | None = None,
         echo_wait_s: float = ECHO_WAIT_S,
     ) -> None:
         self.name = f"zalo-{account.id}"
@@ -81,7 +83,9 @@ class ZaloPersonalChannel:
         self._rich_text = rich_text
         self._heard = heard
         self._observe = observe
+        self._archive = archive
         self._echo_wait_s = echo_wait_s
+        self._seen_ids: deque[str] = deque(maxlen=1500)
         self._sent: deque[tuple[str, str]] = deque(maxlen=SENT_REMEMBERED)
         """What this channel sent lately, as (message id, thread and text): the echoes to tell from the
         owner's own."""
@@ -143,7 +147,7 @@ class ZaloPersonalChannel:
         if isinstance(thread_id, str) and thread_id and thread_id != self.own_id:
             notify(thread_id)
 
-    async def handle(self, message: Mapping[str, Any]) -> None:
+    async def handle(self, message: Mapping[str, Any], *, catchup: bool = False) -> None:
         """One ``message`` event of the bridge: filtered, then handed to the agent."""
         receive = self._receive
         api = self._api
@@ -152,6 +156,20 @@ class ZaloPersonalChannel:
         msg = parse_incoming_message(self.account.id, self.own_id, message)
         if not msg.thread_id or not msg.sender_id or not msg.message_id:
             logger.warning("personal account %s: a message without ids was dropped", self.account.id)
+            return
+        dedup_key = f"{msg.thread_id}:{msg.message_id}"
+        if dedup_key in self._seen_ids:
+            return
+        self._seen_ids.append(dedup_key)
+        if self._archive is not None and keeps_chat(
+            self.account, thread_id=msg.thread_id, is_group=msg.is_group
+        ):
+            self._courtesy(self._archive_media(msg))
+        if catchup:
+            if not msg.is_self:
+                if self._heard is not None:
+                    await self._heard(msg)
+                await self._tell(msg, answered=False)
             return
         if msg.is_self:
             self._courtesy(self._owner_wrote(msg))
@@ -244,6 +262,45 @@ class ZaloPersonalChannel:
                 return
             raise ChannelSendError(str(err), retryable=err.kind in RETRYABLE_KINDS) from None
 
+    async def send_attachments(
+        self,
+        *,
+        conversation_id: str,
+        text: str,
+        attachments: Sequence[JsonObject],
+        is_group: bool,
+        proactive: bool = True,
+    ) -> JsonObject:
+        api = self._api
+        if api is None:
+            raise ChannelSendError("the account is not running")
+        kind = ThreadKind.GROUP if is_group else ThreadKind.USER
+        final_text = ""
+        styles: Sequence[TextStyle] = ()
+        if text.strip():
+            cleaned = lam_sach_theo_cau_hinh(text, rich_text=self._rich_text)
+            if cleaned.chan:
+                logger.error(
+                    "personal account %s: a reply that leaks the system prompt was not sent", self.account.id
+                )
+                raise ChannelSendError("the channel refused the reply", retryable=False)
+            formatted = dinh_dang_neu_bat(cleaned.text, rich_text=self._rich_text)
+            final_text = formatted.text
+            styles = formatted.styles
+        try:
+            answer = await api.send_message(
+                text=final_text,
+                thread_id=conversation_id,
+                thread_type=kind,
+                styles=styles,
+                attachments=attachments,
+                proactive=proactive,
+            )
+            self._remember_sent(answer, conversation_id, final_text)
+            return answer
+        except ZaloBridgeError as err:
+            raise ChannelSendError(str(err), retryable=err.kind in RETRYABLE_KINDS) from None
+
     async def typing(self, conversation_id: str, metadata: Mapping[str, str]) -> None:
         api = self._api
         if api is not None and self.account.typing_indicator_enabled:
@@ -265,6 +322,14 @@ class ZaloPersonalChannel:
         task = asyncio.create_task(work, name=f"zalo courtesy {self.account.id}")
         self._courtesies.add(task)
         task.add_done_callback(self._courtesies.discard)
+
+    async def _archive_media(self, msg: ZaloInbound) -> None:
+        if self._archive is None:
+            return
+        try:
+            await self._archive(msg)
+        except Exception as err:
+            logger.debug("personal account %s: media archive failed (%s)", self.account.id, type(err).__name__)
 
     async def _delivered(self, api: BridgeAccountApi, msg: ZaloInbound) -> None:
         params = receipt_params(msg.raw)

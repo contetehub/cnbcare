@@ -70,13 +70,32 @@ const mentionSchema = z.object({
 });
 
 export const MAX_MENTIONS = 20;
+export const MAX_ATTACHMENTS = 5;
+export const MAX_ATTACHMENT_BASE64_CHARS = 28_000_000; // ~20 MB binary
 
-export const sendBodySchema = sendTargetSchema.extend({
-  text: z.string().min(1),
-  styles: z.array(styleSchema).optional(),
-  quote: quoteSchema.optional(),
-  mentions: z.array(mentionSchema).max(MAX_MENTIONS).optional(),
+export const attachmentInputSchema = z.object({
+  filename: z
+    .string()
+    .min(3)
+    .max(180)
+    // eslint-disable-next-line no-control-regex
+    .regex(/^[^/\\:*?"<>|\x00-\x1f]+\.[A-Za-z0-9]{1,16}$/, "filename must have an extension"),
+  data_base64: z.string().min(1).max(MAX_ATTACHMENT_BASE64_CHARS),
+  mime_type: z.string().max(120).optional(),
 });
+export type AttachmentInput = z.infer<typeof attachmentInputSchema>;
+
+export const sendBodySchema = sendTargetSchema
+  .extend({
+    text: z.string().default(""),
+    styles: z.array(styleSchema).optional(),
+    quote: quoteSchema.optional(),
+    mentions: z.array(mentionSchema).max(MAX_MENTIONS).optional(),
+    attachments: z.array(attachmentInputSchema).max(MAX_ATTACHMENTS).optional(),
+  })
+  .refine((v) => v.text.trim().length > 0 || (v.attachments?.length ?? 0) > 0, {
+    message: "text or attachments is required",
+  });
 
 export const typingBodySchema = z.object({
   thread_id: threadIdSchema,

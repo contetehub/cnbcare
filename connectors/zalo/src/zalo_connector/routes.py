@@ -13,12 +13,15 @@ so a channel starts or stops with it.
 
 from __future__ import annotations
 
+import asyncio
+import base64
 import json
 import logging
 import re
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request, Response, status
+from fastapi.responses import FileResponse
 from pydantic import ValidationError
 
 from .accounts import AccountExistsError
@@ -39,6 +42,9 @@ from .models import (
     FriendRequestOut,
     GroupMetaUpdate,
     GroupOut,
+    MediaContentOut,
+    MediaItemOut,
+    MediaStatsOut,
     OaKeysSet,
     QrLoginState,
     QrLoginStatus,
@@ -320,6 +326,54 @@ def directory_routes(service: ZaloService) -> APIRouter:
         if updated is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Nhóm không tồn tại")
         return updated
+
+    @router.get("/media/stats")
+    async def media_stats() -> MediaStatsOut:
+        return MediaStatsOut.model_validate(await service.media.stats())
+
+    @router.get("/media")
+    async def list_media(
+        account_id: AccountFilter = None,
+        thread_id: str = Query(default="", max_length=100),
+        q: str = Query(default="", max_length=120),
+        limit: int = Query(default=50, ge=1, le=200),
+        offset: int = Query(default=0, ge=0),
+    ) -> list[MediaItemOut]:
+        return await service.media.list(
+            account_id=account_id,
+            thread_id=thread_id or None,
+            query=q,
+            limit=limit,
+            offset=offset,
+        )
+
+    @router.get("/media/{media_id}/content")
+    async def media_content(media_id: str) -> MediaContentOut:
+        found = await service.media.get_file(media_id)
+        if found is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Tệp không tồn tại")
+        item, path = found
+        raw = await asyncio.to_thread(path.read_bytes)
+        return MediaContentOut.model_validate(
+            {
+                **item.model_dump(),
+                "data_base64": base64.b64encode(raw).decode("ascii"),
+            }
+        )
+
+    @router.get("/media/{media_id}/download")
+    async def download_media(media_id: str) -> FileResponse:
+        found = await service.media.get_file(media_id)
+        if found is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Tệp không tồn tại")
+        item, path = found
+        return FileResponse(path=path, media_type=item.mime_type, filename=item.filename)
+
+    @router.delete("/media/{media_id}", status_code=status.HTTP_204_NO_CONTENT)
+    async def delete_media(media_id: str) -> Response:
+        if not await service.media.delete(media_id):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Tệp không tồn tại")
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     return router
 

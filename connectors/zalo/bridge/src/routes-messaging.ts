@@ -9,9 +9,11 @@
  * receipts and reactions are not gated by the ceilings.
  */
 import { Hono } from "hono";
+import type { AttachmentSource } from "zca-js";
 import type { AccountManager, ManagedAccount } from "./account-registry.js";
 import type { AppDeps } from "./deps.js";
 import { fail, failFromThrown, ok, parseJsonBody, type AppEnv } from "./http.js";
+import { readImageDimensions } from "./image-dimensions.js";
 import { createLogger, errorInfo } from "./logger.js";
 import { toZaloReaction } from "./reaction-icons.js";
 import {
@@ -30,16 +32,24 @@ import type { ZaloApi } from "./zalo-types.js";
 
 const log = createLogger("routes-messaging");
 
+const IMAGE_EXTENSIONS: ReadonlySet<string> = new Set(["jpg", "jpeg", "png", "webp"]);
+
 type MsgId = number | bigint | string;
 /** `sendMessage` answers `{message, attachment[]}`. */
-type SendOutcome = { message?: { msgId: MsgId } | null } | null | undefined;
+type SendOutcome =
+  | {
+      message?: { msgId?: MsgId | null } | null;
+      attachment?: Array<{ msgId?: MsgId | null } | null> | null;
+    }
+  | null
+  | undefined;
 
 /** zca-js ids are numbers that can exceed 2^53, so the wire carries them as strings. */
 function messageIdOf(result: unknown): string | null {
   // zca-js' answer shape, read-only here; anything else yields no id.
   const outcome = result as SendOutcome;
-  const id = outcome?.message?.msgId;
-  return id === undefined ? null : String(id);
+  const id = outcome?.message?.msgId ?? outcome?.attachment?.[0]?.msgId;
+  return id === undefined || id === null ? null : String(id);
 }
 
 type Gates = { accounts: AccountManager; killSwitch: KillSwitch };
@@ -108,7 +118,28 @@ export function messagingRoutes(deps: AppDeps): Hono<AppEnv> {
     const styles = toZcaStyles(body.data.styles);
     const quote = toZcaQuote(body.data.quote);
 
-    // Styles and mentions only when non-empty, quote only when present: `duongGuiZcaJs` applies the rules.
+    let attachments: AttachmentSource[] | undefined;
+    if (body.data.attachments && body.data.attachments.length > 0) {
+      attachments = [];
+      for (const att of body.data.attachments) {
+        const buf = Buffer.from(att.data_base64, "base64");
+        if (buf.length === 0) {
+          return fail("bad_request", "empty attachment");
+        }
+        const ext = att.filename.split(".").pop()?.toLowerCase() ?? "";
+        const dims = IMAGE_EXTENSIONS.has(ext) ? readImageDimensions(buf, ext) : undefined;
+        attachments.push({
+          data: buf,
+          filename: att.filename as `${string}.${string}`,
+          metadata: {
+            totalSize: buf.length,
+            ...(dims ? { width: dims.width, height: dims.height } : {}),
+          },
+        });
+      }
+    }
+
+    // Styles, mentions and attachments only when non-empty, quote only when present: `duongGuiZcaJs` applies the rules.
     return guardedSend(gates, id, proactive, (api) =>
       duongGuiZcaJs(
         api,
@@ -119,6 +150,7 @@ export function messagingRoutes(deps: AppDeps): Hono<AppEnv> {
         ...(styles ? { styles } : {}),
         ...(quote ? { quote } : {}),
         ...(mentions ? { mentions } : {}),
+        ...(attachments ? { attachments } : {}),
       }),
     );
   });

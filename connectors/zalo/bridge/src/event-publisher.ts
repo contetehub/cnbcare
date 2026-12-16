@@ -22,7 +22,7 @@ export type FriendEventKind =
   "add" | "remove" | "request" | "undo_request" | "reject_request" | "other";
 
 export type BridgeEvent =
-  | { type: "message"; self_id: string; message: unknown }
+  | { type: "message"; self_id: string; message: unknown; catchup?: boolean }
   | { type: "typing"; thread_id: string; is_group: boolean }
   | {
       type: "friend_event";

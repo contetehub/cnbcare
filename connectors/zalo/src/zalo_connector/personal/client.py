@@ -181,6 +181,7 @@ class BridgeAccountApi:
         thread_type: ThreadKind,
         styles: Sequence[TextStyle] = (),
         quote: JsonObject | None = None,
+        attachments: Sequence[JsonObject] = (),
         proactive: bool = False,
     ) -> JsonObject:
         body: JsonObject = {
@@ -193,6 +194,8 @@ class BridgeAccountApi:
             body["styles"] = [{"start": s.start, "len": s.length, "st": s.style} for s in styles]
         if quote is not None:
             body["quote"] = quote
+        if attachments:
+            body["attachments"] = list(attachments)
         return await self._client.request("POST", self._path("send"), body)
 
     async def send_typing_event(self, thread_id: str, thread_type: ThreadKind) -> None:

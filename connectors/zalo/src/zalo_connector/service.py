@@ -42,6 +42,7 @@ from .channels import InboundMessage, Receive
 from .config import Config
 from .contacts import ContactBook, GroupNames, group_name
 from .inbound import ZaloInbound
+from .media_archive import MediaArchive
 from .models import AccountConfig, ChannelKind, GroupOut
 from .personal.channel import ECHO_WAIT_S, ZaloPersonalChannel
 from .personal.client import BridgeAccountApi, BridgeClient
@@ -100,6 +101,7 @@ class ZaloService:
         self.friend_requests = FriendRequests(store)
         self.bot_client = bot_client
         config.data_dir.mkdir(parents=True, exist_ok=True)
+        self.media = MediaArchive(store, config.data_dir / "media")
         self.bridge = BridgeSupervisor(
             lambda: config.data_dir,
             self_url=lambda: f"http://127.0.0.1:{config.port}",
@@ -269,6 +271,7 @@ class ZaloService:
                 generation=self.bridge.generation,
                 heard=self._heard,
                 observe=self._agent.observed,
+                archive=self.media.ingest_from_message,
                 echo_wait_s=ECHO_WAIT_S,
             )
             channel.on_typing(lambda conversation_id, name=channel.name: self._agent.typing(name, conversation_id))
@@ -435,7 +438,7 @@ class ZaloService:
                     "a message for personal account %s, which is not running, was dropped", account_id
                 )
                 return
-            await channel.handle(cast(Mapping[str, Any], message))
+            await channel.handle(cast(Mapping[str, Any], message), catchup=bool(payload.get("catchup")))
         elif kind == "typing":
             typing_channel = self.personal_channel(account_id)
             if typing_channel is not None:

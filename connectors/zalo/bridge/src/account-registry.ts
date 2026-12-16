@@ -216,6 +216,17 @@ export class AccountManager {
             if (event === null) return;
             this.deps.publisher.publish(target, event);
           },
+          onOldMessages: (messages) => {
+            if (!current()) return;
+            for (const message of messages) {
+              this.deps.publisher.publish(target, {
+                type: "message",
+                self_id: session.ownId,
+                message,
+                catchup: true,
+              });
+            }
+          },
           now: this.now,
         },
       );

@@ -38,6 +38,8 @@ export type ListenerOptions = {
   onReport?: (report: ListenerReport) => void;
   /** Someone is typing in a chat of this account (zca-js' `typing` event). */
   onTyping?: TypingHandler;
+  /** Catch-up messages emitted by zca-js' `old_messages` event. */
+  onOldMessages?: (messages: unknown[]) => Promise<void> | void;
   keHoach?: KeHoachKetNoiLai;
   now?: () => number;
   /** In [0, 1); jitter = floor(random() * JITTER_MS). */
@@ -81,8 +83,32 @@ export function startListener(
   let stopped = false;
   const keHoach = options.keHoach ?? new KeHoachKetNoiLai();
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastUserMsgId: string | null = null;
+  let lastGroupMsgId: string | null = null;
+  let catchupTimer: ReturnType<typeof setTimeout> | null = null;
   /** Số chu kỳ đóng LIÊN TIẾP mà planner vẫn nghi phiên chết (0 khi cờ tắt) */
   let soChuKyNghiNgo = 0;
+
+  const clearCatchupTimer = (): void => {
+    if (catchupTimer) {
+      clearTimeout(catchupTimer);
+      catchupTimer = null;
+    }
+  };
+
+  const rememberMsgId = (raw: unknown): void => {
+    if (!raw || typeof raw !== "object") return;
+    const rec = raw as { type?: unknown; data?: { msgId?: unknown } };
+    const rawId = rec.data?.msgId;
+    if (typeof rawId !== "string" && typeof rawId !== "number") return;
+    const id = String(rawId).trim();
+    if (!id) return;
+    if (rec.type === 1) {
+      lastGroupMsgId = id;
+    } else {
+      lastUserMsgId = id;
+    }
+  };
 
   const lenLichKetNoiLai = (delayMs: number): void => {
     reconnectTimer = setTimeout(() => {
@@ -143,9 +169,35 @@ export function startListener(
   };
 
   api.listener.on("message", (message) => {
+    rememberMsgId(message);
     Promise.resolve(onMessage(message)).catch((err: unknown) =>
       log.error(errorInfo(err), "Lỗi xử lý tin nhắn"),
     );
+  });
+
+  api.listener.on("old_messages", (messages) => {
+    for (const msg of messages) {
+      rememberMsgId(msg);
+    }
+    if (!options.onOldMessages) return;
+    Promise.resolve(options.onOldMessages(messages)).catch((err: unknown) =>
+      log.error(errorInfo(err), "Lỗi xử lý old_messages"),
+    );
+  });
+
+  api.listener.on("cipher_key", () => {
+    if (stopped) return;
+    clearCatchupTimer();
+    catchupTimer = setTimeout(() => {
+      catchupTimer = null;
+      if (stopped) return;
+      try {
+        api.listener.requestOldMessages?.(0, lastUserMsgId);
+        api.listener.requestOldMessages?.(1, lastGroupMsgId);
+      } catch (err) {
+        log.warn(errorInfo(err), "requestOldMessages lỗi");
+      }
+    }, 600);
   });
 
   if (onFriendEvent) {
@@ -182,6 +234,7 @@ export function startListener(
   // (Bridge: the code only picks the reported label, `logged_out` vs `session_dead`; it never gates the
   // planner threshold.)
   api.listener.onClosed((code: number, reason: string) => {
+    clearCatchupTimer();
     if (stopped) return;
     xuLyDongVaLenLich(code, reason);
   });
@@ -190,6 +243,7 @@ export function startListener(
 
   return () => {
     stopped = true;
+    clearCatchupTimer();
     if (reconnectTimer) {
       // Đừng để timer reconnect đang chờ (tối đa ~60s) trì hoãn shutdown/toggle.
       clearTimeout(reconnectTimer);

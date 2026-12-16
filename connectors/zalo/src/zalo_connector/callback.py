@@ -25,8 +25,11 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .auth import verify
-from .channels import ChannelSendError, OutboundMessage, split_reply
+from .channels import PROACTIVE, ChannelSendError, OutboundMessage, split_reply
 from .config import Config
+from .inbound import THREAD_GROUP
+from .personal.channel import ZaloPersonalChannel
+from .personal.client import JsonObject
 from .service import ZaloService
 from .store import Store
 
@@ -70,6 +73,25 @@ class GroupsBody(BaseModel):
     refresh: bool = True
     account_id: str | None = Field(default=None, max_length=64)
     include_disabled: bool = True
+
+
+class OutboundAttachment(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    filename: str = Field(min_length=1, max_length=255)
+    data_base64: str = Field(min_length=1)
+    mime_type: str | None = None
+
+
+class SendAttachmentBody(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    delivery_id: str = Field(min_length=1, max_length=200)
+    channel: str = Field(min_length=1, max_length=64)
+    conversation_id: str = Field(min_length=1, max_length=200)
+    text: str = ""
+    attachments: list[OutboundAttachment] = Field(min_length=1, max_length=5)
+    metadata: dict[str, str] = Field(default_factory=dict[str, str])
 
 
 def failure(status_code: int, message: str, *, retryable: bool, retry_after_s: float | None = None) -> JSONResponse:
@@ -261,6 +283,76 @@ class Sender:
             )
         return JSONResponse({"groups": out})
 
+    async def send_attachment(self, body: SendAttachmentBody) -> JSONResponse:
+        exists, channel = self._service.channel_state(body.channel)
+        if not exists:
+            return failure(422, "no such account", retryable=False)
+        if channel is None:
+            return failure(503, "the channel is not running", retryable=True)
+        if not isinstance(channel, ZaloPersonalChannel):
+            return failure(422, "bot channels cannot send attachments", retryable=False)
+        lock = self._locks.setdefault(body.delivery_id, asyncio.Lock())
+        try:
+            async with lock:
+                record = await self._store.get(DELIVERY + body.delivery_id)
+                if record is not None:
+                    return JSONResponse(
+                        {
+                            "ok": True,
+                            "sent": 1,
+                            "msg_id": record.get("msg_id") if isinstance(record, dict) else None,
+                            "attachments": (
+                                record.get("attachments", len(body.attachments))
+                                if isinstance(record, dict)
+                                else len(body.attachments)
+                            ),
+                        }
+                    )
+                payload_attachments: list[JsonObject] = [
+                    {
+                        "filename": item.filename,
+                        "data_base64": item.data_base64,
+                        **({"mime_type": item.mime_type} if item.mime_type else {}),
+                    }
+                    for item in body.attachments
+                ]
+                is_group = (
+                    body.metadata.get("thread_type") == THREAD_GROUP
+                    or body.metadata.get("is_group", "").lower() in ("1", "true")
+                )
+                proactive = body.metadata.get(PROACTIVE, "1").lower() not in ("0", "false")
+                try:
+                    answer = await channel.send_attachments(
+                        conversation_id=body.conversation_id,
+                        text=body.text,
+                        attachments=payload_attachments,
+                        is_group=is_group,
+                        proactive=proactive,
+                    )
+                except ChannelSendError as err:
+                    status_code = 503 if err.retryable else 422
+                    return failure(status_code, str(err), retryable=err.retryable, retry_after_s=err.retry_after_s)
+                await self._store.put(
+                    DELIVERY + body.delivery_id,
+                    {
+                        "at": self._clock(),
+                        "parts": 1,
+                        "msg_id": answer.get("msg_id"),
+                        "attachments": len(body.attachments),
+                    },
+                )
+        finally:
+            if not lock.locked():
+                self._locks.pop(body.delivery_id, None)
+        return JSONResponse(
+            {
+                "ok": True,
+                "sent": 1,
+                "msg_id": answer.get("msg_id"),
+                "attachments": len(body.attachments),
+            }
+        )
+
     async def prune(self) -> int:
         """Forgets the deliveries older than a day; how many went."""
         gone = 0
@@ -309,6 +401,14 @@ def callback_router(config: Config, sender: Sender) -> APIRouter:
         except ValidationError:
             return failure(422, "invalid groups query", retryable=False)
         return await sender.groups(parsed)
+
+    @router.post("/send-attachment")
+    async def send_attachment(body: bytes = Depends(signed)) -> Response:
+        try:
+            parsed = SendAttachmentBody.model_validate_json(body)
+        except ValidationError:
+            return failure(422, "the body is not an attachment send request", retryable=False)
+        return await sender.send_attachment(parsed)
 
     return router
 

@@ -113,3 +113,29 @@ export interface SkillEffective {
   items: { id: string; kind: SkillItem["kind"]; name: string; rank: number; scopes: string[] }[];
   text: string | null;
 }
+
+export interface MediaItem {
+  id: string;
+  account_id: string;
+  thread_id: string;
+  is_group: boolean;
+  sender_id: string;
+  sender_name: string;
+  message_id: string;
+  filename: string;
+  mime_type: string;
+  size_bytes: number;
+  sha256: string;
+  kind: "image" | "file" | "video" | "audio" | string;
+  created_at: string;
+}
+
+export interface MediaContent extends MediaItem {
+  data_base64: string;
+}
+
+export interface MediaStats {
+  total_items: number;
+  unique_files: number;
+  total_bytes: number;
+}

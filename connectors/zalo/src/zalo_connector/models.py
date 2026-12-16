@@ -231,3 +231,29 @@ class FriendOut(_Model):
 
 class FriendDecision(_Model):
     uid: str = Field(pattern=ZALO_ID_PATTERN)
+
+
+class MediaItemOut(_Model):
+    id: str
+    account_id: str
+    thread_id: str
+    is_group: bool = False
+    sender_id: str = ""
+    sender_name: str = ""
+    message_id: str = ""
+    filename: str
+    mime_type: str = "application/octet-stream"
+    size_bytes: int = 0
+    sha256: str
+    kind: str = "file"
+    created_at: datetime
+
+
+class MediaContentOut(MediaItemOut):
+    data_base64: str
+
+
+class MediaStatsOut(_Model):
+    total_items: int = 0
+    unique_files: int = 0
+    total_bytes: int = 0

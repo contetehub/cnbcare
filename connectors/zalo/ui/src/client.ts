@@ -10,6 +10,9 @@ import type {
   FriendRequest,
   Group,
   GroupMetaUpdate,
+  MediaContent,
+  MediaItem,
+  MediaStats,
   OaKeys,
   QrStatus,
   ReactionIcon,
@@ -56,6 +59,11 @@ export const zalo = {
   syncGroups: (account?: string) => api.post<Group[]>(`${BASE}/groups/sync${query({ account_id: account })}`),
   updateGroup: (account: string, threadId: string, body: GroupMetaUpdate) =>
     api.patch<Group>(`${BASE}/groups/${id(account)}/${id(threadId)}`, body),
+  mediaStats: () => api.get<MediaStats>(`${BASE}/media/stats`),
+  media: (params: { account_id?: string; thread_id?: string; q?: string; limit: number; offset: number }) =>
+    api.get<MediaItem[]>(`${BASE}/media${query(params)}`),
+  mediaContent: (mediaId: string) => api.get<MediaContent>(`${BASE}/media/${id(mediaId)}/content`),
+  deleteMedia: (mediaId: string) => api.del<void>(`${BASE}/media/${id(mediaId)}`),
 };
 
 const SKILLS = "/v1/plugins/skills";

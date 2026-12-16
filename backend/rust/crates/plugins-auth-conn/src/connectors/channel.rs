@@ -22,6 +22,7 @@ use tracing::debug;
 use crate::connectors::signing::signed_headers;
 
 pub const SEND_TIMEOUT_S: u64 = 60;
+pub const SEND_ATTACHMENT_TIMEOUT_S: u64 = 90;
 pub const TYPING_TIMEOUT_S: u64 = 5;
 pub const MAX_ERROR_CHARS: usize = 300;
 
@@ -176,6 +177,53 @@ impl ConnectorChannel {
             "metadata": metadata,
         });
         self.query_connector("/send", &payload).await
+    }
+
+    /// Sends a proactive outbound message with file attachments via `POST /send-attachment`.
+    pub async fn send_proactive_attachments(
+        &self,
+        delivery_id: &str,
+        conversation_id: &str,
+        text: &str,
+        attachments: &[Value],
+        metadata: BTreeMap<String, String>,
+    ) -> Result<Value, ChannelSendError> {
+        let settings = self.settings_snapshot();
+        let Some(key) = self.key_lookup.key(&settings.connector).await else {
+            return Err(ChannelSendError::permanent(
+                "the connector's key is revoked",
+            ));
+        };
+
+        let payload = json!({
+            "delivery_id": delivery_id,
+            "channel": self.name,
+            "conversation_id": conversation_id,
+            "text": text,
+            "attachments": attachments,
+            "metadata": metadata,
+        });
+        let body = serde_json::to_vec(&payload).map_err(|err| {
+            ChannelSendError::permanent(format!("failed to serialize connector payload: {err}"))
+        })?;
+
+        let response = self
+            .post(
+                &settings,
+                "/send-attachment",
+                &key,
+                body,
+                SEND_ATTACHMENT_TIMEOUT_S,
+            )
+            .await?;
+        let status = response.status();
+        if status.as_u16() == 200 {
+            return response.json::<Value>().await.map_err(|err| {
+                ChannelSendError::permanent(format!("invalid JSON response from connector: {err}"))
+            });
+        }
+
+        Err(response_to_send_error(status, response).await)
     }
 
     async fn post(
