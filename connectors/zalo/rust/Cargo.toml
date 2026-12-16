@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/zalo-format",
+    "crates/zalo-crypto-store",
+    "crates/zalo-domain",
+    "crates/zalo-bot-api",
+    "crates/zalo-bridge-api",
+    "crates/zalo-persistence",
+    "crates/zalo-channels",
+    "crates/zalo-server",
+]

@@ -1,10 +1,5 @@
 # Build context is connectors/zalo/. Keep it small and keep secrets out of the image.
-**/.venv
-**/__pycache__
-**/*.pyc
-**/.pytest_cache
-**/.ruff_cache
-**/.pyright
+**/target
 **/node_modules
 **/node_modules.old
 **/dist

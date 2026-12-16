@@ -6,7 +6,7 @@ the agent is the protocol in [docs/CONNECTOR-PROTOCOL.md](../../docs/CONNECTOR-P
 [docs/PLAN-zalo-service.md](../../docs/PLAN-zalo-service.md)).
 
 ```
-Zalo  <->  zalo_connector (this service, :8089)  <->  agent (:8088, /v1/hooks/connectors/...)
+Zalo  <->  zalo-connector (Rust service, :8089)  <->  agent (:8088, /v1/hooks/connectors/...)
               |-- SQLite KV   /data/zalo.db   (accounts, sealed tokens, contacts, outbox)
               |-- Bun bridge  /app/bridge     (personal accounts; run by this service on 127.0.0.1)
               `-- admin page  /ui/ + /v1/plugins/zalo/...   (the clinic web proxies /connectors/zalo/*)
@@ -14,13 +14,16 @@ Zalo  <->  zalo_connector (this service, :8089)  <->  agent (:8088, /v1/hooks/co
 
 ## Run
 
-```
-uv sync
-ZALO_SECRET_KEY=... CONNECTOR_KEY=... uv run python -m zalo_connector      # or: uv run zalo-connector
+```sh
+# Build the admin UI and install bridge production dependencies (Bun)
+(cd ui && bun install --frozen-lockfile && bun run build)
+(cd bridge && bun install --frozen-lockfile --production)
+
+# Run the Rust connector service
+ZALO_SECRET_KEY=... CONNECTOR_KEY=... cargo run --manifest-path rust/Cargo.toml -p zalo-server --bin zalo-connector
 ```
 
-It listens on `0.0.0.0:8089`. `GET /ready` is open (container health check); `GET /health` is the protocol's signed
-one.
+It listens on `0.0.0.0:8089`. `GET /ready` is open (container health check via `zalo-connector healthcheck --url http://127.0.0.1:8089/ready`); `GET /health` is the protocol's signed one.
 
 ## Getting `CONNECTOR_KEY`
 
@@ -58,7 +61,7 @@ polling) and keeps what it hears in its outbox, but cannot talk to the agent.
 
 ## Layout
 
-`main.py` app, `service.py` accounts/channels/bridge/jobs, `agent_client.py` registration + outbox,
-`callback.py` `/send` `/typing` `/health`, `auth.py` signing + staff SSO, `routes.py` admin and webhook routes,
-`store.py` + `seal.py` KV and sealing, `bot/` `personal/` `format/` `oa/` the Zalo code carried over from the plugin.
-Licences of the carried-over code: `src/zalo_connector/NOTICE`.
+- `rust/` — Rust Cargo workspace (`zalo-server` binary `zalo-connector`, plus `zalo-domain`, `zalo-format`, `zalo-crypto-store`, `zalo-bot-api`, `zalo-bridge-api` crates) handling accounts, channel registration, outbox, callbacks (`/send`, `/typing`, `/health`), signing + staff SSO, admin/webhook routes, and SQLite KV sealing.
+- `bridge/` — Bun personal-account bridge (`zca-js`), spawned on loopback by `zalo-connector`.
+- `ui/` — Admin UI built with Bun (`ui/dist` served under `/ui/`).
+- `NOTICE` — Third-party MIT licences for the carried-over code.
