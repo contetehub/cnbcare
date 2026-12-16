@@ -1,8 +1,8 @@
 # zalo-personal bridge
 
-A small Bun sidecar (Hono) around [`zca-js`](https://github.com/RFS-ADRENO/zca-js) 2.1.2 that lets the Contete Agent
-backend use a **personal Zalo account** as a messaging channel. `zca-js` is not ported to Python: it stays here, behind
-a flag, and the Python side talks to it over signed HTTP (`contete/channels/zalo_personal/bridge_client.py`). It is the
+A small Bun sidecar (Hono) around [`zca-js`](https://github.com/RFS-ADRENO/zca-js) 2.1.2 that lets the **CNB Agent**
+backend use a **personal Zalo account** as a messaging channel. `zca-js` stays here behind a flag, and the Rust
+connector (`connectors/zalo/rust/crates/zalo-bridge-api`) talks to it over signed HTTP. It is the
 Bun half of the faithful port of `vuhai2002/zalo-agent` (`src/zalo/zalo-client.ts`, `zalo-listener.ts`,
 `reconnect-planner.ts`, `qr-login-manager.ts`, `reaction-icons.ts`).
 
@@ -95,7 +95,7 @@ only unsigned route and returns `{ok, enabled, accounts}`.
 **Answers.** Success `{ok: true, ...}`. Failure `{ok: false, error: {kind, message, code?}}` with `kind` one of
 `zalo_rejected` (a `ZaloApiError`: `code` is its numeric code, HTTP 502), `transport` (502), `bridge_disabled` (503),
 `kill_switch` (409), `rate_limited` (429), `blocked` (409), `not_running` (409), `bad_request` (400/422),
-`unauthorized` (401). The Python side retries without styles/quote only for `zalo_rejected` (the Zalo server answered
+`unauthorized` (401). The Rust connector retries without styles/quote only for `zalo_rejected` (the Zalo server answered
 and nothing was delivered).
 
 **Routes (API to bridge).**

@@ -1,6 +1,6 @@
 ---
 name: contete-ui-builder
-description: Builds or changes one screen (or one small group of screens) of the Pema Next.js front end in frontend with the UI kit. Use for tasks that add, change or remove anything visible in frontend/src/{app,ui,components}.
+description: Builds or changes one screen (or one small group of screens) of the CNB Agent Next.js front end in frontend with the UI kit. Use for tasks that add, change or remove anything visible in frontend/src/{app,ui,components}.
 model: sonnet
 effort: high
 ---

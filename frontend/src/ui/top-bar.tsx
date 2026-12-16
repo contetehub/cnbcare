@@ -20,14 +20,14 @@ export function TopBar({
         <IconMenu size={20} />
       </button>
       <GuardedLink href="/" className="flex min-w-0 items-center gap-2 lg:hidden" title="Về trang chính">
-        <img src="/contete-logo.png" alt="" width={294} height={156} className="h-7 w-auto" />
-        <span className="truncate text-body-lg font-medium text-ink">Contete Agent</span>
+        <img src="/cnb-icon.svg" alt="" width={28} height={28} className="h-7 w-7" />
+        <span className="truncate text-body-lg font-medium text-ink">CNB Agent</span>
       </GuardedLink>
       <nav
         aria-label="Vị trí"
         className="hidden min-w-0 items-center gap-2 text-body text-ink-soft lg:flex"
       >
-        <span>Contete Agent</span>
+        <span>CNB Agent</span>
         {title !== "" && (
           <>
             <span aria-hidden>/</span>

@@ -1,6 +1,6 @@
 # frontend
 
-The Contete Agent dashboard: one TanStack Start app (file routes, run by bun, TypeScript, Tailwind v4, Vietnamese UI).
+The CNB Agent dashboard: one TanStack Start app (file routes, run by bun, TypeScript, Tailwind v4, Vietnamese UI).
 Its pages are the agent console (`/admin/agent/...`): the web plugin's pages and the pages each plugin and connector
 ships. It is UI only; every rule is the agent's.
 

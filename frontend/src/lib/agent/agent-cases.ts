@@ -1,4 +1,4 @@
-// The agent's cases (proactive work of its plugins: appointment reminders, follow-ups) as `GET /v1/admin/cases`
+// The agent's cases (proactive work of its plugins: scheduled reminders, follow-ups) as `GET /v1/admin/cases`
 // lists them, and the words the Ca page shows for them. "Run now" wakes a live case: its checks still run.
 
 export type CaseStatus = "open" | "waiting" | "needs_human" | "done" | "stopped";
@@ -50,10 +50,10 @@ const TRY_REASONS: Record<string, string> = {
   disabled: "ca chủ động đang tắt (trang Cài đặt)",
   closed: "ca đã đóng",
   expired: "ca đã quá hạn",
-  person_daily_cap: "khách đã nhận đủ số tin chủ động hôm nay",
+  person_daily_cap: "người dùng đã nhận đủ số tin chủ động hôm nay",
   max_turns: "ca đã hết số lượt",
   max_proactive: "ca đã hết số tin được gửi",
-  "the case waits for the customer": "ca đang chờ khách nhắn",
+  "the case waits for the customer": "ca đang chờ người dùng nhắn",
 };
 
 export function tryReason(why: string): string {
@@ -63,19 +63,19 @@ export function tryReason(why: string): string {
 export const STATUS_LABELS: Record<CaseStatus, string> = {
   open: "Đang chạy",
   waiting: "Đang chờ",
-  needs_human: "Cần nhân viên",
+  needs_human: "Cần xử lý thủ công",
   done: "Xong",
   stopped: "Đã dừng",
 };
 
 export const KIND_LABELS: Record<string, string> = {
-  follow_up: "Chăm sóc lại",
+  follow_up: "Theo dõi lại",
   reminder: "Nhắc lịch",
 };
 
 export const WAIT_LABELS: Record<string, string> = {
   clock: "tới giờ",
-  customer: "khách nhắn",
+  customer: "người dùng nhắn",
   event: "sự kiện",
 };
 

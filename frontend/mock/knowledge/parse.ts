@@ -16,7 +16,7 @@ import type {
 } from "../../../backend/apps/agent/plugins/knowledge/ui/src/types";
 import { store } from "./store";
 
-const TENANT = "DEMO-CONTETE";
+const TENANT = "DEMO-CNB";
 const MIN_CHUNK_CHARS = 150;
 const CHUNK_CHARS = 1500;
 const LIFECYCLES: readonly Lifecycle[] = ["active", "draft", "superseded", "adversarial"];
@@ -196,8 +196,8 @@ function personalData(body: string): PreviewWarning[] {
     {
       code: "personal_data",
       level: "warn",
-      text: `Có ${kinds.join(", ")} trong văn bản. Kho không dành cho dữ liệu bệnh nhân.`,
-      fix: "Kiểm tra lại; nếu là số của phòng khám thì giữ, nếu là của khách thì xóa khỏi tệp.",
+      text: `Có ${kinds.join(", ")} trong văn bản. Kho không dành cho dữ liệu cá nhân của khách hàng.`,
+      fix: "Kiểm tra lại; nếu là thông tin liên hệ chính thức của đơn vị thì giữ, nếu là của khách thì xóa khỏi tệp.",
     },
   ];
 }
@@ -214,7 +214,7 @@ function internalScript(sections: readonly Section[], audience: Audience | null)
     {
       code: "internal_script",
       level: audience === "patient" ? "warn" : "info",
-      text: `Có ${hits.length} mục giống kịch bản nội bộ (${names}) mà tài liệu cho phép bệnh nhân thấy.`,
+      text: `Có ${hits.length} mục giống kịch bản nội bộ (${names}) mà tài liệu cho phép khách hàng thấy.`,
       fix: "Đặt đối tượng Nội bộ, hoặc tách các mục này thành nguồn riêng.",
     },
   ];
@@ -226,7 +226,7 @@ function tenantWarning(meta: PreviewMeta): PreviewWarning[] {
     {
       code: "tenant",
       level: "error",
-      text: `Tài liệu của phòng khám ${meta.tenant_id}, không phải phòng khám này.`,
+      text: `Tài liệu của đơn vị ${meta.tenant_id}, không phải không gian làm việc này.`,
     },
   ];
 }

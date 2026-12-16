@@ -1,5 +1,5 @@
 /*
- * Contete design tokens, copied from frontend/src/ui/tokens.css (light theme) so the agent's standalone UI
+ * CNB Agent design tokens, copied from frontend/src/ui/tokens.css (light theme) so the agent's standalone UI
  * looks like the host dashboard without depending on its sources. Change both together.
  */
 @theme static {

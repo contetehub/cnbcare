@@ -1,4 +1,4 @@
-//! Binary entrypoint for the pure-Rust Contete Agent Gateway & CLI (`agent`).
+//! Binary entrypoint for the pure-Rust CNB Agent Gateway & CLI (`agent`).
 
 mod assembly;
 mod cli;

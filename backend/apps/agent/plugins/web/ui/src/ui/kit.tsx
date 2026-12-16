@@ -1,5 +1,5 @@
 /**
- * The small kit the dashboard and the plugins' pages share (exposed to plugins as `sdk.ui`), on the Contete tokens.
+ * The small kit the dashboard and the plugins' pages share (exposed to plugins as `sdk.ui`), on the CNB Agent tokens.
  * Plugins use these instead of their own buttons and fields so every page looks the same.
  */
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";

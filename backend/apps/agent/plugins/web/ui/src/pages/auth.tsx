@@ -42,7 +42,7 @@ export function AuthScreen() {
   return (
     <main className="flex min-h-dvh items-center justify-center p-4">
       <form onSubmit={submit} className="w-full max-w-sm rounded-card border border-line bg-surface p-6 shadow-card">
-        <h1 className="text-subtitle font-bold text-heading">Contete Agent</h1>
+        <h1 className="text-subtitle font-bold text-heading">CNB Agent</h1>
         <p className="mt-1 mb-5 text-small text-ink-soft">
           {needsSetup
             ? "Lần đầu mở: tạo tài khoản quản trị. Chỉ tạo được một lần, người tạo trước là chủ."

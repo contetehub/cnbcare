@@ -96,7 +96,7 @@ function DraftRow({ entry, flow }: { entry: Entry; flow: AddFlow }) {
           <ui.Field label="Tên hiển thị" error={problems.title}>
             <ui.Input value={draft.title} onChange={(event) => set({ title: event.target.value })} />
           </ui.Field>
-          <ui.Field label="Mã tài liệu" hint="Mã dùng để trích dẫn, ví dụ DEMO-CONTETE-D07">
+          <ui.Field label="Mã tài liệu" hint="Mã dùng để trích dẫn, ví dụ DEMO-CNB-D07">
             <ui.Input value={draft.docCode} onChange={(event) => set({ docCode: event.target.value })} />
           </ui.Field>
           {AUDIENCE_SPLIT && (

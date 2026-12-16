@@ -35,7 +35,7 @@ test("a turn with checked answers on shows its graph steps on the Trace page", a
     expect((await shown.json()).answer.graph).toBe("on");
 
     const answer = await page.request.post("/agent/v1/chat", {
-      data: { message_id: `${user}-1`, user_id: user, text: "Giá dịch vụ trị nám là bao nhiêu một buổi?" },
+      data: { message_id: `${user}-1`, user_id: user, text: "Bảng giá gói dịch vụ hiện hành là bao nhiêu?" },
       timeout: 150_000,
     });
     expect(answer.ok(), await answer.text()).toBe(true);

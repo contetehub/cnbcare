@@ -1,5 +1,5 @@
 //! Built-in authentication (`web`) and external connector (`connectors`) plugins
-//! for the pure-Rust Contete Agent runtime.
+//! for the pure-Rust CNB Agent runtime.
 
 pub mod connectors;
 pub mod web;

@@ -1,8 +1,8 @@
-# Contete Agent
+# CNB Agent
 
-**Contete Agent** là trợ lý AI cá nhân và điều phối công việc đa năng, tích hợp kho tri thức riêng (agentic RAG),
+**CNB Agent** là trợ lý AI thông minh đa năng và điều phối công việc, tích hợp kho tri thức riêng (agentic RAG),
 tìm kiếm web, bộ nhớ dài hạn và kỹ năng tự học, hoạt động trên bảng điều khiển Web cũng như các kênh chat kết nối
-(Zalo cá nhân, Zalo Bot và nhóm Zalo). Gồm: lõi harness, các plugin, động cơ ca cho tin chủ động và giao diện quản trị Web.
+(Zalo cá nhân, Zalo Bot và nhóm Zalo). Gồm: lõi harness Rust, các plugin, động cơ ca cho tin chủ động và giao diện quản trị Web.
 
 ## Chạy
 
@@ -16,12 +16,12 @@ Cài thật (file `infra/.env` với mật khẩu ngẫu nhiên, Caddy, sao lưu
 
 ## Phát triển
 
-Cần `uv` (Python 3.12+) và `bun`.
+Cần Rust (`cargo`) và `bun`.
 
-    make setup                        # cài thư viện backend và frontend
+    make setup                        # tải phụ thuộc Rust và cài gói frontend
     cd frontend && bun run dev:mock   # dashboard với backend giả, không cần dịch vụ nào
     cd frontend && bun run build      # mức kiểm bắt buộc của frontend
-    cd backend/apps/agent && uv run agent serve --profile agents/rag --home ~/.contete-agent
+    cd backend/rust && cargo run --bin agent -- serve --profile ../apps/agent/agents/rag --home ~/.cnb-agent
 
 Không có `make` (Windows thuần) thì chạy tay các lệnh trong từng công thức của `Makefile`.
 
@@ -29,10 +29,10 @@ Không có `make` (Windows thuần) thì chạy tay các lệnh trong từng cô
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `backend/packages/agent-core` | lõi: vòng lượt, tool, hook, hình của ca (`agentcore`) |
-| `backend/apps/agent` | dịch vụ agent (`agent_app`), profile `agents/rag`, các plugin trong `plugins/` |
+| `backend/rust` | lõi harness Rust, động cơ ca, các crate plugin và máy chủ `agent-server` |
+| `backend/apps/agent` | hồ sơ agent (`agents/rag`, `agents/dev`) và manifest/giao diện plugin trong `plugins/` |
 | `backend/apps/agent/plugins` | `web` (đăng nhập, dashboard), `knowledge` (kho tri thức, tìm kiếm), `jev` (chấm bằng chứng), `skills`, `conversations`, `follow_up`, `connectors` |
-| `connectors/zalo` | connector Zalo, dịch vụ riêng nói chuyện với agent qua giao thức có ký ([docs/CONNECTOR-PROTOCOL.md](docs/CONNECTOR-PROTOCOL.md)) |
+| `connectors/zalo` | connector Zalo (Rust `rust/`, Bun bridge `bridge/`, giao diện `ui/`), nói chuyện với agent qua giao thức có ký ([docs/CONNECTOR-PROTOCOL.md](docs/CONNECTOR-PROTOCOL.md)) |
 | `frontend` | dashboard (TanStack Start, bun) và backend giả để phát triển |
 | `infra` | compose, Caddy, sao lưu và khôi phục |
 | `docs` | kế hoạch và thiết kế |

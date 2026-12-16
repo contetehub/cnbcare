@@ -15,7 +15,7 @@ const PAGE_SIZE = 30;
 const ADMIN = "Quản trị";
 const NOT_FOUND = "Không tìm thấy nguồn này.";
 
-/** Lower case without accents, so "nam" finds "Nám". */
+/** Lower case without accents, so "goi" finds "Gói". */
 function fold(text: string): string {
   return text.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").toLowerCase();
 }
@@ -165,7 +165,7 @@ const audienceTo =
   (audience: "patient" | "staff"): Change =>
   (source) => ({
     source: { ...source, audience, updated_at: nowIso() },
-    event: ["edited", `Đối tượng: ${audience === "patient" ? "Bệnh nhân" : "Nội bộ"}`],
+    event: ["edited", `Đối tượng: ${audience === "patient" ? "Kênh chat" : "Nội bộ"}`],
   });
 
 /** Applies a change to one source and records its event; returns the sentence of a refusal as `error`. */

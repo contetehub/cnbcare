@@ -58,8 +58,14 @@ export function LoginForm() {
     >
       <form onSubmit={submit} className="gc-card w-full max-w-sm p-6 sm:p-8">
         <div className="mb-6 flex flex-col items-center gap-2">
-          <img src="/contete-logo.png" alt="Contete Agent" width={294} height={156} className="h-20 w-auto" />
-          <h1 className="text-section font-medium text-ink">Đăng nhập Contete Agent</h1>
+          <img
+            src="/cnb-logo.svg"
+            alt="CNB Agent"
+            width={248}
+            height={56}
+            className="h-14 w-auto dark:rounded-tile dark:bg-plate dark:px-3 dark:py-1.5"
+          />
+          <h1 className="text-section font-medium text-ink">Đăng nhập CNB Agent</h1>
           <div className="text-small text-ink-soft">Bảng điều khiển quản trị agent</div>
         </div>
 

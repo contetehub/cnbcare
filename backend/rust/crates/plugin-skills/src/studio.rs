@@ -1,9 +1,9 @@
-//! The chat that helps staff write skills: a conversation with the agent's own model that has three
+//! The chat that helps administrators write skills: a conversation with the agent's own model that has three
 //! tools of its own (read the items, read one, save one) and nothing else. It is not the agent
-//! customers talk to and it shares none of its tools, so a customer can never reach it.
+//! end users talk to and it shares none of its tools, so an end user can never reach it.
 //!
 //! What it saves goes through the same check as an item written any other way. A new item is a
-//! draft until staff press "Dùng" on the page; a change to an item already in use takes effect at
+//! draft until an administrator presses "Dùng" on the page; a change to an item already in use takes effect at
 //! once and the page offers to undo it (every save is a version). Conversations live in this
 //! process's memory: a restart starts them over.
 
@@ -37,7 +37,7 @@ const MAX_HISTORY: usize = 80;
 /// Longest tool result the model reads.
 const MAX_RESULT_CHARS: usize = 20_500;
 
-const SYSTEM: &str = r#"Bạn là trợ lý soạn "kỹ năng", quy tắc và vai trò (persona) cho Trợ lý AI cá nhân.
+const SYSTEM: &str = r#"Bạn là trợ lý soạn "kỹ năng", quy tắc và vai trò (persona) cho CNB Agent (trợ lý AI đa năng có kho tri thức).
 Người nói chuyện với bạn là chủ hệ thống / quản trị viên.
 
 Việc của bạn: nghe chủ hệ thống mô tả một cách làm việc, hỏi lại ngắn gọn nếu còn thiếu điều quan trọng,

@@ -124,33 +124,33 @@ function money(value: number): string {
 /** A believable text of 4-6 sections about a title, for sources the mock has no text for. */
 export function generateMarkdown(title: string): string {
   const rows = Array.from({ length: 26 }, (_, index) => {
-    const sessions = index + 1;
-    return `| Liệu trình ${sessions} buổi | ${money(sessions * 1_200_000 - (sessions > 5 ? 300_000 : 0))} | Bảo hành ${sessions > 5 ? 6 : 3} tháng |`;
+    const months = index + 1;
+    return `| Gói ${months} tháng | ${money(months * 1_200_000 - (months > 5 ? 300_000 : 0))} | Hỗ trợ ${months > 5 ? 6 : 3} tháng |`;
   });
   return [
     `# ${title}`,
     "",
-    `Tài liệu mẫu (dữ liệu giả lập) về "${title}" của Pema Clinic & Spa.`,
+    `Tài liệu mẫu (dữ liệu giả lập) về "${title}" của CNB Agent.`,
     "",
     "## Tổng quan",
-    `${title} do bác sĩ da liễu của phòng khám thực hiện sau khi tư vấn và soi da. Hiệu quả phụ thuộc vào cơ địa, mức độ tổn thương và việc chăm sóc tại nhà; bác sĩ sẽ nói rõ kết quả dự kiến trước khi bắt đầu.`,
+    `${title} được đội ngũ chuyên viên của CNB Agent triển khai sau khi khảo sát nhu cầu thực tế. Phạm vi và tiến độ phụ thuộc vào cấu hình hệ thống và quy mô sử dụng; chuyên viên sẽ xác nhận rõ kết quả dự kiến trước khi bắt đầu.`,
     "",
     "## Quy trình thực hiện",
-    "Khách được khám, chụp ảnh da và ký đồng ý trước khi làm. Mỗi buổi kéo dài từ 30 đến 60 phút.",
+    "Khách hàng được tư vấn giải pháp, thống nhất phạm vi và xác nhận kế hoạch trước khi triển khai. Mỗi phiên làm việc kéo dài từ 30 đến 60 phút.",
     "",
-    "### Trước khi làm",
-    "Không dùng thuốc bôi có acid trong 3 ngày trước buổi hẹn. Báo cho bác sĩ nếu đang mang thai, cho con bú hoặc có tiền sử dị ứng.",
+    "### Trước khi triển khai",
+    "Chuẩn bị sẵn danh sách tài liệu, đầu mối phụ trách và quyền truy cập cần thiết trước buổi hẹn. Báo cho chuyên viên nếu có yêu cầu tích hợp đặc thù hoặc tiêu chuẩn bảo mật riêng.",
     "",
-    "### Sau khi làm",
-    "Dùng kem chống nắng mỗi ngày, tránh nắng gắt và không tự ý bóc vảy. Tái khám theo lịch hẹn để bác sĩ điều chỉnh liệu trình.",
+    "### Sau khi triển khai",
+    "Theo dõi vận hành định kỳ, cập nhật tài liệu mới vào kho tri thức và trao đổi theo lịch rà soát để chuyên viên tối ưu cấu hình.",
     "",
     "## Bảng giá tham khảo",
-    "| Gói | Giá | Bảo hành |",
+    "| Gói | Giá | Hỗ trợ |",
     "| --- | --- | --- |",
     ...rows,
     "",
     "## Lưu ý và chính sách",
-    "Giá có thể thay đổi theo chương trình từng thời kỳ. Phòng khám không hoàn tiền sau khi đã thực hiện, trừ khi có sai sót chuyên môn được xác nhận.",
+    "Giá có thể thay đổi theo chương trình từng thời kỳ. Đơn vị không hoàn tiền sau khi đã hoàn tất triển khai, trừ khi có sai sót kỹ thuật được xác nhận.",
     "",
     "## Liên hệ",
     "Hotline 0900 000 000 (số giả lập). Giờ làm việc 8:00 - 20:00 mỗi ngày.",

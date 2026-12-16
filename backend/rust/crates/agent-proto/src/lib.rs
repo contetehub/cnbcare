@@ -1,4 +1,4 @@
-//! Frozen shared contracts, data models, and async traits for the pure-Rust Contete Agent workspace.
+//! Frozen shared contracts, data models, and async traits for the pure-Rust CNB Agent workspace.
 
 use std::any::Any;
 use std::collections::{BTreeMap, HashMap};

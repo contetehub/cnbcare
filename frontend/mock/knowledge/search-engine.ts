@@ -112,10 +112,10 @@ function wantedKind(folded: string): Kind {
 
 function canned(kind: Kind, name: string): string {
   const sentences: Record<Kind, string> = {
-    price: `Giá tham khảo ${name}: từ 1.200.000đ mỗi buổi, đã gồm tư vấn và chăm sóc sau điều trị.`,
-    policy: `Khách đặt lịch ${name} trước ít nhất 24 giờ; hủy hoặc đổi lịch trước 12 giờ không mất phí.`,
-    procedure: `Quy trình ${name}: soi da, làm sạch, thực hiện liệu trình, bôi phục hồi và dặn chăm sóc tại nhà.`,
-    info: `Thông tin chung về ${name}: liên hệ lễ tân để được tư vấn chi tiết theo tình trạng da.`,
+    price: `Giá tham khảo ${name}: từ 1.200.000đ mỗi gói, đã gồm tư vấn và hỗ trợ sau triển khai.`,
+    policy: `Người dùng đặt lịch ${name} trước ít nhất 24 giờ; hủy hoặc đổi lịch trước 12 giờ không mất phí.`,
+    procedure: `Quy trình ${name}: tiếp nhận yêu cầu, phân tích nhu cầu, triển khai cấu hình, nghiệm thu và hướng dẫn vận hành.`,
+    info: `Thông tin chung về ${name}: liên hệ bộ phận hỗ trợ để được tư vấn chi tiết theo nhu cầu thực tế.`,
   };
   return sentences[kind];
 }
@@ -231,7 +231,7 @@ export function runSearch(store: Store, query: SearchDebugQuery): SearchDebug {
   const kind = wantedKind(folded);
   const { settings } = store;
   const patient = query.channel === "patient";
-  const channelName = patient ? "bệnh nhân" : "nhân viên";
+  const channelName = patient ? "kênh chat" : "nội bộ";
 
   const relevance = (source: Source): number => {
     const haystack = fold(

@@ -1,14 +1,15 @@
 # AGENT.md — Working rules for the agent
 
-This repository is **Contete Agent** — a personal AI assistant and workflow orchestrator with an **agentic RAG**
+This repository is **CNB Agent** — a versatile AI assistant and workflow orchestrator with an **agentic RAG**
 knowledge store, web tools, long-term memory, and skills, operating on the web dashboard and connected chat platforms
 (Zalo personal/bot accounts and groups).
 
 ## Where things are
 
-- `backend`: the agent core (`packages/agent-core`), the agent service and its plugins (`apps/agent`),
-  `packages/secret-cipher`.
-- `connectors/zalo`: the Zalo connector, its own service (`docs/CONNECTOR-PROTOCOL.md`).
+- `backend/rust`: the Rust agent core, runtime, plugins, and HTTP server (`agent-server`).
+- `backend/apps/agent`: agent profiles (`agents/rag`, `agents/dev`) and plugin manifests/UI (`plugins/`).
+- `connectors/zalo`: the Rust Zalo connector (`rust/`), Bun personal-account bridge (`bridge/`), and admin UI (`ui/`),
+  communicating over the signed connector protocol (`docs/CONNECTOR-PROTOCOL.md`).
 - `frontend`: the dashboard (TanStack Start). Its server signs the owner in with the agent's own account
   (plugin `web`) and forwards `/agent/...` and `/connectors/<name>/...`.
 - `infra`: compose stack, Caddy, backups. Default profile of the agent: `agents/rag`.

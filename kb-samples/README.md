@@ -1,11 +1,11 @@
 # kb-samples
 
-Tài liệu Markdown mẫu (tiếng Việt, có YAML frontmatter chuẩn `doc_id`) dùng để nạp thử và kiểm chứng kho tri thức (plugin `knowledge`) của trợ lý AI cá nhân Contete Agent.
+Tài liệu Markdown mẫu (tiếng Việt, có YAML frontmatter chuẩn `doc_id`) dùng để nạp thử và kiểm chứng kho tri thức (plugin `knowledge`) của hệ thống **CNB Agent**.
 
 | Tệp | Mã tài liệu (`doc_id`) | Nội dung |
 |---|---|---|
-| `so-tay-tro-ly-ca-nhan.md` | `PA-HANDBOOK-001` | Nguyên tắc phối hợp, phân loại ưu tiên công việc, quy tắc tra cứu và ghi nhớ của trợ lý cá nhân |
-| `quy-tac-bao-cao-cong-viec.md` | `PA-REPORT-002` | Khuôn mẫu tổng hợp báo cáo ngày/tuần, quy ước tệp đính kèm và quy trình gửi vào nhóm Zalo |
+| `so-tay-cnb-agent.md` | `CNB-HANDBOOK-001` | Nguyên tắc phối hợp, phân loại ưu tiên công việc, quy tắc tra cứu và ghi nhớ của CNB Agent |
+| `quy-tac-bao-cao-cong-viec.md` | `CNB-REPORT-002` | Khuôn mẫu tổng hợp báo cáo ngày/tuần, quy ước tệp đính kèm và quy trình gửi vào nhóm Zalo |
 
 ## Cấu trúc YAML frontmatter
 
@@ -13,8 +13,8 @@ Mỗi tệp Markdown có thể khai báo phần đầu `--- ... ---` để trìn
 
 ```yaml
 ---
-doc_id: PA-HANDBOOK-001
-title: Sổ tay vận hành trợ lý AI cá nhân
+doc_id: CNB-HANDBOOK-001
+title: Sổ tay vận hành CNB Agent
 version: "1.0"
 status: active
 effective_from: 2026-01-01
@@ -32,7 +32,7 @@ Các trường thường dùng:
 
 ## Cách nạp vào kho tri thức
 
-1. Mở bảng điều khiển Web của Contete Agent và vào mục **Kho tri thức**.
+1. Mở bảng điều khiển Web của **CNB Agent** và vào mục **Kho tri thức**.
 2. Chọn **Thêm tài liệu** và tải lên một hoặc cả hai tệp `.md` trong thư mục này.
 3. Kiểm tra siêu dữ liệu được đọc từ YAML frontmatter rồi xác nhận nạp; hệ thống sẽ tự tách đoạn (chunk), lập chỉ mục từ khóa và tạo vector (nếu đã cấu hình endpoint embedding trong phần cài đặt của **Kho tri thức**).
 4. Dùng màn hình **Thử tìm kiếm** hoặc hỏi trực tiếp trên khung chat (ví dụ: *"quy trình gửi báo cáo vào nhóm Zalo như thế nào?"*) để kiểm tra `kb_search` và `kb_read`.

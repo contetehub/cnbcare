@@ -1,6 +1,6 @@
-// Ca của agent: the proactive work its plugins opened (appointment reminders, follow-ups), newest first, each with
+// Ca của agent: the proactive work its plugins opened (scheduled reminders, follow-ups), newest first, each with
 // its log on demand and, while it is live, two buttons. "Chạy ngay": the case runs at the agent's next pass instead
-// of waiting for its hour; its checks still run (hours, daily cap, the customer's silence), so it may wait again
+// of waiting for its hour; its checks still run (hours, daily cap, the user's silence), so it may wait again
 // without writing. "Gửi thử ngay" (after a confirmation): one message now, over every wait and the hours, and the
 // case stays as it was; the switch, a closed case and the person's daily cap still hold.
 import { useCallback, useEffect, useState } from "react";
@@ -133,7 +133,7 @@ export function CasesPage() {
     const ok = await confirm({
       title: `Gửi thử ca #${item.id}?`,
       message:
-        "Agent nhắn thật cho khách của ca này ngay bây giờ, kể cả ngoài giờ 8:00-20:00, rồi ca giữ nguyên như trước. Tin này tính vào số tin chủ động của khách hôm nay.",
+        "Agent nhắn thật cho người dùng của ca này ngay bây giờ, kể cả ngoài giờ 8:00-20:00, rồi ca giữ nguyên như trước. Tin này tính vào số tin chủ động của người dùng hôm nay.",
       confirmLabel: "Gửi thử",
     });
     if (!ok) return;
@@ -176,7 +176,7 @@ export function CasesPage() {
     <div className="space-y-4">
       <PageHeader
         title="Ca"
-        subtitle="Việc agent tự làm theo thời gian: nhắc lịch, chăm sóc lại. Chạy ngay cho ca chạy ở lượt quét tới thay vì chờ tới giờ; các bước kiểm vẫn chạy. Gửi thử ngay nhắn khách một tin ngay rồi ca giữ nguyên."
+        subtitle="Việc agent tự làm theo thời gian: nhắc lịch, theo dõi lại. Chạy ngay cho ca chạy ở lượt quét tới thay vì chờ tới giờ; các bước kiểm vẫn chạy. Gửi thử ngay nhắn người dùng một tin ngay rồi ca giữ nguyên."
         aside={
           <Button variant="secondary" busy={busy === "reload"} onClick={reload}>
             Tải lại
@@ -191,8 +191,8 @@ export function CasesPage() {
         {cases.length === 0 ? (
           <Empty>
             Chưa có ca nào. Ca mở khi plugin cần làm việc chủ động (ví dụ agent vừa trả lời một
-            khách trên kênh được chăm sóc lại). Ca chỉ chạy khi "Bật ca chủ động" ở trang Cài đặt
-            đang bật.
+            người dùng trên kênh được theo dõi lại). Ca chỉ chạy khi "Bật ca chủ động" ở trang Cài
+            đặt đang bật.
           </Empty>
         ) : (
           <ul aria-label="Danh sách ca" className="divide-y divide-line">

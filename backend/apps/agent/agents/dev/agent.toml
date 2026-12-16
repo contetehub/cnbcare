@@ -1,14 +1,19 @@
-# Development agent. Secrets never go here: the model's API key is set on the dashboard (or `agent model set
-# --ask-key`) and stored encrypted in the database; the model and base URL set there override [model].
+# Development profile for CNB Agent. Secrets never go here: the model's API key is set on the dashboard (or
+# `agent model set --ask-key`) and stored encrypted in the database; the model and base URL set there override [model].
 # Who the agent is lives in SOUL.md, how it works in AGENTS.md; the agent can read those files but never change
 # them. Its skills live in the database (plugin skills).
 
 [agent]
 name = "dev"
-tools = ["get_datetime"]
+tools = ["get_datetime", "web_search", "web_fetch"]
 timezone = "Asia/Ho_Chi_Minh"
 # sent through a chat channel when a turn fails (model down, bad key); empty sends nothing
-failure_reply = "Sorry, I cannot answer right now. Please try again in a few minutes."
+failure_reply = "Xin lỗi, hiện tôi chưa trả lời được. Bạn vui lòng thử lại sau ít phút."
+
+[agent.variables]
+# filled into {{...}} of SOUL.md and AGENTS.md when the profile loads
+assistant_name = "CNB Agent"
+owner_title = "bạn"
 
 [prompt]
 # session sections form the frozen system prompt; turn/step sections go in the per-request context block

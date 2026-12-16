@@ -2,9 +2,9 @@
 //! here shows at once, one made elsewhere within `refresh_s`), the prompt section that gives each
 //! question the rules, persona and skills index of its channel, and the tools `skill_list`,
 //! `skill_view` and `skill_search`. When the agent's profile sets `agent_writes` it also gets
-//! `skill_write` and `skill_patch`: the skills it writes are active at once (staff archive one on
+//! `skill_write` and `skill_patch`: the skills it writes are active at once (administrators archive one on
 //! the page if it is wrong) and, written on a channel of a chat plugin, bind to that channel only
-//! (elsewhere, the whole agent). It never changes an item staff wrote.
+//! (elsewhere, the whole agent). It never changes an item administrators wrote.
 //!
 //! The prompt section is a turn section, not a frozen session one: a Zalo chat lives for months,
 //! and a skill added on the page must reach it on the next question. It only reads memory (a

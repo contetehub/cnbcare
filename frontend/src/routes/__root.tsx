@@ -23,17 +23,17 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Contete Agent" },
+      { title: "CNB Agent" },
       {
         name: "description",
-        content: "Bảng điều khiển của Contete Agent",
+        content: "Bảng điều khiển của CNB Agent",
       },
       { name: "theme-color", content: "#0b4f94" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "icon", href: "/contete-logo.png" },
-      { rel: "apple-touch-icon", href: "/contete-logo.png" },
+      { rel: "icon", type: "image/svg+xml", href: "/cnb-icon.svg" },
+      { rel: "apple-touch-icon", href: "/cnb-icon.svg" },
     ],
     scripts: [{ children: THEME_BOOTSTRAP }],
   }),

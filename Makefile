@@ -2,6 +2,7 @@
 # Windows without make: run the commands of each recipe by hand (they are plain cargo/bun/docker calls).
 
 BACKEND := backend/rust
+ZALO_RUST := connectors/zalo/rust
 FRONTEND := frontend
 COMPOSE := docker compose -f infra/docker-compose.yml --env-file infra/.env
 # Behind the Caddy reverse proxy: the override stops the frontend from publishing its port (infra/README.md).
@@ -16,7 +17,7 @@ help:
 	@echo "setup       fetch Rust (cargo) and install frontend (bun) dependencies"
 	@echo "lint        cargo fmt --check + cargo clippy"
 	@echo "format      cargo fmt"
-	@echo "typecheck   cargo check (backend) and tsc (frontend)"
+	@echo "typecheck   cargo check (backend, zalo) and tsc (frontend)"
 	@echo "infra-secrets  create infra/.env with random secrets (refuses to overwrite)"
 	@echo "infra-config   docker compose config (default, and proxy with the override; uses infra/.env or a throwaway one)"
 	@echo "up / down      start / stop postgres, agent-migrate, agent, egress, zalo, frontend"
@@ -26,17 +27,22 @@ help:
 
 setup:
 	cd $(BACKEND) && cargo fetch
+	cd $(ZALO_RUST) && cargo fetch
 	cd $(FRONTEND) && bun install
 
 lint:
 	cd $(BACKEND) && cargo fmt --all -- --check
 	cd $(BACKEND) && cargo clippy --workspace -- -D warnings
+	cd $(ZALO_RUST) && cargo fmt --all -- --check
+	cd $(ZALO_RUST) && cargo clippy --workspace -- -D warnings
 
 format:
 	cd $(BACKEND) && cargo fmt --all
+	cd $(ZALO_RUST) && cargo fmt --all
 
 typecheck:
 	cd $(BACKEND) && cargo check --workspace
+	cd $(ZALO_RUST) && cargo check --workspace
 	cd $(FRONTEND) && bun run check:types
 
 infra-secrets:
@@ -82,4 +88,5 @@ restore-verify:
 
 clean:
 	cd $(BACKEND) && cargo clean
+	cd $(ZALO_RUST) && cargo clean
 	rm -rf $(FRONTEND)/node_modules

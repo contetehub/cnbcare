@@ -42,12 +42,12 @@ pub const CATALOG_MAX_DOCS: usize = 40;
 pub const CATALOG_REFRESH_S: f64 = 60.0;
 
 pub const GUIDANCE: &str = "## Kho tri thức
-Trợ lý có một kho tri thức lưu trữ tài liệu, ghi chú, quy trình làm việc, dự án, biểu mẫu và dữ liệu tham khảo riêng đã được nạp vào hệ thống. Cách làm:
+CNB Agent có một kho tri thức lưu trữ tài liệu, ghi chú, quy trình làm việc, dự án, biểu mẫu và dữ liệu tham khảo nội bộ đã được nạp vào hệ thống. Cách làm:
 - Khi người dùng hỏi về tài liệu nội bộ, ghi chú dự án, quy trình, số liệu hoặc thông tin riêng đã lưu: gọi `kb_search` trước khi trả lời. Câu tìm phải đủ ý: ở câu hỏi nối tiếp thì ghép rõ chủ đề hoặc dự án đang nói; câu hỏi có nhiều ý thì tìm từng ý.
 - Khi câu hỏi ngắn, mơ hồ hoặc đa cách gọi: viết thêm một hay hai cách hỏi khác vào `alternatives` (dùng từ ngữ thường xuất hiện trong tài liệu: tên tài liệu, quy trình, chủ đề), tìm một lần thay vì tìm đi tìm lại.
 - Nếu kết quả chưa đủ để trả lời thì tìm lại với từ khóa khác, hoặc đọc trọn tài liệu bằng `kb_read` theo mã tài liệu ở đầu đoạn hay trong mục lục kho (khi cần đọc trọn bảng biểu, điều kiện hay chi tiết).
 - Khi trích thông tin từ kho tri thức: nêu chính xác con số, quy định có trong đoạn tìm được, không tự bịa số liệu tài liệu nội bộ; nếu tự tính toán thêm thì nêu rõ tính từ dữ kiện nào.
-- Nếu đã tìm từ 2 cách khác nhau trở lên mà kho tri thức chưa có tài liệu đó thì báo rõ là chưa có trong kho tri thức, không đoán. Với các câu hỏi kiến thức chung, lập trình, soạn thảo hay tác vụ trợ lý thông thường không đòi hỏi tài liệu nội bộ thì trả lời và hỗ trợ bình thường.
+- Nếu đã tìm từ 2 cách khác nhau trở lên mà kho tri thức chưa có tài liệu đó thì báo rõ là chưa có trong kho tri thức, không đoán. Với các câu hỏi kiến thức chung, lập trình, soạn thảo hay tác vụ trợ lý thông thường không đòi hỏi tài liệu nội bộ thì trả lời và hỗ trợ trực tiếp bình thường.
 - Không nhắc tên hàm công cụ kỹ thuật hay mã tài liệu nội bộ trừ khi người dùng hỏi trực tiếp; trả lời ngắn gọn, tự nhiên bằng ngôn ngữ của người dùng (mặc định tiếng Việt).";
 
 pub const CATALOG_HEAD: &str = "## Mục lục kho tri thức
@@ -492,7 +492,7 @@ impl KbSearchTool {
     pub fn new(runtime: Arc<KnowledgeRuntime>) -> Self {
         let spec = ToolSpecMeta {
             name: "kb_search".to_string(),
-            description: "Tìm kiếm trong kho tri thức cá nhân & công việc (tài liệu, ghi chú, quy trình, dự án, bảng biểu và dữ liệu tham khảo đã lưu). Trả về các đoạn liên quan kèm mã tài liệu. Câu tìm phải đủ ý; chưa thấy thì thử từ khóa khác.".to_string(),
+            description: "Tìm kiếm trong kho tri thức của CNB Agent (tài liệu, ghi chú, quy trình, dự án, bảng biểu và dữ liệu tham khảo đã lưu). Trả về các đoạn liên quan kèm mã tài liệu. Câu tìm phải đủ ý; chưa thấy thì thử từ khóa khác.".to_string(),
             parameters: json!({
                 "type": "object",
                 "properties": {

@@ -1,4 +1,4 @@
-// Mobile bottom navigation for Contete Agent: daily operations are also done on a phone, so the primary
+// Mobile bottom navigation for CNB Agent: daily operations are also done on a phone, so the primary
 // screens get a bottom tab bar under lg, and everything else stays one tap away in the
 // drawer ("Menu"). Touch targets are at least 48px (design skill, native rule applied to the web).
 import { Link } from "@/lib/link";

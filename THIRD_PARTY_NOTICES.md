@@ -1,20 +1,20 @@
 # Third-party notices
 
-Contete Agent is a derivative work of two MIT-licensed projects. Their copyright notices and
+CNB Agent is a derivative work of two MIT-licensed projects. Their copyright notices and
 permission notices are reproduced below as the MIT license requires. Nothing in this repository adds any
 restriction on top of them.
 
 ## 1. zalo-agent (derivative work)
 
 * Source: https://github.com/vuhai2002/zalo-agent, version 0.3.1, commit `bf154de68335e73073c2b6913c731be22ca3d0e6`.
-* Relationship: the Python backend under `backend/apps/api/contete/` is a module-by-module
+* Relationship: the Python backend under `backend/apps/agent/` is a module-by-module
   translation of the TypeScript `src/` of zalo-agent (channels, middleware, agent loop, persona, tools,
   conversation and memory, knowledge base, scheduler, MCP client, token accounting, configuration) and the
   Next.js frontend under `frontend/` re-implements the features of its React dashboard (`web/`).
   Constants, thresholds and the reasoning in the comments are kept; every translated file starts with
   `# ported from: src/<path>.ts` and the mapping of every upstream file is in `docs/PORT-MAP.md`.
 * Changes: TypeScript to Python, SQLite to PostgreSQL (pgvector added), Vercel AI SDK to the `openai` SDK
-  with a hand-written tool loop, Hono/Vite to FastAPI/Next.js, a clinic CRM and policy profiles added.
+  with a hand-written tool loop, Hono/Vite to FastAPI/Next.js, and modular plugins and policy profiles added.
   The upstream repository is not modified.
 
 ```text

@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Contete design tokens (exported from tokens.css)",
+  "title": "CNB Agent design tokens (exported from tokens.css)",
   "type": "object",
   "required": [
     "$schema",

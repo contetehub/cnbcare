@@ -1,5 +1,5 @@
 ---
-doc_id: PA-REPORT-002
+doc_id: CNB-REPORT-002
 title: Quy tắc tổng hợp và gửi báo cáo công việc
 version: "1.0"
 status: active
@@ -9,7 +9,7 @@ ingest_role: kb
 
 # Quy tắc tổng hợp và gửi báo cáo công việc
 
-Tài liệu mẫu quy định bố cục báo cáo định kỳ, định dạng tệp đính kèm và quy trình gửi thông báo vào nhóm Zalo.
+Tài liệu mẫu của **CNB Agent** quy định bố cục báo cáo định kỳ, định dạng tệp đính kèm và quy trình gửi thông báo vào nhóm Zalo.
 
 ## Bố cục báo cáo ngày và tuần
 
@@ -28,8 +28,8 @@ Mỗi bản tổng hợp tiến độ nên giữ ngắn gọn trong 4 mục cố
 
 ## Quy trình gửi báo cáo vào nhóm Zalo
 
-Trước khi gửi bất kỳ thông báo hay báo cáo nào vào nhóm chat Zalo, trợ lý thực hiện đúng 3 bước:
+Trước khi gửi bất kỳ thông báo hay báo cáo nào vào nhóm chat Zalo, **CNB Agent** thực hiện đúng 3 bước:
 
-1. **Xác định đúng nhóm nhận**: Gọi `zalo_list_groups` để tra cứu danh sách nhóm hiện có và đối chiếu chính xác tên nhóm, chủ đề cùng `thread_id`. Nếu có nhiều nhóm trùng tên gần giống, kiểm tra lại với chủ hệ thống trước khi gửi.
+1. **Xác định đúng nhóm nhận**: Gọi `zalo_list_groups` để tra cứu danh sách nhóm hiện có và đối chiếu chính xác tên nhóm, chủ đề cùng `thread_id`. Nếu có nhiều nhóm trùng tên gần giống, kiểm tra lại với người dùng trước khi gửi.
 2. **Định dạng tin nhắn thân thiện điện thoại**: Tóm tắt nội dung ngắn gọn theo đoạn hoặc gạch đầu dòng đơn giản; không dùng tiêu đề Markdown (`#`, `##`) và không dán bảng Markdown nhiều cột vào khung chat.
-3. **Gửi tin và đính kèm tệp**: Gọi `zalo_send_group_message` với đúng `thread_id`, phần tóm tắt rõ ý và tệp đính kèm cần thiết, sau đó xác nhận lại tên nhóm và thời điểm đã gửi cho chủ hệ thống.
+3. **Gửi tin và đính kèm tệp**: Gọi `zalo_send_group_message` với đúng `thread_id`, phần tóm tắt rõ ý và tệp đính kèm cần thiết, sau đó xác nhận lại tên nhóm và thời điểm đã gửi cho người dùng.

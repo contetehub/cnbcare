@@ -1,7 +1,8 @@
-# The default agent of this stack: a personal AI assistant with an agentic RAG knowledge store on the web console and
-# on the chat platforms its connectors bring. The owner signs in on the dashboard with the account of plugin `web`
-# (created on the first sign-in); the dashboard's server keeps that login in an httpOnly cookie and calls this agent
-# with it. Secrets never go here: the model's API key is set on the dashboard and stored encrypted in the database.
+# The default CNB Agent profile of this stack: a versatile AI assistant with an agentic RAG knowledge store on the
+# web console and on the chat platforms its connectors bring. The owner signs in on the dashboard with the account of
+# plugin `web` (created on the first sign-in); the dashboard's server keeps that login in an httpOnly cookie and calls
+# this agent with it. Secrets never go here: the model's API key is set on the dashboard and stored encrypted in the
+# database.
 
 [agent]
 name = "rag"
@@ -11,7 +12,7 @@ failure_reply = "Xin lỗi, hiện tôi chưa trả lời được. Bạn vui l�
 
 [agent.variables]
 # filled into {{...}} of SOUL.md and AGENTS.md when the profile loads
-assistant_name = "Trợ lý AI"
+assistant_name = "CNB Agent"
 owner_title = "bạn"
 
 [prompt]

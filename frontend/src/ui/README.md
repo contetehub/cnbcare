@@ -1,4 +1,4 @@
-# Contete Agent UI
+# CNB Agent UI
 
 The dashboard shares design tokens and components from `src/ui`.
 

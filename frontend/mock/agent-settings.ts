@@ -1,18 +1,18 @@
 // The fake agent's own settings and tool switches (`/v1/admin/settings`, `/v1/admin/tools`), kept in memory the way
 // the backend keeps them in its table: a value sets a field and flips its source to "db", null gives it back to the
-// profile, `variables` holds only the values an admin changed. FICTIONAL profile. Not in the clinic contract.
+// profile, `variables` holds only the values an admin changed. FICTIONAL profile. Not in the host API contract.
 import { NUMBER_FIELDS, NUMBER_SPECS } from "../src/lib/agent/agent-settings";
 import { type Reply, type Router, bodyOf } from "./core";
 
 const PROFILE = {
   timezone: "Asia/Ho_Chi_Minh",
   failure_reply: "Xin lỗi, hệ thống đang bận. Nhân viên sẽ liên hệ lại với bạn sớm.",
-  variables: { clinic_name: "Phòng khám Pema (dữ liệu mẫu)", tone: "lịch sự, ngắn gọn" } as Record<
+  variables: { org_name: "CNB Agent (dữ liệu mẫu)", tone: "lịch sự, ngắn gọn" } as Record<
     string,
     string
   >,
-  persona: "Bạn là trợ lý của {{clinic_name}}. Luôn trả lời {{tone}}.",
-  rules: "Không chẩn đoán bệnh. Chuyển câu hỏi y khoa cho bác sĩ của {{clinic_name}}.",
+  persona: "Bạn là trợ lý CNB Agent của {{org_name}}. Luôn trả lời {{tone}}.",
+  rules: "Chỉ trả lời dựa trên tài liệu đã duyệt. Chuyển câu hỏi ngoài phạm vi cho chuyên viên của {{org_name}}.",
   memory_enabled: true,
   memory_agent_chars: 2200,
   memory_user_chars: 1400,
@@ -56,7 +56,7 @@ const TOOLS = [
   },
   {
     name: "kb_search",
-    description: "Search the knowledge store for approved clinic documents.",
+    description: "Search the knowledge store for approved documents.",
     source: "plugin",
     default: true,
   },
@@ -68,7 +68,7 @@ const TOOLS = [
   },
   {
     name: "zalo_send_message",
-    description: "Send a message through a clinic Zalo account.",
+    description: "Send a message through a connected Zalo account.",
     source: "plugin",
     default: true,
   },
@@ -79,7 +79,7 @@ const MEMORY_TOOL = {
   source: "core",
 } as const;
 
-const ADMIN = "owner@contete.test";
+const ADMIN = "owner@cnb.test";
 const FILLED = /\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g;
 const VARIABLE_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 const SCALAR_NAMES = [...Object.keys(PROFILE).filter((name) => name !== "variables")];

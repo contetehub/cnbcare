@@ -64,7 +64,7 @@ export const NUMBER_SPECS: Record<NumberField, NumberSpec> = {
     max: 20,
     integer: true,
     label: "Tin chủ động tối đa mỗi người mỗi ngày",
-    hint: "Tính chung cho mọi ca (nhắc lịch, chăm sóc lại). Hết chỗ thì ca chờ sang ngày.",
+    hint: "Tính chung cho mọi ca (nhắc lịch, theo dõi lại). Hết chỗ thì ca chờ sang ngày.",
   },
   tokens_per_session_per_day: {
     min: 10_000,
