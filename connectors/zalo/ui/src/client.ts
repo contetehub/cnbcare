@@ -9,6 +9,7 @@ import type {
   Friend,
   FriendRequest,
   Group,
+  GroupMetaUpdate,
   OaKeys,
   QrStatus,
   ReactionIcon,
@@ -52,6 +53,9 @@ export const zalo = {
     api.get<Record<string, string>>(`${BASE}/contacts/names${query({ account_id: account, ids: ids.join(",") })}`),
   deleteContact: (account: string, user: string) => api.del<void>(`${BASE}/contacts/${id(account)}/${id(user)}`),
   groups: (account?: string) => api.get<Group[]>(`${BASE}/groups${query({ account_id: account })}`),
+  syncGroups: (account?: string) => api.post<Group[]>(`${BASE}/groups/sync${query({ account_id: account })}`),
+  updateGroup: (account: string, threadId: string, body: GroupMetaUpdate) =>
+    api.patch<Group>(`${BASE}/groups/${id(account)}/${id(threadId)}`, body),
 };
 
 const SKILLS = "/v1/plugins/skills";

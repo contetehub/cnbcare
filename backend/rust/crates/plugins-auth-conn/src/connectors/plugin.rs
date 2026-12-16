@@ -382,6 +382,19 @@ impl ConnectorsState {
             .cloned()
     }
 
+    pub fn channels_for_connector(&self, connector: &str) -> Vec<Arc<ConnectorChannel>> {
+        let mut matched: Vec<Arc<ConnectorChannel>> = self
+            .channels
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .filter(|ch| ch.settings_snapshot().connector == connector)
+            .cloned()
+            .collect();
+        matched.sort_by(|a, b| a.name().cmp(b.name()));
+        matched
+    }
+
     pub fn channel_of(&self, connector: &str, name: &str) -> Option<Arc<ConnectorChannel>> {
         let found = self.channel_by_name(name)?;
         if found.settings_snapshot().connector == connector {

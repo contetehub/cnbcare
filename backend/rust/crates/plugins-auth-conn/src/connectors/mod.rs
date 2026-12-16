@@ -5,6 +5,7 @@ pub mod channel;
 pub mod plugin;
 pub mod routes;
 pub mod signing;
+pub mod tools;
 
 use std::sync::Arc;
 
@@ -39,6 +40,7 @@ impl AgentPlugin for ConnectorsPlugin {
         let mut bundle = PluginBundle::default();
         bundle.admin_routes = Some(routes::connector_admin_routes(state.clone()));
         bundle.hook_routes = Some(routes::connector_hook_routes(state.clone()));
+        bundle.tools.extend(tools::connector_tools(state.clone()));
         bundle
             .turn_sections
             .push(Arc::new(ChannelRulesSection::new(state.clone())));

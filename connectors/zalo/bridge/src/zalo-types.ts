@@ -33,6 +33,7 @@ export type ZaloApi = Pick<
   | "acceptFriendRequest"
   | "rejectFriendRequest"
   | "getGroupInfo"
+  | "getAllGroups"
 > & { listener: ListenerPort };
 
 /** What the API gives `start` and what `credential_updated` carries. Secret: never log, never write to disk. */

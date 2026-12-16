@@ -126,6 +126,58 @@ impl ConnectorChannel {
         }
     }
 
+    /// Sends a signed JSON `POST` request to a connector callback route (e.g. `/groups`, `/send`)
+    /// and returns the parsed JSON response on HTTP 200.
+    pub async fn query_connector(
+        &self,
+        route: &str,
+        payload: &Value,
+    ) -> Result<Value, ChannelSendError> {
+        let settings = self.settings_snapshot();
+        let Some(key) = self.key_lookup.key(&settings.connector).await else {
+            return Err(ChannelSendError::permanent(
+                "the connector's key is revoked",
+            ));
+        };
+
+        let body = serde_json::to_vec(payload).map_err(|err| {
+            ChannelSendError::permanent(format!("failed to serialize connector payload: {err}"))
+        })?;
+
+        let response = self
+            .post(&settings, route, &key, body, SEND_TIMEOUT_S)
+            .await?;
+        let status = response.status();
+        if status.as_u16() == 200 {
+            return response.json::<Value>().await.map_err(|err| {
+                ChannelSendError::permanent(format!("invalid JSON response from connector: {err}"))
+            });
+        }
+
+        Err(response_to_send_error(status, response).await)
+    }
+
+    /// Sends a proactive outbound message via `POST /send` using a caller-supplied `delivery_id`
+    /// so repeated proactive deliveries on the same day are not deduplicated by content hash.
+    pub async fn send_proactive_message(
+        &self,
+        delivery_id: &str,
+        conversation_id: &str,
+        text: &str,
+        metadata: BTreeMap<String, String>,
+    ) -> Result<Value, ChannelSendError> {
+        let payload = json!({
+            "delivery_id": delivery_id,
+            "channel": self.name,
+            "conversation_id": conversation_id,
+            "user_id": Value::Null,
+            "reply_to": Value::Null,
+            "text": text,
+            "metadata": metadata,
+        });
+        self.query_connector("/send", &payload).await
+    }
+
     async fn post(
         &self,
         settings: &ChannelSettings,
@@ -211,30 +263,7 @@ impl ChannelAdapter for ConnectorChannel {
             return Ok(());
         }
 
-        let detail = parse_error_body(response).await;
-        let raw_text = detail
-            .get("error")
-            .and_then(|v| v.as_str())
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-            .unwrap_or_else(|| format!("HTTP {}", status.as_u16()));
-        let text: String = raw_text.chars().take(MAX_ERROR_CHARS).collect();
-
-        let code = status.as_u16();
-        let retryable = code == 429
-            || code == 503
-            || (code >= 500 && detail.get("retryable").and_then(|v| v.as_bool()) != Some(false));
-        let retry_after_s = if retryable {
-            detail.get("retry_after_s").and_then(|v| v.as_f64())
-        } else {
-            None
-        };
-
-        if retryable {
-            Err(ChannelSendError::retryable(text, retry_after_s))
-        } else {
-            Err(ChannelSendError::permanent(text))
-        }
+        Err(response_to_send_error(status, response).await)
     }
 
     async fn typing(
@@ -274,6 +303,36 @@ impl ChannelAdapter for ConnectorChannel {
 
     fn listens_to(&self, _conversation_id: &str, metadata: &BTreeMap<String, String>) -> bool {
         metadata.get("observe").is_some_and(|v| v == "1")
+    }
+}
+
+async fn response_to_send_error(
+    status: reqwest::StatusCode,
+    response: reqwest::Response,
+) -> ChannelSendError {
+    let detail = parse_error_body(response).await;
+    let raw_text = detail
+        .get("error")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("HTTP {}", status.as_u16()));
+    let text: String = raw_text.chars().take(MAX_ERROR_CHARS).collect();
+
+    let code = status.as_u16();
+    let retryable = code == 429
+        || code == 503
+        || (code >= 500 && detail.get("retryable").and_then(|v| v.as_bool()) != Some(false));
+    let retry_after_s = if retryable {
+        detail.get("retry_after_s").and_then(|v| v.as_f64())
+    } else {
+        None
+    };
+
+    if retryable {
+        ChannelSendError::retryable(text, retry_after_s)
+    } else {
+        ChannelSendError::permanent(text)
     }
 }
 

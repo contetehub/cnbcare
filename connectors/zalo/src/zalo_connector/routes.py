@@ -37,6 +37,7 @@ from .models import (
     FriendDecision,
     FriendOut,
     FriendRequestOut,
+    GroupMetaUpdate,
     GroupOut,
     OaKeysSet,
     QrLoginState,
@@ -295,6 +296,30 @@ def directory_routes(service: ZaloService) -> APIRouter:
     @router.get("/groups")
     async def list_groups(account_id: AccountFilter = None) -> list[GroupOut]:
         return await service.groups.list(account_id)
+
+    @router.post("/groups/sync")
+    async def sync_groups(account_id: AccountFilter = None) -> list[GroupOut]:
+        try:
+            return await service.sync_groups(account_id)
+        except LookupError:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Tài khoản chưa chạy hoặc là kênh bot") from None
+        except ZaloBridgeError as err:
+            logger.warning("groups of %s not synced (%s)", account_id or "all", err.kind)
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE, "Không đồng bộ được danh sách nhóm từ Zalo"
+            ) from None
+
+    @router.patch("/groups/{account_id}/{thread_id}")
+    async def update_group_meta(account_id: AccountId, thread_id: ZaloId, body: GroupMetaUpdate) -> GroupOut:
+        updated = await service.groups.update_meta(
+            account_id,
+            thread_id,
+            description=body.description,
+            report_enabled=body.report_enabled,
+        )
+        if updated is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Nhóm không tồn tại")
+        return updated
 
     return router
 

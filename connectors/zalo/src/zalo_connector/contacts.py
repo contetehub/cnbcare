@@ -93,22 +93,94 @@ class ContactBook:
         return found[offset : offset + limit]
 
 
+def _parse_group_record(value: Any) -> tuple[str, str, bool]:
+    if isinstance(value, str):
+        return (value, "", False)
+    if isinstance(value, Mapping):
+        record = cast(Mapping[str, Any], value)
+        return (
+            str(record.get("name") or ""),
+            str(record.get("description") or ""),
+            bool(record.get("report_enabled", False)),
+        )
+    return ("", "", False)
+
+
 class GroupNames:
     def __init__(self, storage: Store) -> None:
         self._storage = storage
 
     async def get(self, account_id: str, thread_id: str) -> str | None:
         value = await self._storage.get(f"{GROUP}{account_id}:{thread_id}")
-        return value if isinstance(value, str) else None
+        name, _, _ = _parse_group_record(value)
+        return name if name else None
 
-    async def set(self, account_id: str, thread_id: str, name: str) -> None:
-        await self._storage.put(f"{GROUP}{account_id}:{thread_id}", name)
+    async def set(
+        self, account_id: str, thread_id: str, name: str, *, description_hint: str = ""
+    ) -> None:
+        key = f"{GROUP}{account_id}:{thread_id}"
+        existing = await self._storage.get(key)
+        existing_name, existing_desc, existing_enabled = _parse_group_record(existing)
+        final_name = name.strip() or existing_name
+        hint = description_hint.strip()
+        final_desc = existing_desc if existing_desc else (hint[:500] if hint else "")
+        await self._storage.put(
+            key,
+            {
+                "name": final_name,
+                "description": final_desc,
+                "report_enabled": existing_enabled,
+            },
+        )
 
-    async def list(self, account_id: str | None = None) -> list[GroupOut]:
+    async def update_meta(
+        self,
+        account_id: str,
+        thread_id: str,
+        *,
+        description: str | None = None,
+        report_enabled: bool | None = None,
+    ) -> GroupOut | None:
+        key = f"{GROUP}{account_id}:{thread_id}"
+        existing = await self._storage.get(key)
+        if existing is None:
+            return None
+        name, existing_desc, existing_enabled = _parse_group_record(existing)
+        final_desc = description.strip()[:500] if description is not None else existing_desc
+        final_enabled = report_enabled if report_enabled is not None else existing_enabled
+        await self._storage.put(
+            key,
+            {
+                "name": name,
+                "description": final_desc,
+                "report_enabled": final_enabled,
+            },
+        )
+        return GroupOut(
+            account_id=account_id,
+            thread_id=thread_id,
+            name=name,
+            description=final_desc,
+            report_enabled=final_enabled,
+        )
+
+    async def list(self, account_id: str | None = None, *, report_only: bool = False) -> list[GroupOut]:
         out: list[GroupOut] = []
         for key, value in await self._storage.list(_prefix(GROUP, account_id)):
             owner, thread_id = _split(key, GROUP)
-            out.append(GroupOut(account_id=owner, thread_id=thread_id, name=str(value)))
+            name, description, report_enabled = _parse_group_record(value)
+            if report_only and not report_enabled:
+                continue
+            out.append(
+                GroupOut(
+                    account_id=owner,
+                    thread_id=thread_id,
+                    name=name,
+                    description=description,
+                    report_enabled=report_enabled,
+                )
+            )
+        out.sort(key=lambda g: (0 if g.name else 1, g.name.casefold(), g.thread_id))
         return out
 
 

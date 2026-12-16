@@ -74,6 +74,13 @@ export interface Group {
   account_id: string;
   thread_id: string;
   name: string;
+  description?: string;
+  report_enabled?: boolean;
+}
+
+export interface GroupMetaUpdate {
+  description?: string;
+  report_enabled?: boolean;
 }
 
 export interface FriendRequest {

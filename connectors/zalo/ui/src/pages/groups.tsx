@@ -6,12 +6,13 @@ import { toggledIds } from "../logic";
 import { PagingProvider, usePaged } from "../paging";
 import { AccountPicker, useAccounts } from "../parts";
 import { ui } from "../sdk";
-import type { Account, Group } from "../types";
+import type { Account, Group, GroupMetaUpdate } from "../types";
 
 export function GroupsPage() {
   const { accounts, error: accountsError, reload: reloadAccounts } = useAccounts();
   const [accountId, setAccountId] = useState("");
   const [groups, setGroups] = useState<Group[] | null>(null);
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -24,6 +25,19 @@ export function GroupsPage() {
       stale = true;
     };
   }, [accountId]);
+
+  async function handleSync() {
+    setSyncing(true);
+    try {
+      const fresh = await zalo.syncGroups(accountId || undefined);
+      setGroups(fresh);
+      setError("");
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   async function listen(account: Account, threadId: string, listening: boolean) {
     try {
@@ -50,14 +64,36 @@ export function GroupsPage() {
     }
   }
 
+  async function updateGroupMeta(group: Group, body: GroupMetaUpdate) {
+    try {
+      const updated = await zalo.updateGroup(group.account_id, group.thread_id, body);
+      setGroups((prev) =>
+        prev
+          ? prev.map((item) =>
+              item.account_id === group.account_id && item.thread_id === group.thread_id ? updated : item,
+            )
+          : prev,
+      );
+      setError("");
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+
   const byId = new Map((accounts ?? []).map((a) => [a.id, a]));
   const listened = (groups ?? []).filter((g) => byId.get(g.account_id)?.listen_group_ids.includes(g.thread_id)).length;
+  const reportEnabledCount = (groups ?? []).filter((g) => Boolean(g.report_enabled)).length;
   return (
     <PagingProvider>
       <div>
         <ui.PageHeader
           title="Nhóm Zalo"
-          subtitle="Hai việc riêng cho mỗi nhóm: lắng nghe (agent ghi nhớ tin của nhóm) và, với tài khoản đặt 'chỉ trả lời nhóm trong danh sách', cho phép trả lời. Nhóm mới luôn tắt cho tới khi bạn bật."
+          subtitle="Quản lý từng nhóm: lắng nghe (agent ghi nhớ tin của nhóm), cho phép trả lời (với tài khoản đặt 'chỉ trả lời nhóm trong danh sách'), nhận báo cáo AI và mô tả chủ đề nhóm."
+          aside={
+            <ui.Button variant="secondary" busy={syncing} onClick={() => void handleSync()}>
+              Đồng bộ nhóm từ Zalo
+            </ui.Button>
+          }
         />
         {(error || accountsError) && <ui.Notice tone="danger">{error || accountsError}</ui.Notice>}
         <div className="mb-4 sm:max-w-sm">
@@ -65,16 +101,27 @@ export function GroupsPage() {
         </div>
         <ui.Card>
           {groups?.length === 0 && (
-            <ui.Empty>Chưa có nhóm nào. Một nhóm hiện ở đây sau tin nhắn đầu tiên của nhóm đó.</ui.Empty>
+            <ui.Empty>
+              Chưa có nhóm nào. Bấm "Đồng bộ nhóm từ Zalo" ngay sau khi tài khoản cá nhân đã đăng nhập QR, hoặc chờ tin
+              nhắn đầu tiên của nhóm đó.
+            </ui.Empty>
           )}
           {groups !== null && groups.length > 0 && (
-            <GroupList groups={groups} scope={accountId} byId={byId} onListen={listen} onAllow={allow} />
+            <GroupList
+              groups={groups}
+              scope={accountId}
+              byId={byId}
+              onListen={listen}
+              onAllow={allow}
+              onUpdateMeta={updateGroupMeta}
+            />
           )}
         </ui.Card>
         {groups !== null && groups.length > 0 && (
           <p className="mt-3 text-label text-ink-soft">
-            Đang nghe {listened}/{groups.length} nhóm. Nhóm tắt: tin không được lưu. Việc trả lời theo cài đặt của tài
-            khoản: mọi nhóm, hoặc chỉ nhóm được bật "Cho trả lời".
+            Đang nghe {listened}/{groups.length} nhóm · Nhận báo cáo AI {reportEnabledCount}/{groups.length} nhóm. Nhóm
+            tắt: tin không được lưu. Việc trả lời theo cài đặt của tài khoản: mọi nhóm, hoặc chỉ nhóm được bật "Cho trả
+            lời".
           </p>
         )}
       </div>
@@ -89,12 +136,14 @@ function GroupList({
   byId,
   onListen,
   onAllow,
+  onUpdateMeta,
 }: {
   groups: readonly Group[];
   scope: string;
   byId: ReadonlyMap<string, Account>;
   onListen: (account: Account, threadId: string, listening: boolean) => Promise<void>;
   onAllow: (account: Account, threadId: string, allowed: boolean) => Promise<void>;
+  onUpdateMeta: (group: Group, body: GroupMetaUpdate) => Promise<void>;
 }) {
   const { shown, hasNext, endRef } = usePaged(["groups-page", scope], groups);
   return (
@@ -107,6 +156,7 @@ function GroupList({
             account={byId.get(g.account_id)}
             onListen={onListen}
             onAllow={onAllow}
+            onUpdateMeta={onUpdateMeta}
           />
         ))}
       </ul>
@@ -124,24 +174,59 @@ function GroupRow({
   account,
   onListen,
   onAllow,
+  onUpdateMeta,
 }: {
   group: Group;
   account: Account | undefined;
   onListen: (account: Account, threadId: string, listening: boolean) => Promise<void>;
   onAllow: (account: Account, threadId: string, allowed: boolean) => Promise<void>;
+  onUpdateMeta: (group: Group, body: GroupMetaUpdate) => Promise<void>;
 }) {
   const name = group.name || "(không tên)";
+  const reportEnabled = Boolean(group.report_enabled);
+  const [draftDesc, setDraftDesc] = useState(group.description ?? "");
+  const [savingDesc, setSavingDesc] = useState(false);
+  const [togglingReport, setTogglingReport] = useState(false);
+
+  useEffect(() => {
+    setDraftDesc(group.description ?? "");
+  }, [group.description]);
+
+  const descUnchanged = draftDesc.trim() === (group.description ?? "").trim();
+
+  async function handleToggleReport(next: boolean) {
+    setTogglingReport(true);
+    try {
+      await onUpdateMeta(group, { report_enabled: next });
+    } finally {
+      setTogglingReport(false);
+    }
+  }
+
+  async function handleSaveDesc() {
+    if (descUnchanged || savingDesc) return;
+    setSavingDesc(true);
+    try {
+      await onUpdateMeta(group, { description: draftDesc.trim() });
+    } finally {
+      setSavingDesc(false);
+    }
+  }
+
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 py-3">
-      <span className="min-w-0">
-        <span className="block font-medium break-words text-ink">{name}</span>
-        <span className="block text-label break-all text-ink-soft">
-          <span className="font-mono">{group.thread_id}</span> · {account?.label ?? group.account_id}
+    <li className="flex flex-col gap-3 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="min-w-0">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-medium break-words text-ink">{name}</span>
+            {reportEnabled && <ui.Badge tone="success">Nhận báo cáo</ui.Badge>}
+          </span>
+          <span className="block text-label break-all text-ink-soft">
+            <span className="font-mono">{group.thread_id}</span> · {account?.label ?? group.account_id}
+          </span>
         </span>
-      </span>
-      {account && (
-        <span className="flex items-center gap-4">
-          {account.group_allowlist.mode === "list" && (
+        <span className="flex flex-wrap items-center gap-4">
+          {account && account.group_allowlist.mode === "list" && (
             <span className="flex items-center gap-2 text-label text-ink-soft">
               Cho trả lời
               <ui.Toggle
@@ -151,16 +236,55 @@ function GroupRow({
               />
             </span>
           )}
+          {account && (
+            <span className="flex items-center gap-2 text-label text-ink-soft">
+              Lắng nghe
+              <ui.Toggle
+                checked={account.listen_group_ids.includes(group.thread_id)}
+                label={`Lắng nghe nhóm ${name}`}
+                onChange={(listening) => void onListen(account, group.thread_id, listening)}
+              />
+            </span>
+          )}
           <span className="flex items-center gap-2 text-label text-ink-soft">
-            Lắng nghe
+            Nhận báo cáo AI
             <ui.Toggle
-              checked={account.listen_group_ids.includes(group.thread_id)}
-              label={`Lắng nghe nhóm ${name}`}
-              onChange={(listening) => void onListen(account, group.thread_id, listening)}
+              checked={reportEnabled}
+              disabled={togglingReport}
+              label={`Nhận báo cáo AI cho nhóm ${name}`}
+              onChange={(next) => void handleToggleReport(next)}
             />
           </span>
         </span>
-      )}
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1">
+          <ui.Input
+            type="text"
+            maxLength={500}
+            aria-label={`Mô tả chủ đề nhóm ${name}`}
+            placeholder="Mô tả chủ đề nhóm cho AI (VD: Báo cáo doanh thu, Kế toán, Bác sĩ lâm sàng, Vận hành...)"
+            value={draftDesc}
+            onChange={(e) => setDraftDesc(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void handleSaveDesc();
+              }
+            }}
+          />
+        </div>
+        <ui.Button
+          type="button"
+          variant="secondary"
+          busy={savingDesc}
+          disabled={descUnchanged}
+          className="shrink-0"
+          onClick={() => void handleSaveDesc()}
+        >
+          Lưu mô tả
+        </ui.Button>
+      </div>
     </li>
   );
 }

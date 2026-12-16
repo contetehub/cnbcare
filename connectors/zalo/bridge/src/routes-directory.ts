@@ -1,7 +1,7 @@
 // ported from: src/server/routes/friend-routes.ts (list, accept, reject). The pending-request store
 // (`xoaFriendRequest`) is the Python API's: it deletes its row after the bridge answers ok.
 /**
- * Read routes and friend actions: user-info, friends, accept/reject, group-info.
+ * Read routes and friend actions: user-info, friends, accept/reject, group-info, groups.
  *
  * `friends` returns ONLY userId/displayName/zaloName, never phone or date of birth (PII of the friends of
  * the account): see `summarizeFriends`.
@@ -101,6 +101,48 @@ export function directoryRoutes(deps: AppDeps): Hono<AppEnv> {
     try {
       return ok({ data: await resolved.api.getGroupInfo(query.data.thread_id) });
     } catch (err) {
+      return failFromThrown(err);
+    }
+  });
+
+  app.get("/accounts/:id/groups", async (c) => {
+    const resolved = resolveApi(c.req.param("id"));
+    if ("response" in resolved) return resolved.response;
+    try {
+      const all = await resolved.api.getAllGroups();
+      const ids = Object.keys(all?.gridVerMap ?? {}).filter((gid) => gid.trim().length > 0);
+      if (ids.length === 0) {
+        return ok({ groups: [] });
+      }
+      const BATCH = 25;
+      const merged: Record<string, { name?: unknown; desc?: unknown }> = {};
+      for (let i = 0; i < ids.length; i += BATCH) {
+        const chunk = ids.slice(i, i + BATCH);
+        try {
+          const info = await resolved.api.getGroupInfo(chunk);
+          Object.assign(merged, info?.gridInfoMap ?? {});
+        } catch (err) {
+          log.warn({ ...errorInfo(err), batchSize: chunk.length }, "getGroupInfo lô lỗi");
+        }
+      }
+      const groups = ids.map((gid) => {
+        const entry = merged[gid];
+        return {
+          thread_id: gid,
+          name: typeof entry?.name === "string" ? entry.name.trim() : "",
+          desc: typeof entry?.desc === "string" ? entry.desc.trim() : "",
+        };
+      });
+      groups.sort((a, b) => {
+        const aHasName = a.name.length > 0;
+        const bHasName = b.name.length > 0;
+        if (aHasName !== bHasName) return aHasName ? -1 : 1;
+        const byName = a.name.localeCompare(b.name, "vi");
+        return byName !== 0 ? byName : a.thread_id.localeCompare(b.thread_id);
+      });
+      return ok({ groups });
+    } catch (err) {
+      log.warn(errorInfo(err), "getAllGroups lỗi");
       return failFromThrown(err);
     }
   });

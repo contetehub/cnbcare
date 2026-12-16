@@ -240,6 +240,12 @@ class BridgeAccountApi:
         data = payload.get("data")
         return cast(JsonObject, data) if isinstance(data, dict) else {}
 
+    async def get_all_groups(self) -> list[JsonObject]:
+        """``thread_id``, ``name`` and ``desc`` of every group the personal account is in."""
+        groups = (await self._client.request("GET", self._path("groups"))).get("groups")
+        items = cast(list[object], groups) if isinstance(groups, list) else []
+        return [cast(JsonObject, item) for item in items if isinstance(item, dict)]
+
     async def get_all_friends(self) -> list[JsonObject]:
         """``userId``, ``displayName`` and ``zaloName`` only: the bridge strips the rest (phone number...)."""
         friends = (await self._client.request("GET", self._path("friends"))).get("friends")

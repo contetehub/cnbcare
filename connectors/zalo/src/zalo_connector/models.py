@@ -206,6 +206,13 @@ class GroupOut(_Model):
     account_id: str
     thread_id: str
     name: str
+    description: str = ""
+    report_enabled: bool = False
+
+
+class GroupMetaUpdate(_Model):
+    description: str | None = Field(default=None, max_length=500)
+    report_enabled: bool | None = None
 
 
 class FriendRequestOut(_Model):

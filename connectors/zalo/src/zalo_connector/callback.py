@@ -64,6 +64,14 @@ class TypingBody(BaseModel):
     metadata: dict[str, str] = Field(default_factory=dict[str, str])
 
 
+class GroupsBody(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    refresh: bool = True
+    account_id: str | None = Field(default=None, max_length=64)
+    include_disabled: bool = True
+
+
 def failure(status_code: int, message: str, *, retryable: bool, retry_after_s: float | None = None) -> JSONResponse:
     """The error body of ``/send``."""
     return JSONResponse(
@@ -229,6 +237,30 @@ class Sender:
         except Exception as err:
             logger.debug("typing on %s failed (%s)", body.channel, type(err).__name__)
 
+    async def groups(self, body: GroupsBody) -> JSONResponse:
+        if body.refresh:
+            try:
+                await self._service.sync_groups(body.account_id)
+            except Exception as err:
+                logger.debug("groups sync skipped (%s)", type(err).__name__)
+        items = await self._service.groups.list(body.account_id, report_only=not body.include_disabled)
+        out: list[dict[str, Any]] = []
+        for g in items:
+            label, is_running = self._service.account_meta(g.account_id)
+            out.append(
+                {
+                    "channel": f"zalo-{g.account_id}",
+                    "account_id": g.account_id,
+                    "account_label": label,
+                    "running": is_running,
+                    "thread_id": g.thread_id,
+                    "name": g.name,
+                    "description": g.description,
+                    "report_enabled": g.report_enabled,
+                }
+            )
+        return JSONResponse({"groups": out})
+
     async def prune(self) -> int:
         """Forgets the deliveries older than a day; how many went."""
         gone = 0
@@ -269,6 +301,14 @@ def callback_router(config: Config, sender: Sender) -> APIRouter:
         except ValidationError:
             pass
         return {}
+
+    @router.post("/groups")
+    async def groups(body: bytes = Depends(signed)) -> Response:
+        try:
+            parsed = GroupsBody.model_validate_json(body or b"{}")
+        except ValidationError:
+            return failure(422, "invalid groups query", retryable=False)
+        return await sender.groups(parsed)
 
     return router
 

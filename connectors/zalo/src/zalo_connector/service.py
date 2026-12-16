@@ -42,7 +42,7 @@ from .channels import InboundMessage, Receive
 from .config import Config
 from .contacts import ContactBook, GroupNames, group_name
 from .inbound import ZaloInbound
-from .models import AccountConfig, ChannelKind
+from .models import AccountConfig, ChannelKind, GroupOut
 from .personal.channel import ECHO_WAIT_S, ZaloPersonalChannel
 from .personal.client import BridgeAccountApi, BridgeClient
 from .personal.friends import SWEEP_EVERY_S, FriendRequests, auto_accept_round, handle_friend_event
@@ -191,6 +191,46 @@ class ZaloService:
         channel = self.personal_channel(account_id)
         return None if channel is None else channel.api
 
+    def account_meta(self, account_id: str) -> tuple[str, bool]:
+        account = self._accounts.get(channel_name(account_id))
+        return (account.label if account else account_id, self.running(account_id))
+
+    async def sync_groups(self, account_id: str | None = None) -> list[GroupOut]:
+        if account_id is not None:
+            api = self.personal_api(account_id)
+            if api is None:
+                raise LookupError("account_not_running")
+            items = await api.get_all_groups()
+            for item in items:
+                tid = item.get("thread_id")
+                if isinstance(tid, str) and tid:
+                    await self.groups.set(
+                        account_id,
+                        tid,
+                        str(item.get("name") or ""),
+                        description_hint=str(item.get("desc") or ""),
+                    )
+            return await self.groups.list(account_id)
+
+        for acc_id in list(self._channels):
+            api = self.personal_api(acc_id)
+            if api is None:
+                continue
+            try:
+                items = await api.get_all_groups()
+                for item in items:
+                    tid = item.get("thread_id")
+                    if isinstance(tid, str) and tid:
+                        await self.groups.set(
+                            acc_id,
+                            tid,
+                            str(item.get("name") or ""),
+                            description_hint=str(item.get("desc") or ""),
+                        )
+            except Exception as err:
+                logger.warning("personal account %s: groups could not be synced (%s)", acc_id, type(err).__name__)
+        return await self.groups.list(None)
+
     async def _wanted(self, account: AccountConfig | None) -> tuple[str, str] | None:
         """The secret to start the account's channel with and what it depends on; None when it should not
         run."""
@@ -277,6 +317,14 @@ class ZaloService:
                     continue
                 run.started, run.error = True, None
                 logger.info("channel %s started", run.channel.name)
+                if isinstance(run.channel, ZaloPersonalChannel):
+                    self._background(self._auto_sync_groups(account_id), f"zalo groups {account_id}")
+
+    async def _auto_sync_groups(self, account_id: str) -> None:
+        try:
+            await self.sync_groups(account_id)
+        except Exception as err:
+            logger.debug("personal account %s: auto group sync skipped (%s)", account_id, type(err).__name__)
 
     def _receiver(self, name: str) -> Receive:
         async def receive(inbound: InboundMessage) -> None:
