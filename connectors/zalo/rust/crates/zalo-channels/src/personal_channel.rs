@@ -440,8 +440,21 @@ impl ZaloPersonalChannel {
             })
             .collect();
 
+        let is_first_group_part = kind == ThreadKind::Group && message.part == 1;
+        let force_tag_all = is_first_group_part
+            && matches!(
+                message
+                    .metadata
+                    .get("tag_all")
+                    .map(|s| s.to_ascii_lowercase())
+                    .as_deref(),
+                Some("1" | "true")
+            );
+        let (final_text, final_styles, mentions) =
+            apply_group_tag_all(formatted.text, styles, is_first_group_part, force_tag_all);
+
         // Only the first part quotes: the quote identifies which message the whole reply answers.
-        let quote = if message.part == 1 && kind == ThreadKind::Group {
+        let quote = if is_first_group_part {
             parse_quote(&message.metadata)
         } else {
             None
@@ -450,12 +463,13 @@ impl ZaloPersonalChannel {
 
         match api
             .send_message(
-                &formatted.text,
+                &final_text,
                 &message.conversation_id,
                 kind,
-                &styles,
+                &final_styles,
                 quote.as_ref(),
                 &[],
+                &mentions,
                 proactive,
             )
             .await
@@ -465,12 +479,12 @@ impl ZaloPersonalChannel {
                     &self.inner,
                     &answer,
                     &message.conversation_id,
-                    &formatted.text,
+                    &final_text,
                 );
                 Ok(())
             }
             Err(err) => {
-                if err.kind == "zalo_rejected" && (!styles.is_empty() || quote.is_some()) {
+                if err.kind == "zalo_rejected" && (!final_styles.is_empty() || quote.is_some()) {
                     tracing::warn!(
                         "personal account {}: styles or quote refused (code {:?}); sent plain",
                         self.account().id,
@@ -478,12 +492,13 @@ impl ZaloPersonalChannel {
                     );
                     let answer = api
                         .send_message(
-                            &formatted.text,
+                            &final_text,
                             &message.conversation_id,
                             kind,
                             &[],
                             None,
                             &[],
+                            &mentions,
                             proactive,
                         )
                         .await
@@ -492,7 +507,7 @@ impl ZaloPersonalChannel {
                         &self.inner,
                         &answer,
                         &message.conversation_id,
-                        &formatted.text,
+                        &final_text,
                     );
                     return Ok(());
                 }
@@ -509,6 +524,7 @@ impl ZaloPersonalChannel {
         attachments: &[Value],
         is_group: bool,
         proactive: bool,
+        tag_all: bool,
     ) -> Result<Map<String, Value>, ChannelSendError> {
         let api = self
             .inner
@@ -548,6 +564,12 @@ impl ZaloPersonalChannel {
             (String::new(), Vec::new())
         };
 
+        let (final_text, styles, mentions) = if is_group && (tag_all || !final_text.is_empty()) {
+            apply_group_tag_all(final_text, styles, is_group, tag_all)
+        } else {
+            (final_text, styles, Vec::new())
+        };
+
         let answer = api
             .send_message(
                 &final_text,
@@ -556,6 +578,7 @@ impl ZaloPersonalChannel {
                 &styles,
                 None,
                 attachments,
+                &mentions,
                 proactive,
             )
             .await
@@ -587,6 +610,50 @@ impl ZaloPersonalChannel {
         }
         Ok(())
     }
+}
+
+fn apply_group_tag_all(
+    text: String,
+    mut styles: Vec<BridgeStyleSpan>,
+    enable_on_this_part: bool,
+    force_tag_all: bool,
+) -> (String, Vec<BridgeStyleSpan>, Vec<Value>) {
+    if !enable_on_this_part {
+        return (text, styles, Vec::new());
+    }
+    let starts_with_all = text == "@All"
+        || text == "@all"
+        || text.starts_with("@All ")
+        || text.starts_with("@all ")
+        || text.starts_with("@All\n")
+        || text.starts_with("@all\n");
+    if starts_with_all {
+        let normalized = format!("@All{}", &text[4..]);
+        return (
+            normalized,
+            styles,
+            vec![serde_json::json!({ "pos": 0, "uid": "-1", "len": 4 })],
+        );
+    }
+    if force_tag_all {
+        if text.trim().is_empty() {
+            return (
+                "@All".to_string(),
+                Vec::new(),
+                vec![serde_json::json!({ "pos": 0, "uid": "-1", "len": 4 })],
+            );
+        }
+        let final_text = format!("@All {text}");
+        for s in &mut styles {
+            s.start += 5;
+        }
+        return (
+            final_text,
+            styles,
+            vec![serde_json::json!({ "pos": 0, "uid": "-1", "len": 4 })],
+        );
+    }
+    (text, styles, Vec::new())
 }
 
 fn spawn_courtesy<F>(inner: &Arc<PersonalInner>, work: F)

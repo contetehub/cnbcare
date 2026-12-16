@@ -362,6 +362,7 @@ impl BridgeAccountApi {
         styles: &[BridgeStyleSpan],
         quote: Option<&Value>,
         attachments: &[Value],
+        mentions: &[Value],
         proactive: bool,
     ) -> Result<Map<String, Value>, ZaloBridgeError> {
         let mut body = Map::new();
@@ -390,6 +391,9 @@ impl BridgeAccountApi {
                 "attachments".to_string(),
                 Value::Array(attachments.to_vec()),
             );
+        }
+        if !mentions.is_empty() {
+            body.insert("mentions".to_string(), Value::Array(mentions.to_vec()));
         }
         let payload = Value::Object(body);
         self.client

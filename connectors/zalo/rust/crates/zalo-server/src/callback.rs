@@ -649,6 +649,13 @@ impl Sender {
                     .as_deref(),
                 Some("0" | "false")
             );
+            let tag_all = matches!(
+                body.metadata
+                    .get("tag_all")
+                    .map(|s| s.to_ascii_lowercase())
+                    .as_deref(),
+                Some("1" | "true")
+            );
 
             let answer = match personal
                 .send_attachments(
@@ -657,6 +664,7 @@ impl Sender {
                     &payload_attachments,
                     is_group,
                     proactive,
+                    tag_all,
                 )
                 .await
             {

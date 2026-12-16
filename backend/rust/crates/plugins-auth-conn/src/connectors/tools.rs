@@ -225,6 +225,8 @@ struct SendGroupMessageArgs {
     #[serde(default)]
     account_id: Option<String>,
     #[serde(default)]
+    tag_all: bool,
+    #[serde(default)]
     attachments: Option<Vec<AttachmentArg>>,
 }
 
@@ -394,6 +396,10 @@ impl ZaloSendGroupMessageTool {
                     "account_id": {
                         "type": "string",
                         "description": "Mã tài khoản Zalo cá nhân dùng để gửi (tùy chọn; tự động chọn tài khoản đang chạy sở hữu nhóm này nếu bỏ trống)."
+                    },
+                    "tag_all": {
+                        "type": "boolean",
+                        "description": "Đặt true khi người dùng yêu cầu tag all (@All) toàn bộ thành viên trong nhóm Zalo."
                     },
                     "attachments": {
                         "type": "array",
@@ -600,6 +606,9 @@ impl ToolHandler for ZaloSendGroupMessageTool {
         let mut metadata = BTreeMap::new();
         metadata.insert("thread_type".to_string(), "group".to_string());
         metadata.insert("proactive".to_string(), "1".to_string());
+        if parsed.tag_all {
+            metadata.insert("tag_all".to_string(), "1".to_string());
+        }
 
         let resp = if wire_attachments.is_empty() {
             match target_ch
@@ -640,6 +649,7 @@ impl ToolHandler for ZaloSendGroupMessageTool {
             "account_id": target_account_id,
             "thread_id": thread_id,
             "group_name": group_name,
+            "tag_all": parsed.tag_all,
             "sent_parts": resp.get("sent"),
             "attachments_sent": attachment_filenames,
             "msg_id": resp.get("msg_id"),
