@@ -10,7 +10,7 @@
 # --jinja enables the model's chat template, which tool calling needs.
 # Listening on 127.0.0.1: put a Tailscale IP here instead if the API runs on another machine. No auth.
 [Unit]
-Description=llama-server (Qwen3-8B chat) for Contete Agent
+Description=llama-server (Qwen3-8B chat) for CNB Agent
 After=network-online.target
 Wants=network-online.target
 

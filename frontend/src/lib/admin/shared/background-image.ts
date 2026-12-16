@@ -7,5 +7,5 @@
 import type { Theme } from "./use-theme";
 
 export function anhNen(_theme: Theme): string {
-  return "/care-waves.svg";
+  return "/cnb-waves.svg";
 }

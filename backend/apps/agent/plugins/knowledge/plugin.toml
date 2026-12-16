@@ -1,6 +1,6 @@
 name = "knowledge"
 version = "0.4.0"
-description = "The knowledge store (Kho tri thức): documents the agent looks things up in with kb_search and kb_read. Add and check sources, teach it service names, try a search."
+description = "The knowledge store (Kho tri thức): documents CNB Agent looks things up in with kb_search and kb_read. Add and check sources, teach it domain terms, try a search."
 api = 1
 # documents are uploaded to the admin routes
 max_body_kb = 12288
@@ -34,7 +34,7 @@ default = "Asia/Ho_Chi_Minh"
 [user_config.benchmark_mode]
 type = "boolean"
 title = "Benchmark mode"
-description = "Accept challenge documents (old prices, drafts, attack tests) when measuring the agent. Off in normal use."
+description = "Accept challenge documents (outdated documents, drafts, attack tests) when measuring CNB Agent. Off in normal use."
 default = false
 
 [user_config.embedding_base_url]

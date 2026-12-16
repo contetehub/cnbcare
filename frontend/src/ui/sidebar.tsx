@@ -64,11 +64,11 @@ export function Sidebar({
         <div className="flex items-start gap-2.5 px-5 pt-6 pb-5">
           <GuardedLink href="/" onNavigate={onCloseMobile} className="block" title="Về trang chính">
             <img
-              src="/contete-logo.png"
+              src="/cnb-logo.svg"
               alt="CNB Agent"
-              width={294}
-              height={156}
-              className="h-auto w-[118px] dark:rounded-tile dark:bg-plate dark:p-1.5"
+              width={248}
+              height={56}
+              className="h-10 w-auto dark:rounded-tile dark:bg-plate dark:px-2 dark:py-1"
             />
             <span className="mt-2 block text-eyebrow font-semibold tracking-[0.1em] text-ink-soft">
               QUẢN TRỊ AGENT

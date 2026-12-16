@@ -1,5 +1,5 @@
 [Unit]
-Description=Nightly Contete Agent Postgres backup
+Description=Nightly CNB Agent Postgres backup
 
 [Timer]
 # 02:30 local time (set the machine timezone to Asia/Ho_Chi_Minh): after the last scheduled messages of the day.

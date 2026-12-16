@@ -11,6 +11,6 @@ end-to-end qua UI.
   giữa lớp, luật L1–L7 và H1–H11) thì chủ chấp nhận không có test: tự đối chiếu với luật trong `agent-boundary.md` và
   `agent-harness.md` trước khi báo xong, và nói trong báo cáo đã đối chiếu những luật nào.
 - Chủ là người chạy e2e: cần stack đang chạy (cấu hình và biến môi trường trong `frontend/e2e/playwright.config.ts`, đăng
-  nhập trong `session.ts`). Không tự dựng lại Docker, không đụng DB demo `contete`, chỉ chạy khi chủ bảo.
+  nhập trong `session.ts`). Không tự dựng lại Docker, không đụng DB demo `cnb_agent`, chỉ chạy khi chủ bảo.
 - Không có test thì kiểm bằng cách nào: xem `code-checks.md` (chỉ cần `bun run build` không lỗi và backend khởi động được).
 - Cuối báo cáo của task có code mới, ghi một dòng: spec e2e nào đã viết hoặc sửa, hoặc "không viết test" kèm lý do.

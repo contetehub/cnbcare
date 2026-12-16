@@ -45,7 +45,7 @@ const STORED_TEXT_WARNING =
 
 const MEMORY_LABELS = {
   memory_agent_chars: "Trí nhớ về agent (số ký tự)",
-  memory_user_chars: "Trí nhớ về khách (số ký tự)",
+  memory_user_chars: "Trí nhớ về người dùng (số ký tự)",
 } as const;
 
 const NUMBER_GROUPS: readonly { title: string; hint: string; fields: readonly NumberField[] }[] = [
@@ -56,7 +56,7 @@ const NUMBER_GROUPS: readonly { title: string; hint: string; fields: readonly Nu
   },
   {
     title: "Giới hạn mỗi lượt trả lời",
-    hint: "Giới hạn cho một lượt agent trả lời (một tin khách có thể kéo theo nhiều bước nghĩ và gọi tool).",
+    hint: "Giới hạn cho một lượt agent trả lời (một tin người dùng có thể kéo theo nhiều bước nghĩ và gọi tool).",
     fields: [
       "max_steps",
       "max_output_tokens",
@@ -285,7 +285,7 @@ export function SettingsPage() {
               onChange={(e) => change({ failure_reply: e.target.value })}
             />
             <p className="mt-1 text-label text-ink-soft">
-              Tin gửi cho khách khi agent không trả lời được một lượt.
+              Tin gửi cho người dùng khi agent không trả lời được một lượt.
             </p>
           </div>
         </div>
@@ -358,7 +358,7 @@ export function SettingsPage() {
       <Card title="Ca chủ động">
         <div className="space-y-4">
           <p className="text-small text-ink-soft">
-            Tin agent tự nhắn (nhắc lịch, chăm sóc lại). Tắt là công tắc khẩn: không ca nào gửi gì.
+            Tin agent tự nhắn (nhắc lịch, theo dõi lại). Tắt là công tắc khẩn: không ca nào gửi gì.
           </p>
           <div>
             {head("cases_enabled", "Ca chủ động")}

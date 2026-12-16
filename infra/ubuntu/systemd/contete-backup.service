@@ -9,15 +9,15 @@
 #   sudo install -m 0644 contete-backup.service contete-backup.timer /etc/systemd/system/
 #   sudo systemctl daemon-reload && sudo systemctl enable --now contete-backup.timer
 [Unit]
-Description=Contete Agent Postgres backup
+Description=CNB Agent Postgres backup
 Requires=docker.service
 After=docker.service
 
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/contete-backup.env
-WorkingDirectory=/opt/cnbphongkham/contete-agent
-ExecStart=/opt/cnbphongkham/infra/scripts/backup-postgres.sh
-# the dump holds patient data: nobody else reads what we write
+WorkingDirectory=/opt/cnb-agent
+ExecStart=/opt/cnb-agent/infra/scripts/backup-postgres.sh
+# the dump holds conversations and sealed keys: nobody else reads what we write
 UMask=0077
 Nice=10

@@ -1,6 +1,6 @@
 name = "follow_up"
 version = "0.1.0"
-description = "Writes once more, at the right time, to a customer whose one-to-one chat went quiet, or leaves them alone: a case on the agent's case engine (judge the silence with Jev when it is on, else with the chat model; check the hours, the gap and the day's cap right before; then one natural message or SKIP). Runs only while the cases are switched on."
+description = "Writes once more, at the right time, to a contact whose one-to-one chat went quiet, or leaves them alone: a case on CNB Agent's case engine (judge the silence with Jev when it is on, else with the chat model; check the hours, the gap and the day's cap right before; then one natural message or SKIP). Runs only while the cases are switched on."
 api = 1
 
 [user_config.channels]
@@ -12,13 +12,13 @@ default = ""
 [user_config.timezone]
 type = "string"
 title = "Time zone"
-description = "Where the hours customers may be written to (8:00-20:00) are counted."
+description = "Where the hours contacts may be written to (8:00-20:00) are counted."
 default = "Asia/Ho_Chi_Minh"
 
 [user_config.judge_with_jev]
 type = "boolean"
 title = "Judge with Jev"
-description = "Ask Jev (plugin jev, when on) what state a quiet customer is in, and the chat model only when Jev is unsure or the customer named a time. The conversation then goes to TypeSafe."
+description = "Ask Jev (plugin jev, when on) what state a quiet contact is in, and the chat model only when Jev is unsure or the contact named a time. The conversation then goes to TypeSafe."
 default = true
 
 [user_config.jev_min_confidence]
@@ -30,7 +30,7 @@ default = 0.6
 [user_config.quiet_after_min]
 type = "integer"
 title = "Minutes of silence before judging"
-description = "How long (1-1440 minutes) the customer is silent after the agent's answer before the conversation is judged. Lower it only to try the follow-up out."
+description = "How long (1-1440 minutes) the contact is silent after CNB Agent's answer before the conversation is judged. Lower it only to try the follow-up out."
 default = 120
 
 [user_config.min_after_min]

@@ -175,7 +175,7 @@ let entries: EntryRow[] = [
     window_tokens: null,
   }),
   sampleEntry("c", {
-    label: "OpenAI chăm sóc khách",
+    label: "OpenAI trợ lý nhanh",
     provider: "openai-compatible",
     model: "gpt-5-mini",
     base_url: "https://api.openai.com/v1",

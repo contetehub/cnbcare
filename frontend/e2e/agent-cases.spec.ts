@@ -29,7 +29,7 @@ test("a test send is confirmed first, says what happened and leaves the case as 
   const before = await row.innerText();
 
   await live.click();
-  await expect(page.getByRole("dialog")).toContainText("nhắn thật cho khách");
+  await expect(page.getByRole("dialog")).toContainText("nhắn thật cho người dùng");
   await page.getByRole("dialog").getByRole("button", { name: "Gửi thử" }).click();
 
   await expect(page.getByText(/Đã gửi thử cho ca #|không gửi:/)).toBeVisible();

@@ -32,5 +32,5 @@ default = 60.0
 [user_config.agent_writes]
 type = "boolean"
 title = "Agent writes skills"
-description = "Give the agent skill_write and skill_patch: what it writes is active at once, and staff can archive it on the page. Off for an agent that talks to customers."
+description = "Give CNB Agent skill_write and skill_patch: what it writes is active at once, and an admin can archive it on the page. Off for an agent that talks to external contacts."
 default = false

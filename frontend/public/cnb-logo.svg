@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="248" height="56" viewBox="0 0 248 56" fill="none">
+  <defs>
+    <linearGradient id="cnbLogoGrad" x1="4" y1="4" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B4F94"/>
+      <stop offset="100%" stop-color="#1D6FC2"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="4" width="48" height="48" rx="12" fill="url(#cnbLogoGrad)"/>
+  <path d="M26 11.5L39 19V37L26 44.5L13 37V19L26 11.5Z" stroke="#FFFFFF" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M26 11.5V22.5M39 37L30 31.8M13 37L22 31.8" stroke="#7DD3FC" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="26" cy="28" r="4.5" fill="#FFFFFF"/>
+  <text x="62" y="33" font-family="Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="26" font-weight="800" letter-spacing="-0.5" fill="#0B4F94">CNB</text>
+  <rect x="128" y="13" width="68" height="23" rx="6" fill="#E0F2FE"/>
+  <text x="162" y="29" text-anchor="middle" font-family="Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" font-weight="700" letter-spacing="1.2" fill="#0B4F94">AGENT</text>
+  <text x="63" y="47" font-family="Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="600" letter-spacing="1.6" fill="#475569">AI WORKSPACE</text>
+</svg>

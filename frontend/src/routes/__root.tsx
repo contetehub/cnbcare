@@ -32,8 +32,8 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "icon", href: "/contete-logo.png" },
-      { rel: "apple-touch-icon", href: "/contete-logo.png" },
+      { rel: "icon", type: "image/svg+xml", href: "/cnb-icon.svg" },
+      { rel: "apple-touch-icon", href: "/cnb-icon.svg" },
     ],
     scripts: [{ children: THEME_BOOTSTRAP }],
   }),

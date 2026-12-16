@@ -4,14 +4,13 @@
 với người ngoài (Zalo, chat web) nên **coi như có ngày bị jailbreak**: khi đó nó chỉ được phá trong vùng của nó, và chỉ cho
 người đang chat với nó.
 
-Contete Agent là sản phẩm riêng, không có CRM (tách khỏi dự án phòng khám ngày 2026-11-18; plugin `crm`, `sso` và dịch vụ
-`crm-signer` đã bỏ hẳn ngày 2026-11-19). Số luật giữ nguyên như trước để các ghi chú trong code còn khớp; L2 và L3 là luật
-của phần nối CRM nên không còn.
+CNB Agent là sản phẩm trợ lý AI độc lập, không gắn với hệ thống CRM ngoài (các plugin `crm`, `sso` và dịch vụ
+`crm-signer` cũ đã bỏ hẳn). Số luật giữ nguyên như trước để các ghi chú trong code còn khớp; L2 và L3 không còn áp dụng.
 
-- **L1. Agent chỉ có database của nó.** Agent dùng database riêng `pema_agent`; role `agent_rt_app` không có CONNECT vào
+- **L1. Agent chỉ có database của nó.** Agent dùng database riêng `cnb_agent`; role `agent_rt_app` không có CONNECT vào
   database nào khác và không có USAGE trên schema nào ngoài `agent_rt`, `public`. Không cài `dblink`, `postgres_fdw`.
-- **L2, L3.** (Bỏ cùng CRM.) Tiến trình agent không giữ khóa, mật khẩu hay tài khoản của hệ thống nào khác.
-- **L4. Dữ liệu vào agent theo một đường:** tài liệu nhân viên đã duyệt trong kho tri thức. Người đang chat là kênh và ID
+- **L2, L3.** (Không còn áp dụng.) Tiến trình agent không giữ khóa, mật khẩu hay tài khoản của hệ thống nào khác.
+- **L4. Dữ liệu vào agent theo một đường:** tài liệu quản trị viên đã duyệt trong kho tri thức. Người đang chat là kênh và ID
   của cuộc chat do mã gắn, model không chọn được. Không tool nào tra người khác.
 - **L5. Muốn mở đường mới thì chủ hệ thống quyết**, bằng văn bản trong kế hoạch riêng; đường mới phải hẹp và có giới hạn.
   Nối agent với một hệ thống ngoài (CRM, lịch, thanh toán…), mở thêm endpoint, quyền hay trường dữ liệu cho agent là đổi kế
@@ -36,6 +35,3 @@ của phần nối CRM nên không còn.
 **Không có test tự động cho các luật này.** Chủ quyết (2026-10-23) bỏ hết unit test. Các luật **vẫn bắt buộc**; không còn
 gì tự báo đỏ khi vi phạm, nên khi đụng tới plugin, tool, route, biến môi trường, role DB hay quyền thì tự đối chiếu với
 L1–L7 trước khi làm xong.
-
-Lịch sử: `docs/PLAN-db-baseline.md` và `docs/PLAN-crm-plugin.md` là kế hoạch của thời còn nối CRM (mục 3.8 và 3.10 của
-PLAN-crm-plugin là gốc của L6, L7); phần CRM trong đó không còn áp dụng.

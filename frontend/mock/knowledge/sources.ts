@@ -165,7 +165,7 @@ const audienceTo =
   (audience: "patient" | "staff"): Change =>
   (source) => ({
     source: { ...source, audience, updated_at: nowIso() },
-    event: ["edited", `Đối tượng: ${audience === "patient" ? "Khách hàng" : "Nội bộ"}`],
+    event: ["edited", `Đối tượng: ${audience === "patient" ? "Kênh chat" : "Nội bộ"}`],
   });
 
 /** Applies a change to one source and records its event; returns the sentence of a refusal as `error`. */
