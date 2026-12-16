@@ -263,7 +263,7 @@ function GroupRow({
             type="text"
             maxLength={500}
             aria-label={`Mô tả chủ đề nhóm ${name}`}
-            placeholder="Mô tả chủ đề nhóm cho AI (VD: Báo cáo doanh thu, Kế toán, Bác sĩ lâm sàng, Vận hành...)"
+            placeholder="Mô tả chủ đề nhóm cho Trợ lý AI (VD: Báo cáo doanh thu, Kế toán, Điều phối dự án, Vận hành...)"
             value={draftDesc}
             onChange={(e) => setDraftDesc(e.target.value)}
             onKeyDown={(e) => {

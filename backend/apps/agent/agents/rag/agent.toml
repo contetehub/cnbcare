@@ -1,18 +1,18 @@
-# The default agent of this stack: answers from the knowledge store (agentic RAG) on the web console and on the chat
-# platforms its connectors bring. Staff sign in on the dashboard with the account of plugin `web` (created on the
-# first sign-in); the dashboard's server keeps that login in an httpOnly cookie and calls this agent with it.
-# Secrets never go here: the model's API key is set on the dashboard and stored encrypted in the database.
+# The default agent of this stack: a personal AI assistant with an agentic RAG knowledge store on the web console and
+# on the chat platforms its connectors bring. The owner signs in on the dashboard with the account of plugin `web`
+# (created on the first sign-in); the dashboard's server keeps that login in an httpOnly cookie and calls this agent
+# with it. Secrets never go here: the model's API key is set on the dashboard and stored encrypted in the database.
 
 [agent]
 name = "rag"
-tools = ["get_datetime"]
+tools = ["get_datetime", "web_search", "web_fetch"]
 timezone = "Asia/Ho_Chi_Minh"
 failure_reply = "Xin lỗi, hiện tôi chưa trả lời được. Bạn vui lòng thử lại sau ít phút."
 
 [agent.variables]
-# filled into {{...}} of SOUL.md and AGENTS.md when the profile loads (demo values, not a real clinic)
-clinic_name = "Pema Clinic & Spa"
-hotline = "1800 0000"
+# filled into {{...}} of SOUL.md and AGENTS.md when the profile loads
+assistant_name = "Trợ lý AI"
+owner_title = "bạn"
 
 [prompt]
 sections = ["identity", "rules", "tool_usage", "memory", "user_memory", "environment", "status"]
@@ -54,8 +54,8 @@ queue_mode = "steer"
 queue_debounce_s = 0.8
 queue_max_wait_s = 3.0
 queue_max_batch = 20
-# Zalo customers send a thought in pieces, a few seconds apart: wait for the rest before answering, and longer
-# while the customer is heard typing (personal accounts report it). The test console keeps the short wait.
+# Zalo chat contacts often send a thought in pieces, a few seconds apart: wait for the rest before answering, and longer
+# while the user is heard typing (personal accounts report it). The test console keeps the short wait.
 queue_wait_by_prefix = { "zalo-" = { debounce_s = 5.0, max_wait_s = 20.0 } }
 queue_typing_hold_s = 6.0
 queue_typing_max_wait_s = 30.0
@@ -65,7 +65,10 @@ queue_typing_max_wait_s = 30.0
 # knowledge: the documents the agent answers from; jev: the judge that rates what a search found;
 # skills: skills, rules and persona bound to the agent, to a chat plugin or to one account;
 # conversations: keeps the conversations of the channels switched on in its page (all off until then);
-# follow_up: writes once more to a customer whose one-to-one chat went quiet, as a case on the case engine (no
+# follow_up: writes once more to a chat contact whose one-to-one chat went quiet, as a case on the case engine (no
 # channel until its setting "channels" names some, and only while cases_enabled is on);
 # connectors: the chat platforms (Zalo...) that run as their own services and sign in with a key from its page
 enabled = ["web", "knowledge", "jev", "skills", "conversations", "follow_up", "connectors"]
+
+[plugins.skills]
+agent_writes = true

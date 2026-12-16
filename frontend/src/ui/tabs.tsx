@@ -43,7 +43,7 @@ export function targetTabIndex(key: string, current: number, count: number): num
 }
 
 /**
- * Tab bar of the old web (`.tabbar`, the Patient 360 tabs): underline on the active tab, scrolls sideways
+ * Tab bar of the dashboard (`.tabbar`): underline on the active tab, scrolls sideways
  * inside itself on a phone. Arrow keys, Home and End move between tabs (roving tabindex).
  *
  * `segmented`: the same tabs as a pill control (selected pill raised) at every width, with no bottom rule.

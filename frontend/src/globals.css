@@ -1,7 +1,7 @@
 /* ported from: web/src/styles.css
  *
  * Deviations: Tailwind v4 through its Vite plugin; the Zalo blue `zalo-*` scale became the
- * Pema `brand-*` scale (primary #0B4F94, navy #083A6E, sky #3CAAE5); font Be Vietnam Pro (local, OFL,
+ * Contete `brand-*` scale (primary #0B4F94, navy #083A6E, sky #3CAAE5); font Be Vietnam Pro (local, OFL,
  * @font-face below) instead of Plus Jakarta Sans. The class names `gc-card`, `gc-tile`,
  * `gc-input` and the semantic tokens (canvas, surface, ink, ink-soft, line, tile) are kept so the ported
  * dashboard markup stays identical to the original.
@@ -10,7 +10,7 @@
 
 /*
  * Design tokens live in src/ui/tokens.css (`@theme static` + the `.dark` overrides); tokens.json is generated
- * from it for the KMP app. Pema identity: docs .agents/skills/contete-design/references/visual-system.md.
+ * from it for the KMP app. Contete Agent identity: docs .agents/skills/contete-design/references/visual-system.md.
  */
 @import "./ui/tokens.css";
 

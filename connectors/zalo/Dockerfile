@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # The Zalo connector (connectors/zalo): a standalone service that talks to the agent over the connector protocol
 # (docs/CONNECTOR-PROTOCOL.md) and shares no code with backend/. It runs the Zalo clients (bot, OA, personal), serves
-# its own admin pages to the clinic web, and starts the Bun bridge (zca-js) as a child process while a personal
+# its own admin pages to the Contete Agent dashboard, and starts the Bun bridge (zca-js) as a child process while a personal
 # account needs it: the bridge's packages are installed here, so nobody installs it from the admin pages.
 # Build context: connectors/zalo/ (see docker-compose.yml). Ignore rules: Dockerfile.dockerignore.
 #

@@ -1,5 +1,5 @@
-// New for Pema (not in the original dashboard): the daily CSKH work is done on a phone, so the four
-// operations screens get a bottom tab bar under lg, and everything else stays one tap away in the
+// Mobile bottom navigation for Contete Agent: daily operations are also done on a phone, so the primary
+// screens get a bottom tab bar under lg, and everything else stays one tap away in the
 // drawer ("Menu"). Touch targets are at least 48px (design skill, native rule applied to the web).
 import { Link } from "@/lib/link";
 import { usePathname, useRouter } from "@/lib/navigation";

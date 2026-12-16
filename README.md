@@ -1,7 +1,8 @@
 # Contete Agent
 
-Một agent trả lời từ kho tri thức của chính nó (agentic RAG), trên khung chat web và trên các nền tảng chat mà connector
-mang tới (Zalo). Gồm: lõi harness, các plugin, động cơ ca cho tin chủ động, và một dashboard cho nhân viên.
+**Contete Agent** là trợ lý AI cá nhân và điều phối công việc đa năng, tích hợp kho tri thức riêng (agentic RAG),
+tìm kiếm web, bộ nhớ dài hạn và kỹ năng tự học, hoạt động trên bảng điều khiển Web cũng như các kênh chat kết nối
+(Zalo cá nhân, Zalo Bot và nhóm Zalo). Gồm: lõi harness, các plugin, động cơ ca cho tin chủ động và giao diện quản trị Web.
 
 ## Chạy
 
@@ -41,8 +42,7 @@ Không có `make` (Windows thuần) thì chạy tay các lệnh trong từng cô
 [AGENT.md](AGENT.md), [luật harness H1–H11](.claude/rules/agent-harness.md), [luật ranh giới L1–L7](.claude/rules/agent-boundary.md).
 Test chỉ có e2e qua UI (`frontend/e2e`); mức kiểm là `bun run build` chạy được và backend khởi động được.
 
-## Nguồn gốc
+## Tài liệu và giấy phép
 
-Tách từ dự án phòng khám Pema ngày 2026-11-18 (tag `split-base`); phần nối CRM bỏ hẳn ngày 2026-11-19. Nhiều tài liệu
-trong `docs/` viết trước ngày đó và còn nhắc tới CRM: đọc như lịch sử. Giấy phép của mã nguồn gốc:
+Các tài liệu thiết kế và ghi chú kỹ thuật nằm trong `docs/`. Thông tin giấy phép mã nguồn bên thứ ba xem tại
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

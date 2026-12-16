@@ -1,10 +1,10 @@
 """The service: builds the FastAPI app and starts what runs beside it.
 
-* ``/v1/plugins/zalo/...``: the admin routes of the old plugin (same paths and shapes), behind the staff's
+* ``/v1/plugins/zalo/...``: the admin routes of the old plugin (same paths and shapes), behind the owner's
   dashboard login;
 * ``/v1/hooks/zalo/...``: the bot webhook and the bridge's events, each with its own secret check;
 * ``/send``, ``/typing``, ``/health``: what the agent calls, signed with the connector key (``callback.py``);
-* ``/v1/admin/ui`` and ``/ui/...``: the admin page the clinic web proxies (protocol, section 5);
+* ``/v1/admin/ui`` and ``/ui/...``: the admin page the Contete Agent dashboard proxies (protocol, section 5);
 * ``/ready``: open, for the container's health check (it reveals nothing).
 
 In the lifespan: the service loop (accounts, bridge, friends), the pusher of the outbox to the agent and the

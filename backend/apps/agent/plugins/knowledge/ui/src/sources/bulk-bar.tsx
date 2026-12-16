@@ -41,7 +41,7 @@ export function BulkBar({
       {AUDIENCE_SPLIT && (
         <>
           <ui.Button variant="secondary" disabled={busy} onClick={run("audience-patient")}>
-            Đặt: Bệnh nhân
+            Đặt: Kênh chat
           </ui.Button>
           <ui.Button variant="secondary" disabled={busy} onClick={run("audience-staff")}>
             Đặt: Nội bộ

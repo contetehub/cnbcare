@@ -219,7 +219,7 @@ impl SkillsRuntime {
             .map_err(|err| ToolOutput::err(format!("Không đọc được kỹ năng: {err}")))?;
         match skills.into_iter().find(|i| i.name == name) {
             Some(found) if found.origin != "agent" => Err(ToolOutput::err(format!(
-                "Kỹ năng {name:?} do nhân viên viết; bạn không sửa được, hãy nhờ nhân viên sửa."
+                "Kỹ năng {name:?} do chủ hệ thống thiết lập trên bảng điều khiển; bạn không tự ghi đè được, hãy báo chủ hệ thống sửa."
             ))),
             found => Ok(found),
         }
@@ -411,7 +411,7 @@ impl SkillTool {
             ToolKind::Write => spec(
                 "skill_write",
                 "Lưu một kỹ năng mới hoặc ghi bản mới đầy đủ của kỹ năng bạn đã viết, khi bạn vừa tìm ra \
-                 cách làm đáng dùng lại. Có hiệu lực ngay. Không sửa được kỹ năng do nhân viên viết.",
+                 cách làm đáng dùng lại. Có hiệu lực ngay. Không ghi đè được kỹ năng do chủ hệ thống thiết lập trên bảng điều khiển.",
                 json!({
                     "type": "object",
                     "properties": {

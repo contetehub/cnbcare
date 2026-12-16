@@ -16,5 +16,5 @@ default = 8
 [user_config.timezone]
 type = "string"
 title = "Time zone"
-description = "The clinic's time zone: where the day of the token allowance starts and ends."
+description = "The assistant's time zone: where the daily token allowance starts and ends."
 default = "Asia/Ho_Chi_Minh"

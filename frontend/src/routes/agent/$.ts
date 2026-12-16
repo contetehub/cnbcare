@@ -1,4 +1,4 @@
-// Pema addition (plan C): runtime proxy of `/agent/v1/**` and `/agent/ui/**` to the agent service as the
+// Contete Agent addition (plan C): runtime proxy of `/agent/v1/**` and `/agent/ui/**` to the agent service as the
 // signed-in staff member. The logic and its reasons live in `@/lib/server/agent-proxy`.
 import { createFileRoute } from "@tanstack/react-router";
 

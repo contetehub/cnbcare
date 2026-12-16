@@ -184,7 +184,7 @@ function TrySearch({ channels }: { channels: readonly string[] }) {
           <div className="min-w-48 flex-1">
             <ui.Input
               aria-label="Câu khách hỏi"
-              placeholder="Ví dụ: giá điều trị nám bao nhiêu"
+              placeholder="Ví dụ: tóm tắt tiến độ công việc hôm nay"
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
             />

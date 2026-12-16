@@ -486,11 +486,11 @@ pub fn tool_text(result: &SearchResult) -> String {
             .as_ref()
             .is_some_and(|j| !j.verdicts.is_empty())
     {
-        return "Có đoạn tài liệu gần chủ đề nhưng không đoạn nào đủ căn cứ để trả lời câu hỏi này. Đừng đoán: thử tìm lại với từ khóa khác, hoặc nói với khách là chưa có thông tin và đề nghị chuyển nhân viên."
+        return "Có đoạn tài liệu gần chủ đề nhưng chưa đủ căn cứ trực tiếp cho câu hỏi này. Đừng đoán số liệu nội bộ: thử tìm lại với từ khóa khác, hoặc báo rõ chưa thấy thông tin này trong kho tri thức."
             .to_string();
     }
     if result.final_hits.is_empty() {
-        return "Không có đoạn tài liệu nào khớp câu hỏi này trong kho tri thức. Đừng đoán: thử tìm lại với từ khóa khác (tên dịch vụ, chính sách) hoặc nói với khách là chưa có thông tin và đề nghị chuyển nhân viên."
+        return "Không có đoạn tài liệu nào khớp câu hỏi này trong kho tri thức. Thử tìm lại với từ khóa khác (tên tài liệu, dự án, quy trình); nếu là thông tin riêng chưa nạp thì báo rõ chưa có trong kho tri thức, còn nếu là câu hỏi kiến thức chung thì trả lời bình thường."
             .to_string();
     }
 
@@ -714,7 +714,7 @@ fn judge_stages(outcome: Option<&JudgeOutcome>) -> Vec<Value> {
         why_parts.push(format!("{no_ev_count} không đoạn nào đủ căn cứ"));
     }
     let mut note = format!(
-        "Giữ {}/{} đoạn, xếp theo khả năng nêu đúng điều khách hỏi",
+        "Giữ {}/{} đoạn, xếp theo khả năng nêu đúng điều người dùng hỏi",
         outcome.kept.len(),
         outcome.verdicts.len()
     );

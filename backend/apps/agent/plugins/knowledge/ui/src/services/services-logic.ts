@@ -2,11 +2,11 @@
 import type { Service, ServiceBody } from "../types";
 
 export const CODE_PATTERN = /^[A-Z0-9_]+$/;
-export const CODE_RULE = "Mã gồm chữ in hoa không dấu, chữ số và dấu gạch dưới (ví dụ HORI_LASER).";
+export const CODE_RULE = "Mã gồm chữ in hoa không dấu, chữ số và dấu gạch dưới (ví dụ BAO_CAO_TUAN).";
 const CODE_MAX = 40;
 
 export const INTRO_TEXT =
-  'Tên gọi khác giúp tìm đúng khi khách gọi khác (ví dụ "hori" = "bớt Hori"); có hiệu lực ngay cho tìm kiếm.';
+  'Tên gọi khác giúp tìm đúng khi cách gọi khác nhau (ví dụ "bao cao" = "Báo cáo công việc"); có hiệu lực ngay cho tìm kiếm.';
 
 export function normaliseCode(raw: string): string {
   return raw.trim().toUpperCase();

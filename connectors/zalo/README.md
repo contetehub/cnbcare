@@ -9,7 +9,7 @@ the agent is the protocol in [docs/CONNECTOR-PROTOCOL.md](../../docs/CONNECTOR-P
 Zalo  <->  zalo_connector (this service, :8089)  <->  agent (:8088, /v1/hooks/connectors/...)
               |-- SQLite KV   /data/zalo.db   (accounts, sealed tokens, contacts, outbox)
               |-- Bun bridge  /app/bridge     (personal accounts; run by this service on 127.0.0.1)
-              `-- admin page  /ui/ + /v1/plugins/zalo/...   (the clinic web proxies /connectors/zalo/*)
+              `-- admin page  /ui/ + /v1/plugins/zalo/...   (the Contete Agent dashboard proxies /connectors/zalo/*)
 ```
 
 ## Run
@@ -24,7 +24,7 @@ one.
 
 ## Getting `CONNECTOR_KEY`
 
-On the clinic web: Điều khiển agent > Connectors > Thêm, name `zalo`. The key is shown **once**; paste it into
+On the Contete Agent dashboard: Điều khiển agent > Connectors > Thêm, name `zalo`. The key is shown **once**; paste it into
 `CONNECTOR_KEY`. Revoking it there silences this service at once. Without it the service still runs (admin page,
 polling) and keeps what it hears in its outbox, but cannot talk to the agent.
 

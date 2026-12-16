@@ -1,4 +1,4 @@
-// Tổng quan agent: ported from `plugins/web/ui/src/pages/overview.tsx`, on the clinic web kit (`plugin-kit`).
+// Tổng quan agent: ported from `plugins/web/ui/src/pages/overview.tsx`, on the dashboard kit (`plugin-kit`).
 /** What runs: the chat channels and the plugins' background jobs, with their last error; and a warning while the
  * agent has no model it can call (it starts without one, but then answers nothing). */
 import { Link } from "@/lib/link";

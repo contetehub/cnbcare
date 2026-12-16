@@ -226,7 +226,7 @@ class ZaloBotClient:
         return await self._goi("deleteWebhook")
 
     async def set_webhook(self, url: str, secret_token: str) -> object:
-        """Webhook mode (new in Pema). ``url`` must be public HTTPS; ``secret_token`` is 8 to 256 characters
+        """Webhook mode for the Contete Agent Zalo connector. ``url`` must be public HTTPS; ``secret_token`` is 8 to 256 characters
         and comes back in the ``X-Bot-Api-Secret-Token`` header of every delivery."""
         return await self._goi("setWebhook", {"url": url, "secret_token": secret_token})
 

@@ -159,7 +159,7 @@ export function useAddFlow(initial?: { title: string; text: string }) {
     );
   }
 
-  /** Sets the audience; "Bệnh nhân" for entries with internal sections or personal data waits for a yes. */
+  /** Sets the audience; "Kênh chat" for entries with internal sections or personal data waits for a yes. */
   function setAudience(keys: string[], audience: Audience) {
     const risky = audience === "patient" ? entries.filter((entry) => keys.includes(entry.item.key) && patientRisks(entry.item).length > 0) : [];
     if (risky.length === 0) {

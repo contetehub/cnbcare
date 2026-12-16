@@ -2,7 +2,7 @@
 // from the browser to a connector's own admin API and pages, as `agent-proxy.ts` is for the agent.
 //
 // `/connectors/<name>/v1/**` and `/connectors/<name>/ui/**` go to `<address of that connector>/v1/**` and `/ui/**`
-// with the short token the clinic API issues for the signed-in staff member (the same token, cache, permission check,
+// with the short token the host API issues for the signed-in account (the same token, cache, permission check,
 // header rules and path rules as the agent proxy: they are its functions). `GET /connectors` answers the names, so the
 // pages' host knows which connectors to ask for their scripts. Addresses come from `CONTETE_CONNECTOR_URLS`, a comma list
 // of `name=url` (`zalo=http://zalo:8089`), read on every request.

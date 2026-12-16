@@ -1,4 +1,4 @@
-/** The host's SDK: the clinic web sets `window.__CONTETE_AGENT__` up before it loads this script. Its `api` here talks to
+/** The host's SDK: the dashboard sets `window.__CONTETE_AGENT__` up before it loads this script. Its `api` here talks to
  * this connector (the host puts `/connectors/zalo` in front of every path); the types below are the contract of the
  * host (frontend/src/lib/agent/sdk.ts and components/agent/plugin-kit.tsx), kept here so this folder builds alone. */
 import type {

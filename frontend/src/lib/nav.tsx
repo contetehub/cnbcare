@@ -14,13 +14,13 @@ export type NavItem = {
   label: string;
   icon: IconFn;
   needs: readonly Permission[];
-  /** Shown in the bottom tab bar on phones (the daily CSKH work). */
+  /** Shown in the bottom tab bar on phones (primary quick navigation). */
   tab?: boolean;
   /** Short label for the bottom tab bar. */
   tabLabel?: string;
   /** Old screen whose page is not built yet: shown in place, not clickable. */
   planned?: boolean;
-  /** Other paths that belong to this entry (the order review and print pages belong to "Thu ngân"). */
+  /** Other paths that belong to this entry. */
   aliases?: readonly string[];
 };
 

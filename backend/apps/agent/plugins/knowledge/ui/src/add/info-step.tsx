@@ -45,7 +45,7 @@ function ApprovedBox({ checked, onChange }: { checked: boolean; onChange: (next:
   return (
     <label className="flex min-h-11 items-center gap-2 text-small text-ink">
       <input type="checkbox" className="h-5 w-5" checked={checked} onChange={(event) => onChange(event.target.checked)} />
-      Đã duyệt (bệnh nhân thấy được khi đối tượng là Bệnh nhân)
+      Đã duyệt (dùng được khi đối tượng là Kênh chat)
     </label>
   );
 }
@@ -219,11 +219,11 @@ function Refused({ items, benchmark }: { items: PreviewItem[]; benchmark: boolea
   );
 }
 
-/** Asks before anything that carries internal sections or personal data becomes "Bệnh nhân". */
+/** Asks before anything that carries internal sections or personal data becomes "Kênh chat". */
 function PatientDialog({ entries, onYes, onNo }: { entries: Entry[]; onYes: () => void; onNo: () => void }) {
   return (
     <ConfirmDialog
-      title="Cho bệnh nhân thấy tài liệu này?"
+      title="Cho phép dùng tài liệu này trên Kênh chat?"
       onClose={onNo}
       actions={
         <>
@@ -231,12 +231,12 @@ function PatientDialog({ entries, onYes, onNo }: { entries: Entry[]; onYes: () =
             Giữ Nội bộ
           </ui.Button>
           <ui.Button variant="danger" onClick={onYes}>
-            Vẫn cho bệnh nhân thấy
+            Vẫn cho phép trên Kênh chat
           </ui.Button>
         </>
       }
     >
-      <p className="mb-2">Agent sẽ được phép trả lời bệnh nhân từ nội dung dưới đây:</p>
+      <p className="mb-2">Trợ lý AI sẽ được phép trích dẫn nội dung dưới đây khi trả lời:</p>
       <ul className="space-y-2">
         {entries.map(({ item }) => (
           <li key={item.key}>

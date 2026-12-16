@@ -89,7 +89,7 @@ export function ServiceSheet({
               value={form.code}
               maxLength={40}
               autoCapitalize="characters"
-              placeholder="HORI"
+              placeholder="BAO_CAO"
               onChange={(event) => set("code", event.target.value.toUpperCase())}
             />
           </ui.Field>
@@ -97,7 +97,7 @@ export function ServiceSheet({
             <ui.Input
               value={form.name}
               maxLength={120}
-              placeholder="Bớt Hori"
+              placeholder="Báo cáo công việc"
               onChange={(event) => set("name", event.target.value)}
             />
           </ui.Field>
@@ -106,7 +106,7 @@ export function ServiceSheet({
             <WordEditor
               label="Tên gọi khác"
               words={form.aliases}
-              placeholder="Gõ rồi bấm Enter, ví dụ: hori"
+              placeholder="Gõ rồi bấm Enter, ví dụ: bao cao"
               onChange={(next) => set("aliases", next)}
             />
           </div>

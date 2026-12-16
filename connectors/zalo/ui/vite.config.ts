@@ -1,7 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// One script the clinic web loads (`script` of `GET /v1/admin/ui`); React is the host's, never bundled twice.
+// One script the dashboard loads (`script` of `GET /v1/admin/ui`); React is the host's, never bundled twice.
 export default defineConfig({
   plugins: [react()],
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
