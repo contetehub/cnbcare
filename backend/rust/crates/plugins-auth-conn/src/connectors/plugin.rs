@@ -7,7 +7,7 @@ use std::time::{Duration as StdDuration, Instant};
 
 use agent_proto::{
     valid_channel_name, ChannelAdapter, HookContext, ObservedMessage, PluginContext,
-    PluginJobRunner, PreToolHook, PromptEnv, ToolDecision, ToolSpecMeta, TurnInfo,
+    PluginJobRunner, PreToolHook, PromptEnv, ServiceHub, ToolDecision, ToolSpecMeta, TurnInfo,
     TurnSectionProvider,
 };
 use async_trait::async_trait;
@@ -21,6 +21,10 @@ use tracing::warn;
 
 use crate::connectors::channel::{ChannelSettings, ConnectorChannel, ConnectorKeyLookup};
 use crate::connectors::signing::new_key;
+use crate::quick_connect::{
+    lookup_service, text_triggers_tag_all, QuickConnectStore, QC_CHANNEL_PREFIX,
+    QUICK_CONNECT_SERVICE,
+};
 
 pub const SEEN_EVERY_S: f64 = 60.0;
 const MAX_STORAGE_LIST: usize = 1000;
@@ -88,6 +92,7 @@ pub struct ConnectorSummary {
 /// Shared runtime state backing the `connectors` plugin routes, hooks, prompt section, and restore job.
 pub struct ConnectorsState {
     ctx: PluginContext,
+    services: Arc<ServiceHub>,
     channels: RwLock<HashMap<String, Arc<ConnectorChannel>>>,
     seen_written: RwLock<HashMap<String, Instant>>,
     op_lock: Mutex<()>,
@@ -95,8 +100,10 @@ pub struct ConnectorsState {
 
 impl ConnectorsState {
     pub fn new(ctx: PluginContext) -> Self {
+        let services = ctx.services.clone();
         Self {
             ctx,
+            services,
             channels: RwLock::new(HashMap::new()),
             seen_written: RwLock::new(HashMap::new()),
             op_lock: Mutex::new(()),
@@ -105,6 +112,14 @@ impl ConnectorsState {
 
     pub fn ctx(&self) -> &PluginContext {
         &self.ctx
+    }
+
+    pub fn services(&self) -> &Arc<ServiceHub> {
+        &self.services
+    }
+
+    pub(crate) fn quick_connect(&self) -> Option<Arc<QuickConnectStore>> {
+        lookup_service::<QuickConnectStore>(&self.services, QUICK_CONNECT_SERVICE)
     }
 
     /// Creates a new connector, seals its key in storage, and returns the plaintext key once.
@@ -701,12 +716,84 @@ impl PreToolHook for ChannelToolsHook {
         &self,
         _use_id: &str,
         tool_name: &str,
-        _args: &Value,
+        args: &Value,
         _spec: &ToolSpecMeta,
         ctx: &HookContext,
     ) -> anyhow::Result<ToolDecision> {
         if let Some(ch_name) = ctx.channel.as_deref() {
-            if let Some(channel) = self.state.channel_by_name(ch_name) {
+            if let Some(channel_id) = ch_name.strip_prefix(QC_CHANNEL_PREFIX) {
+                if tool_name == "zalo_list_groups" || tool_name == "zalo_send_group_message" {
+                    let Some(store) = self.state.quick_connect() else {
+                        return Ok(ToolDecision::Deny {
+                            reason: "Quick Connect chưa sẵn sàng — không thể dùng công cụ Zalo."
+                                .to_string(),
+                            hook: self.name().to_string(),
+                        });
+                    };
+                    let policy = store.policy_for_channel(channel_id).await.ok().flatten();
+                    let Some(policy) = policy else {
+                        return Ok(ToolDecision::Deny {
+                            reason: "Kênh Quick Connect không tồn tại hoặc không hợp lệ."
+                                .to_string(),
+                            hook: self.name().to_string(),
+                        });
+                    };
+                    if !policy.can_use_zalo() {
+                        return Ok(ToolDecision::Deny {
+                            reason: "Kênh Quick Connect hiện không được phép dùng công cụ Zalo (đang tạm dừng, đã thu hồi, hết hạn hoặc chế độ chỉ chat)."
+                                .to_string(),
+                            hook: self.name().to_string(),
+                        });
+                    }
+                    if tool_name == "zalo_send_group_message" {
+                        let thread_id = args
+                            .get("thread_id")
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .unwrap_or_default();
+                        if !thread_id.is_empty() && !policy.is_group_allowed(thread_id) {
+                            store
+                                .record_event(
+                                    "zalo_send_denied",
+                                    Some(&policy.channel_id),
+                                    None,
+                                    Some(&policy.name),
+                                    None,
+                                    Some(&format!("hook denied group thread_id={thread_id}")),
+                                )
+                                .await;
+                            return Ok(ToolDecision::Deny {
+                                reason: format!(
+                                    "Kênh Quick Connect không có quyền gửi tin vào nhóm Zalo '{thread_id}'."
+                                ),
+                                hook: self.name().to_string(),
+                            });
+                        }
+                        let tag_all = args
+                            .get("tag_all")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false);
+                        let text = args.get("text").and_then(Value::as_str).unwrap_or_default();
+                        if !policy.allow_tag_all && (tag_all || text_triggers_tag_all(text)) {
+                            store
+                                .record_event(
+                                    "zalo_send_denied",
+                                    Some(&policy.channel_id),
+                                    None,
+                                    Some(&policy.name),
+                                    None,
+                                    Some(&format!("hook denied tag_all thread_id={thread_id}")),
+                                )
+                                .await;
+                            return Ok(ToolDecision::Deny {
+                                reason: "Kênh Quick Connect này không được phép dùng @All (tag_all)."
+                                    .to_string(),
+                                hook: self.name().to_string(),
+                            });
+                        }
+                    }
+                }
+            } else if let Some(channel) = self.state.channel_by_name(ch_name) {
                 let settings = channel.settings_snapshot();
                 if settings.disabled_tools.iter().any(|t| t == tool_name) {
                     return Ok(ToolDecision::Deny {

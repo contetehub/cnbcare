@@ -481,6 +481,285 @@ function usageDays(days: number) {
   });
 }
 
+type MockQuickConnectMode = "zalo_only" | "chat_and_zalo" | "chat_only";
+
+type MockQuickConnectGroup = {
+  thread_id: string;
+  account_id: string;
+  name: string;
+  description: string;
+  report_enabled: boolean;
+  running: boolean;
+};
+
+type MockQuickConnectTicket = {
+  id: string;
+  name: string;
+  mode: MockQuickConnectMode;
+  all_report_groups: boolean;
+  allowed_group_ids: string[];
+  allow_tag_all: boolean;
+  created_at: string;
+  expires_at: string;
+  channel_ttl_hours: number;
+  rate_per_minute: number;
+  daily_quota: number;
+};
+
+type MockQuickConnectChannel = {
+  id: string;
+  name: string;
+  key_preview: string;
+  mode: MockQuickConnectMode;
+  all_report_groups: boolean;
+  allowed_group_ids: string[];
+  allow_tag_all: boolean;
+  rate_per_minute: number;
+  daily_quota: number;
+  daily_sends: number;
+  total_sends: number;
+  created_at: string;
+  expires_at: string | null;
+  revoked_at: string | null;
+  last_used_at: string | null;
+  last_ip: string | null;
+};
+
+type MockQuickConnectEvent = {
+  id: string;
+  at: string;
+  kind: string;
+  channel_id: string | null;
+  label: string;
+  ip: string | null;
+  detail: string;
+};
+
+let quickConnectPaused = false;
+
+const quickConnectGroups: MockQuickConnectGroup[] = [
+  {
+    thread_id: "g-mau-01",
+    account_id: "zalo-support-mau",
+    name: "Nhóm Báo cáo Điều hành (mẫu)",
+    description: "Nhận báo cáo doanh thu và tổng hợp cuối ngày",
+    report_enabled: true,
+    running: true,
+  },
+  {
+    thread_id: "g-mau-02",
+    account_id: "zalo-support-mau",
+    name: "Nhóm Kế toán & Thu chi (mẫu)",
+    description: "Thông báo đối soát hóa đơn và công nợ",
+    report_enabled: true,
+    running: true,
+  },
+  {
+    thread_id: "g-mau-03",
+    account_id: "zalo-support-mau",
+    name: "Nhóm CSKH Lễ tân (mẫu)",
+    description: "Trao đổi lịch hẹn và hỗ trợ khách hàng",
+    report_enabled: false,
+    running: true,
+  },
+];
+
+let quickConnectTickets: MockQuickConnectTicket[] = [];
+
+let quickConnectChannels: MockQuickConnectChannel[] = [
+  {
+    id: "ch-mau-01",
+    name: "Bot công ty (mẫu)",
+    key_preview: "cnb_ch_9f2a…7e1c",
+    mode: "chat_and_zalo",
+    all_report_groups: false,
+    allowed_group_ids: ["g-mau-01"],
+    allow_tag_all: false,
+    rate_per_minute: 10,
+    daily_quota: 100,
+    daily_sends: 7,
+    total_sends: 142,
+    created_at: isoFromNow(-5 * DAY),
+    expires_at: isoFromNow(25 * DAY),
+    revoked_at: null,
+    last_used_at: isoFromNow(-18 * MIN),
+    last_ip: "10.0.0.24",
+  },
+];
+
+let quickConnectEvents: MockQuickConnectEvent[] = [
+  {
+    id: "ev-mau-01",
+    at: isoFromNow(-18 * MIN),
+    kind: "zalo_send_ok",
+    channel_id: "ch-mau-01",
+    label: "Bot công ty (mẫu)",
+    ip: "10.0.0.24",
+    detail: "Đã gửi báo cáo tới nhóm g-mau-01.",
+  },
+  {
+    id: "ev-mau-02",
+    at: isoFromNow(-2 * HOUR),
+    kind: "zalo_send_denied",
+    channel_id: "ch-mau-01",
+    label: "Bot công ty (mẫu)",
+    ip: "10.0.0.24",
+    detail: "Từ chối gửi vào nhóm g-mau-03 (ngoài phạm vi cho phép).",
+  },
+];
+
+function mockQrSvg(label: string): string {
+  const safe = label.replace(/[<>&"']/g, "");
+  return [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">',
+    '<rect width="120" height="120" fill="#ffffff"/>',
+    '<rect x="10" y="10" width="30" height="30" fill="#083a6e"/>',
+    '<rect x="16" y="16" width="18" height="18" fill="#ffffff"/>',
+    '<rect x="20" y="20" width="10" height="10" fill="#083a6e"/>',
+    '<rect x="80" y="10" width="30" height="30" fill="#083a6e"/>',
+    '<rect x="86" y="16" width="18" height="18" fill="#ffffff"/>',
+    '<rect x="90" y="20" width="10" height="10" fill="#083a6e"/>',
+    '<rect x="10" y="80" width="30" height="30" fill="#083a6e"/>',
+    '<rect x="16" y="86" width="18" height="18" fill="#ffffff"/>',
+    '<rect x="20" y="90" width="10" height="10" fill="#083a6e"/>',
+    '<rect x="52" y="52" width="16" height="16" fill="#0b4f94"/>',
+    `<title>QR ${safe}</title>`,
+    "</svg>",
+  ].join("");
+}
+
+function pushQuickConnectEvent(event: Omit<MockQuickConnectEvent, "id" | "at">): void {
+  quickConnectEvents = [
+    { id: `ev-${randomUUID().slice(0, 8)}`, at: isoFromNow(0), ...event },
+    ...quickConnectEvents,
+  ].slice(0, 50);
+}
+
+function registerQuickConnect(r: Router): void {
+  r.get("/v1/plugins/web/quick-connect/state", null, (): Reply => ({
+    body: {
+      paused: quickConnectPaused,
+      zalo_online: quickConnectGroups.some((g) => g.running),
+      zalo_error: null,
+      groups: quickConnectGroups,
+      tickets: quickConnectTickets,
+      channels: quickConnectChannels,
+      events: quickConnectEvents,
+    },
+  }));
+  r.get("/v1/plugins/web/quick-connect/groups", null, (): Reply => ({
+    body: {
+      groups: quickConnectGroups,
+      zalo_online: quickConnectGroups.some((g) => g.running),
+      zalo_error: null,
+    },
+  }));
+  r.post("/v1/plugins/web/quick-connect/tickets", null, (ctx): Reply => {
+    const input = bodyOf<{
+      name?: string;
+      mode?: MockQuickConnectMode;
+      all_report_groups?: boolean;
+      allowed_group_ids?: string[];
+      allow_tag_all?: boolean;
+      channel_ttl_hours?: number;
+      daily_quota?: number;
+      rate_per_minute?: number;
+      ticket_ttl_seconds?: number;
+      base_url?: string;
+    }>(ctx);
+    const name = (input.name ?? "").trim();
+    if (!name) return { status: 422, body: { detail: "Tên kênh không được để trống." } };
+    const ttlSeconds = Math.max(60, input.ticket_ttl_seconds ?? 300);
+    const id = `tk-${randomUUID().slice(0, 8)}`;
+    const code = `cnb_pair_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
+    const baseUrl = (input.base_url ?? "http://127.0.0.1:3000").replace(/\/+$/, "");
+    const ticket: MockQuickConnectTicket = {
+      id,
+      name,
+      mode: input.mode ?? "zalo_only",
+      all_report_groups: Boolean(input.all_report_groups),
+      allowed_group_ids: Array.isArray(input.allowed_group_ids) ? input.allowed_group_ids : [],
+      allow_tag_all: Boolean(input.allow_tag_all),
+      created_at: isoFromNow(0),
+      expires_at: isoFromNow(ttlSeconds * 1000),
+      channel_ttl_hours: input.channel_ttl_hours ?? 720,
+      rate_per_minute: input.rate_per_minute ?? 10,
+      daily_quota: input.daily_quota ?? 100,
+    };
+    quickConnectTickets = [ticket, ...quickConnectTickets];
+    pushQuickConnectEvent({
+      kind: "ticket_created",
+      channel_id: null,
+      label: name,
+      ip: "127.0.0.1",
+      detail: `Tạo vé ghép nối 1 lần (${ticket.mode}).`,
+    });
+    return {
+      status: 201,
+      body: {
+        ...ticket,
+        code,
+        pair_uri: `${baseUrl}/connect/v1/pair/claim?code=${code}`,
+        qr_svg: mockQrSvg(code),
+      },
+    };
+  });
+  r.delete("/v1/plugins/web/quick-connect/tickets/{ticket_id}", null, (ctx): Reply => {
+    const found = quickConnectTickets.find((t) => t.id === ctx.params.ticket_id);
+    if (!found) return { status: 404, body: { detail: "Không tìm thấy vé ghép nối." } };
+    quickConnectTickets = quickConnectTickets.filter((t) => t.id !== found.id);
+    pushQuickConnectEvent({
+      kind: "ticket_cancelled",
+      channel_id: null,
+      label: found.name,
+      ip: "127.0.0.1",
+      detail: "Quản trị viên đã hủy vé ghép nối.",
+    });
+    return { status: 204 };
+  });
+  r.post("/v1/plugins/web/quick-connect/channels/{channel_id}/revoke", null, (ctx): Reply => {
+    const found = quickConnectChannels.find((c) => c.id === ctx.params.channel_id);
+    if (!found) return { status: 404, body: { detail: "Không tìm thấy kênh." } };
+    const updated: MockQuickConnectChannel = { ...found, revoked_at: isoFromNow(0) };
+    quickConnectChannels = quickConnectChannels.map((c) => (c.id === found.id ? updated : c));
+    pushQuickConnectEvent({
+      kind: "channel_revoked",
+      channel_id: found.id,
+      label: found.name,
+      ip: "127.0.0.1",
+      detail: "Đã thu hồi khóa kênh.",
+    });
+    return { body: updated };
+  });
+  r.delete("/v1/plugins/web/quick-connect/channels/{channel_id}", null, (ctx): Reply => {
+    const found = quickConnectChannels.find((c) => c.id === ctx.params.channel_id);
+    if (!found) return { status: 404, body: { detail: "Không tìm thấy kênh." } };
+    quickConnectChannels = quickConnectChannels.filter((c) => c.id !== found.id);
+    pushQuickConnectEvent({
+      kind: "channel_deleted",
+      channel_id: found.id,
+      label: found.name,
+      ip: "127.0.0.1",
+      detail: "Đã xóa bản ghi kênh.",
+    });
+    return { status: 204 };
+  });
+  r.post("/v1/plugins/web/quick-connect/pause", null, (ctx): Reply => {
+    const { paused } = bodyOf<{ paused?: boolean }>(ctx);
+    quickConnectPaused = Boolean(paused);
+    pushQuickConnectEvent({
+      kind: quickConnectPaused ? "pause_enabled" : "pause_disabled",
+      channel_id: null,
+      label: "Hệ thống",
+      ip: "127.0.0.1",
+      detail: quickConnectPaused
+        ? "Đã tạm dừng toàn bộ kênh ngoài."
+        : "Đã mở lại toàn bộ kênh ngoài.",
+    });
+    return { body: { paused: quickConnectPaused } };
+  });
+}
+
 export function buildAgentRouter(): Router {
   const r = new Router();
   r.get("/v1/admin/sessions", null, (ctx): Reply => {
@@ -640,6 +919,7 @@ export function buildAgentRouter(): Router {
   registerAgentSettings(r);
   registerAgentCases(r);
   registerKnowledge(r);
+  registerQuickConnect(r);
   return r;
 }
 

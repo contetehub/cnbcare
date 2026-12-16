@@ -57,6 +57,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 clap = { version = "4", features = ["derive", "env"] }
 url = "2"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 secret-cipher = { path = "crates/secret-cipher" }
 agent-proto = { path = "crates/agent-proto" }
 core-context = { path = "crates/core-context" }

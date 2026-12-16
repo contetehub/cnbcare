@@ -49,9 +49,11 @@ pub const HOOK_WINDOW_S: f64 = 60.0;
 pub const PLUGIN_ROUTES_PREFIX: &str = "/v1/plugins";
 pub const PLUGIN_HOOKS_PREFIX: &str = "/v1/hooks";
 pub const ZIP_INSTALL_PATH: &str = "/v1/admin/plugins/install/zip";
+pub const CONNECT_ZALO_SEND_HOOK_PATH: &str = "/v1/hooks/web/connect/zalo/send";
 pub const MIN_TOKEN_CHARS: usize = 32;
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
 pub const MAX_HOOK_BODY_BYTES: usize = 1_048_576;
+pub const MAX_CONNECT_ZALO_SEND_BYTES: usize = 32 * 1024 * 1024;
 pub const DEFAULT_WAIT_S: f64 = 60.0;
 pub const MAX_DELETE_SESSIONS: usize = 100;
 
@@ -281,6 +283,21 @@ fn is_admin(principal: &Principal) -> bool {
     principal.scopes.iter().any(|s| s == SCOPE_ADMIN)
 }
 
+fn quick_connect_channel_of(principal: &Principal) -> Option<String> {
+    let rest = principal.subject.strip_prefix("qconnect:")?;
+    let cid = rest.trim();
+    if !cid.is_empty()
+        && cid.len() <= 32
+        && cid
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    {
+        Some(format!("qc-{cid}"))
+    } else {
+        None
+    }
+}
+
 // ============================================================================
 // Gateway State & Router Builder
 // ============================================================================
@@ -451,6 +468,9 @@ fn body_limit_for(state: &GatewayState, path: &str) -> usize {
             .plugin_host
             .max_body_kb(plugin)
             .saturating_mul(1024);
+    }
+    if clean == CONNECT_ZALO_SEND_HOOK_PATH {
+        return MAX_CONNECT_ZALO_SEND_BYTES;
     }
     if clean.starts_with(&format!("{PLUGIN_HOOKS_PREFIX}/")) {
         return MAX_HOOK_BODY_BYTES;
@@ -797,6 +817,7 @@ impl ResetRequestBody {
 
 async fn handle_chat(
     State(state): State<GatewayState>,
+    Extension(principal): Extension<Principal>,
     body: Result<Json<ChatRequestBody>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
     let Json(req) = match body {
@@ -806,10 +827,15 @@ async fn handle_chat(
     if let Err(msg) = req.validate() {
         return api_error(StatusCode::UNPROCESSABLE_ENTITY, "invalid", &msg, None);
     }
+    let mut inbound = req.to_inbound();
+    if let Some(qc_ch) = quick_connect_channel_of(&principal) {
+        inbound.channel = qc_ch;
+        inbound.user_id = principal.subject.clone();
+    }
     let (record, _) = match state
         .runtime
         .dispatcher
-        .accept(req.to_inbound(), None, false)
+        .accept(inbound, None, false)
         .await
     {
         Ok(pair) => pair,
@@ -835,6 +861,7 @@ async fn handle_chat(
 
 async fn handle_chat_stream(
     State(state): State<GatewayState>,
+    Extension(principal): Extension<Principal>,
     body: Result<Json<ChatRequestBody>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
     let Json(req) = match body {
@@ -844,11 +871,16 @@ async fn handle_chat_stream(
     if let Err(msg) = req.validate() {
         return api_error(StatusCode::UNPROCESSABLE_ENTITY, "invalid", &msg, None);
     }
+    let mut inbound = req.to_inbound();
+    if let Some(qc_ch) = quick_connect_channel_of(&principal) {
+        inbound.channel = qc_ch;
+        inbound.user_id = principal.subject.clone();
+    }
     let (observer, receiver) = StreamObserver::channel();
     let (record, created) = match state
         .runtime
         .dispatcher
-        .accept(req.to_inbound(), Some(observer), false)
+        .accept(inbound, Some(observer), false)
         .await
     {
         Ok(pair) => pair,
@@ -882,7 +914,11 @@ async fn handle_ingress(
     let Some(rec) = record else {
         return api_error(StatusCode::NOT_FOUND, "not_found", "no such message", None);
     };
-    if rec.channel != CHANNEL && !is_admin(&principal) {
+    let allowed = match quick_connect_channel_of(&principal) {
+        Some(qc_ch) => rec.channel == qc_ch,
+        None => rec.channel == CHANNEL,
+    } || is_admin(&principal);
+    if !allowed {
         return api_error(StatusCode::NOT_FOUND, "not_found", "no such message", None);
     }
     Json(ingress_status_json(&rec)).into_response()
@@ -890,6 +926,7 @@ async fn handle_ingress(
 
 async fn handle_reset(
     State(state): State<GatewayState>,
+    Extension(principal): Extension<Principal>,
     body: Result<Json<ResetRequestBody>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
     let Json(req) = match body {
@@ -900,7 +937,8 @@ async fn handle_reset(
         return api_error(StatusCode::UNPROCESSABLE_ENTITY, "invalid", &msg, None);
     }
     let conv_id = req.conversation_id.as_deref().unwrap_or(&req.user_id);
-    match state.runtime.dispatcher.reset(CHANNEL, conv_id).await {
+    let ch = quick_connect_channel_of(&principal).unwrap_or_else(|| CHANNEL.to_string());
+    match state.runtime.dispatcher.reset(&ch, conv_id).await {
         Ok(session_id) => Json(json!({ "session_id": session_id })).into_response(),
         Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, "internal", &err.to_string(), None),
     }
@@ -912,8 +950,11 @@ async fn handle_session(
     Path(session_id): Path<String>,
 ) -> Response {
     let agent_name = state.runtime.dispatcher.agent_name();
-    let own = session_id.starts_with(&format!("{agent_name}:{CHANNEL}:"));
-    if !own && !is_admin(&principal) {
+    let allowed = match quick_connect_channel_of(&principal) {
+        Some(qc_ch) => session_id.starts_with(&format!("{agent_name}:{qc_ch}:")),
+        None => session_id.starts_with(&format!("{agent_name}:{CHANNEL}:")),
+    } || is_admin(&principal);
+    if !allowed {
         return api_error(StatusCode::NOT_FOUND, "not_found", "no such session", None);
     }
     let messages = match state

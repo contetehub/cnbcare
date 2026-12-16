@@ -1,7 +1,12 @@
 //! HTTP routes for the `web` plugin:
-//! - Public hook routes (`/v1/hooks/web`): `GET /state`, `POST /setup`, `POST /login`
+//! - Public hook routes (`/v1/hooks/web`): `GET /state`, `POST /setup`, `POST /login`,
+//!   `POST /connect/pair/claim`, `GET /connect/info`, `GET /connect/zalo/groups`,
+//!   `POST /connect/zalo/send`
 //! - Admin routes (`/v1/plugins/web`): `GET /me`, `POST /password`,
-//!   `GET /api-keys`, `POST /api-keys`, `DELETE /api-keys/:key_id`
+//!   `GET /api-keys`, `POST /api-keys`, `DELETE /api-keys/:key_id`,
+//!   `GET /quick-connect/state`, `GET /quick-connect/groups`, `POST /quick-connect/tickets`,
+//!   `DELETE /quick-connect/tickets/:ticket_id`, `POST /quick-connect/channels/:channel_id/revoke`,
+//!   `DELETE /quick-connect/channels/:channel_id`, `POST /quick-connect/pause`
 
 use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
@@ -9,8 +14,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration as StdDuration, Instant};
 
 use agent_proto::Principal;
-use axum::extract::{ConnectInfo, Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::{ConnectInfo, Path, Query, State};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router};
@@ -19,8 +24,16 @@ use chrono::{DateTime, Duration, Utc};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
+use crate::connectors::tools::{
+    fetch_zalo_groups, filter_groups_for_quick_connect, send_zalo_group_message, AttachmentArg,
+    ZaloSendError, ZaloSendRequest,
+};
+use crate::quick_connect::{
+    is_valid_qc_id, text_triggers_tag_all, zalo_sent_audit_detail, ChannelMode, CreateTicketInput,
+    QuickConnectError, QuickConnectStore,
+};
 use crate::web::tokens;
 use crate::web::users::{normal_email, ApiKey, Directory, User};
 
@@ -83,6 +96,7 @@ impl WindowLimiter {
 #[derive(Clone)]
 struct WebRouteState {
     directory: Arc<Directory>,
+    quick_connect: Arc<QuickConnectStore>,
     lifetime: Duration,
     failures: Arc<WindowLimiter>,
 }
@@ -245,9 +259,14 @@ async fn resolve_account(
     user.ok_or_else(|| json_error(StatusCode::NOT_FOUND, "Không phải tài khoản dashboard"))
 }
 
-pub fn public_routes(directory: Arc<Directory>, lifetime: Duration) -> Router {
+pub fn public_routes(
+    directory: Arc<Directory>,
+    quick_connect: Arc<QuickConnectStore>,
+    lifetime: Duration,
+) -> Router {
     let state = WebRouteState {
         directory,
+        quick_connect,
         lifetime,
         failures: Arc::new(WindowLimiter::new(LOGIN_FAILURES, LOGIN_WINDOW_S)),
     };
@@ -255,12 +274,21 @@ pub fn public_routes(directory: Arc<Directory>, lifetime: Duration) -> Router {
         .route("/state", get(handle_state))
         .route("/setup", post(handle_setup))
         .route("/login", post(handle_login))
+        .route("/connect/pair/claim", post(handle_connect_pair_claim))
+        .route("/connect/info", get(handle_connect_info))
+        .route("/connect/zalo/groups", get(handle_connect_zalo_groups))
+        .route("/connect/zalo/send", post(handle_connect_zalo_send))
         .with_state(state)
 }
 
-pub fn admin_routes(directory: Arc<Directory>, lifetime: Duration) -> Router {
+pub fn admin_routes(
+    directory: Arc<Directory>,
+    quick_connect: Arc<QuickConnectStore>,
+    lifetime: Duration,
+) -> Router {
     let state = WebRouteState {
         directory,
+        quick_connect,
         lifetime,
         failures: Arc::new(WindowLimiter::new(LOGIN_FAILURES, LOGIN_WINDOW_S)),
     };
@@ -269,6 +297,22 @@ pub fn admin_routes(directory: Arc<Directory>, lifetime: Duration) -> Router {
         .route("/password", post(handle_change_password))
         .route("/api-keys", get(handle_list_api_keys).post(handle_create_api_key))
         .route("/api-keys/:key_id", delete(handle_delete_api_key))
+        .route("/quick-connect/state", get(handle_qc_state))
+        .route("/quick-connect/groups", get(handle_qc_groups))
+        .route("/quick-connect/tickets", post(handle_qc_create_ticket))
+        .route(
+            "/quick-connect/tickets/:ticket_id",
+            delete(handle_qc_cancel_ticket),
+        )
+        .route(
+            "/quick-connect/channels/:channel_id/revoke",
+            post(handle_qc_revoke_channel),
+        )
+        .route(
+            "/quick-connect/channels/:channel_id",
+            delete(handle_qc_delete_channel),
+        )
+        .route("/quick-connect/pause", post(handle_qc_pause))
         .with_state(state)
 }
 
@@ -501,4 +545,648 @@ async fn handle_delete_api_key(
             json_error(StatusCode::INTERNAL_SERVER_ERROR, "Không thể xóa API key")
         }
     }
+}
+
+// ============================================================================
+// Quick Connect Admin Handlers (`/v1/plugins/web/quick-connect/...`)
+// ============================================================================
+
+fn qc_error_response(err: QuickConnectError) -> Response {
+    let status = StatusCode::from_u16(err.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    json_error(status, err.message)
+}
+
+fn unauthorized_bearer(detail: &str) -> Response {
+    let mut resp = json_error(StatusCode::UNAUTHORIZED, detail);
+    resp.headers_mut().insert(
+        header::WWW_AUTHENTICATE,
+        HeaderValue::from_static("Bearer"),
+    );
+    resp
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct QcStateQuery {
+    #[serde(default)]
+    refresh_groups: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Deserialize)]
+struct QcGroupsQuery {
+    #[serde(default = "default_true")]
+    refresh: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct CreateTicketBody {
+    name: String,
+    mode: ChannelMode,
+    #[serde(default)]
+    all_report_groups: bool,
+    #[serde(default)]
+    allowed_group_ids: Vec<String>,
+    #[serde(default)]
+    allow_tag_all: bool,
+    #[serde(default)]
+    ticket_ttl_seconds: Option<i64>,
+    #[serde(default)]
+    channel_ttl_hours: Option<u32>,
+    #[serde(default)]
+    rate_per_minute: Option<u32>,
+    #[serde(default)]
+    daily_quota: Option<u32>,
+    #[serde(default)]
+    base_url: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PauseBody {
+    paused: bool,
+}
+
+async fn handle_qc_state(
+    State(state): State<WebRouteState>,
+    Query(query): Query<QcStateQuery>,
+) -> Response {
+    let snapshot = match state.quick_connect.state_snapshot().await {
+        Ok(s) => s,
+        Err(err) => return qc_error_response(err),
+    };
+
+    let (zalo_online, zalo_error, groups) = match state.quick_connect.connectors_state() {
+        Some(conn) => match fetch_zalo_groups(&conn, query.refresh_groups, None).await {
+            Ok(fetched) => (fetched.online, None, fetched.groups),
+            Err(err) => {
+                warn!(error = %err, "quick-connect state failed to query Zalo groups");
+                (false, Some(err), Vec::new())
+            }
+        },
+        None => (false, None, Vec::new()),
+    };
+
+    (
+        StatusCode::OK,
+        Json(json!({
+            "global_paused": snapshot.global_paused,
+            "paused": snapshot.global_paused,
+            "zalo_online": zalo_online,
+            "zalo_error": zalo_error,
+            "groups": groups,
+            "tickets": snapshot.tickets,
+            "channels": snapshot.channels,
+            "events": snapshot.events,
+        })),
+    )
+        .into_response()
+}
+
+async fn handle_qc_groups(
+    State(state): State<WebRouteState>,
+    Query(query): Query<QcGroupsQuery>,
+) -> Response {
+    let Some(conn) = state.quick_connect.connectors_state() else {
+        return (
+            StatusCode::OK,
+            Json(json!({
+                "online": false,
+                "zalo_online": false,
+                "zalo_error": null,
+                "groups": [],
+            })),
+        )
+            .into_response();
+    };
+
+    match fetch_zalo_groups(&conn, query.refresh, None).await {
+        Ok(fetched) => (
+            StatusCode::OK,
+            Json(json!({
+                "online": fetched.online,
+                "zalo_online": fetched.online,
+                "zalo_error": null,
+                "groups": fetched.groups,
+            })),
+        )
+            .into_response(),
+        Err(err) => {
+            warn!(error = %err, "quick-connect groups failed to query Zalo connector");
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "online": false,
+                    "zalo_online": false,
+                    "zalo_error": err,
+                    "groups": [],
+                })),
+            )
+                .into_response()
+        }
+    }
+}
+
+async fn handle_qc_create_ticket(
+    State(state): State<WebRouteState>,
+    body: Bytes,
+) -> Response {
+    let req: CreateTicketBody = match parse_json(&body) {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+
+    let input = CreateTicketInput {
+        name: req.name,
+        mode: req.mode,
+        all_report_groups: req.all_report_groups,
+        allowed_group_ids: req.allowed_group_ids,
+        allow_tag_all: req.allow_tag_all,
+        ticket_ttl_seconds: req.ticket_ttl_seconds,
+        channel_ttl_hours: req.channel_ttl_hours,
+        rate_per_minute: req.rate_per_minute,
+        daily_quota: req.daily_quota,
+        base_url: req.base_url,
+    };
+
+    match state.quick_connect.create_ticket(input).await {
+        Ok(ticket) => {
+            info!(ticket_id = %ticket.id, "quick-connect ticket created");
+            let mut body_val = serde_json::to_value(&ticket).unwrap_or_else(|_| json!({}));
+            if let Some(map) = body_val.as_object_mut() {
+                if let Ok(nested) = serde_json::to_value(&ticket) {
+                    map.insert("ticket".to_string(), nested);
+                }
+            }
+            (StatusCode::CREATED, Json(body_val)).into_response()
+        }
+        Err(err) => qc_error_response(err),
+    }
+}
+
+async fn handle_qc_cancel_ticket(
+    State(state): State<WebRouteState>,
+    Path(ticket_id): Path<String>,
+) -> Response {
+    if !is_valid_qc_id(&ticket_id) {
+        return json_error(StatusCode::UNPROCESSABLE_ENTITY, "Mã vé không hợp lệ");
+    }
+    match state.quick_connect.cancel_ticket(&ticket_id).await {
+        Ok(true) => (StatusCode::OK, Json(json!({ "cancelled": true }))).into_response(),
+        Ok(false) => json_error(StatusCode::NOT_FOUND, "Không tìm thấy vé ghép nối này"),
+        Err(err) => qc_error_response(err),
+    }
+}
+
+async fn handle_qc_revoke_channel(
+    State(state): State<WebRouteState>,
+    Path(channel_id): Path<String>,
+) -> Response {
+    if !is_valid_qc_id(&channel_id) {
+        return json_error(StatusCode::UNPROCESSABLE_ENTITY, "Mã kênh không hợp lệ");
+    }
+    match state.quick_connect.revoke_channel(&channel_id).await {
+        Ok(true) => {
+            info!(channel_id = %channel_id, "quick-connect channel revoked");
+            (StatusCode::OK, Json(json!({ "revoked": true }))).into_response()
+        }
+        Ok(false) => json_error(StatusCode::NOT_FOUND, "Không tìm thấy kênh kết nối này"),
+        Err(err) => qc_error_response(err),
+    }
+}
+
+async fn handle_qc_delete_channel(
+    State(state): State<WebRouteState>,
+    Path(channel_id): Path<String>,
+) -> Response {
+    if !is_valid_qc_id(&channel_id) {
+        return json_error(StatusCode::UNPROCESSABLE_ENTITY, "Mã kênh không hợp lệ");
+    }
+    match state.quick_connect.delete_channel(&channel_id).await {
+        Ok(true) => (StatusCode::OK, Json(json!({ "deleted": true }))).into_response(),
+        Ok(false) => json_error(StatusCode::NOT_FOUND, "Không tìm thấy kênh kết nối này"),
+        Err(err) => qc_error_response(err),
+    }
+}
+
+async fn handle_qc_pause(State(state): State<WebRouteState>, body: Bytes) -> Response {
+    let req: PauseBody = match parse_json(&body) {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    match state.quick_connect.set_global_paused(req.paused).await {
+        Ok(global_paused) => {
+            info!(global_paused, "quick-connect pause state updated");
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "global_paused": global_paused,
+                    "paused": global_paused,
+                })),
+            )
+                .into_response()
+        }
+        Err(err) => qc_error_response(err),
+    }
+}
+
+// ============================================================================
+// Quick Connect External Hook Handlers (`/v1/hooks/web/connect/...`)
+// ============================================================================
+
+#[derive(Debug, Deserialize)]
+struct PairClaimBody {
+    code: String,
+    #[serde(default)]
+    client_info: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct ConnectGroupsQuery {
+    #[serde(default)]
+    refresh: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ConnectZaloSendBody {
+    thread_id: String,
+    #[serde(default)]
+    text: Option<String>,
+    #[serde(default)]
+    account_id: Option<String>,
+    #[serde(default)]
+    tag_all: bool,
+    #[serde(default)]
+    attachments: Option<Vec<AttachmentArg>>,
+    #[serde(default)]
+    idempotency_key: Option<String>,
+}
+
+async fn authenticate_connect_channel(
+    state: &WebRouteState,
+    headers: &HeaderMap,
+    ip: &str,
+) -> Result<(crate::quick_connect::QuickConnectPolicy, u32), Response> {
+    let Some(token) = extract_bearer_token(headers) else {
+        return Err(unauthorized_bearer("Yêu cầu Authorization: Bearer cnb_ch_..."));
+    };
+    match state
+        .quick_connect
+        .authenticate_channel(token, Some(ip))
+        .await
+    {
+        Ok(Some(found)) => Ok(found),
+        Ok(None) => Err(unauthorized_bearer(
+            "Khóa kết nối không hợp lệ, đã bị thu hồi hoặc đã hết hạn",
+        )),
+        Err(err) => Err(qc_error_response(err)),
+    }
+}
+
+async fn handle_connect_pair_claim(
+    State(state): State<WebRouteState>,
+    headers: HeaderMap,
+    connect_info: Option<ConnectInfo<SocketAddr>>,
+    body: Bytes,
+) -> Response {
+    let req: PairClaimBody = match parse_json(&body) {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let ip = extract_client_ip(&headers, connect_info);
+    match state
+        .quick_connect
+        .claim_ticket(&req.code, req.client_info.as_deref(), &ip)
+        .await
+    {
+        Ok(claimed) => {
+            info!(channel_id = %claimed.channel_id, "quick-connect channel paired");
+            (StatusCode::OK, Json(claimed)).into_response()
+        }
+        Err(err) => qc_error_response(err),
+    }
+}
+
+async fn handle_connect_info(
+    State(state): State<WebRouteState>,
+    headers: HeaderMap,
+    connect_info: Option<ConnectInfo<SocketAddr>>,
+) -> Response {
+    let ip = extract_client_ip(&headers, connect_info);
+    let (policy, daily_remaining) = match authenticate_connect_channel(&state, &headers, &ip).await {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let info_resp = QuickConnectStore::build_info_response(&policy, daily_remaining);
+    (StatusCode::OK, Json(info_resp)).into_response()
+}
+
+async fn handle_connect_zalo_groups(
+    State(state): State<WebRouteState>,
+    headers: HeaderMap,
+    connect_info: Option<ConnectInfo<SocketAddr>>,
+    Query(query): Query<ConnectGroupsQuery>,
+) -> Response {
+    let ip = extract_client_ip(&headers, connect_info);
+    let (policy, _) = match authenticate_connect_channel(&state, &headers, &ip).await {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+
+    if policy.global_paused {
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "Quick Connect đang tạm dừng toàn cục",
+        );
+    }
+    if !policy.mode.allows_zalo() {
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "Kênh kết nối này chỉ cho phép chat, không có quyền truy cập nhóm Zalo",
+        );
+    }
+
+    let Some(conn) = state.quick_connect.connectors_state() else {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Connector Zalo chưa sẵn sàng",
+        );
+    };
+
+    let mut fetched = match fetch_zalo_groups(&conn, query.refresh.unwrap_or(false), None).await {
+        Ok(f) if f.online => f,
+        Ok(_) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Chưa có tài khoản Zalo nào đang hoạt động",
+            );
+        }
+        Err(err) => {
+            warn!(error = %err, "connect/zalo/groups failed to query Zalo connector");
+            return json_error(
+                StatusCode::BAD_GATEWAY,
+                "Không thể lấy danh sách nhóm từ connector Zalo",
+            );
+        }
+    };
+
+    if query.refresh.is_none() && fetched.groups.is_empty() {
+        if let Ok(refreshed) = fetch_zalo_groups(&conn, true, None).await {
+            if refreshed.online {
+                fetched = refreshed;
+            }
+        }
+    }
+
+    let filtered = filter_groups_for_quick_connect(&fetched.groups, &policy);
+    (StatusCode::OK, Json(json!({ "groups": filtered }))).into_response()
+}
+
+fn extract_idempotency_key(headers: &HeaderMap, body_key: Option<&str>) -> Option<String> {
+    let raw = headers
+        .get("idempotency-key")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| body_key.map(str::trim).filter(|s| !s.is_empty()))?;
+    let len = raw.chars().count();
+    if !(1..=128).contains(&len) || raw.chars().any(char::is_control) {
+        return None;
+    }
+    Some(raw.to_string())
+}
+
+async fn handle_connect_zalo_send(
+    State(state): State<WebRouteState>,
+    headers: HeaderMap,
+    connect_info: Option<ConnectInfo<SocketAddr>>,
+    body: Bytes,
+) -> Response {
+    let ip = extract_client_ip(&headers, connect_info);
+    let (policy, _) = match authenticate_connect_channel(&state, &headers, &ip).await {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+
+    let req: ConnectZaloSendBody = match parse_json(&body) {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+
+    let Some(idem_key) = extract_idempotency_key(&headers, req.idempotency_key.as_deref()) else {
+        return json_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Thiếu hoặc sai Idempotency-Key (bắt buộc 1..=128 ký tự qua header Idempotency-Key hoặc field idempotency_key)",
+        );
+    };
+
+    // Deduplicate 24h BEFORE checking quota or sending.
+    match state
+        .quick_connect
+        .check_idempotency(&policy.channel_id, &idem_key)
+        .await
+    {
+        Ok(Some(cached)) => return (StatusCode::OK, Json(cached)).into_response(),
+        Ok(None) => {}
+        Err(err) => return qc_error_response(err),
+    }
+
+    if policy.global_paused {
+        state
+            .quick_connect
+            .record_event(
+                "zalo_send_denied",
+                Some(&policy.channel_id),
+                None,
+                Some(&policy.name),
+                Some(&ip),
+                Some("global_paused"),
+            )
+            .await;
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "Quick Connect đang tạm dừng toàn cục",
+        );
+    }
+
+    if !policy.mode.allows_zalo() {
+        state
+            .quick_connect
+            .record_event(
+                "zalo_send_denied",
+                Some(&policy.channel_id),
+                None,
+                Some(&policy.name),
+                Some(&ip),
+                Some("mode chat_only"),
+            )
+            .await;
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "Kênh kết nối này không có quyền gửi tin Zalo",
+        );
+    }
+
+    let thread_id = req.thread_id.trim().to_string();
+    let text = req.text.unwrap_or_default();
+    let attachments = req.attachments.unwrap_or_default();
+    if thread_id.is_empty() {
+        return json_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Thiếu mã thread_id của nhóm Zalo nhận tin",
+        );
+    }
+    if text.trim().is_empty() && attachments.is_empty() {
+        return json_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Cần cung cấp nội dung tin nhắn (text) hoặc ít nhất một file đính kèm (attachments)",
+        );
+    }
+
+    if !policy.allow_tag_all && (req.tag_all || text_triggers_tag_all(&text)) {
+        state
+            .quick_connect
+            .record_event(
+                "zalo_send_denied",
+                Some(&policy.channel_id),
+                None,
+                Some(&policy.name),
+                Some(&ip),
+                Some(&format!("tag_all denied thread_id={thread_id}")),
+            )
+            .await;
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "Kênh kết nối này không được phép dùng @All (tag_all)",
+        );
+    }
+
+    if !policy.is_group_allowed(&thread_id) {
+        state
+            .quick_connect
+            .record_event(
+                "zalo_send_denied",
+                Some(&policy.channel_id),
+                None,
+                Some(&policy.name),
+                Some(&ip),
+                Some(&format!("group not allowed thread_id={thread_id}")),
+            )
+            .await;
+        return json_error(
+            StatusCode::FORBIDDEN,
+            format!("Kênh kết nối này không có quyền gửi vào nhóm Zalo '{thread_id}'"),
+        );
+    }
+
+    let permit = match state
+        .quick_connect
+        .reserve_send_quota(&policy.channel_id)
+        .await
+    {
+        Ok(p) => p,
+        Err(err) => {
+            if err.status == 403 {
+                state
+                    .quick_connect
+                    .record_event(
+                        "zalo_send_denied",
+                        Some(&policy.channel_id),
+                        None,
+                        Some(&policy.name),
+                        Some(&ip),
+                        Some(&err.message),
+                    )
+                    .await;
+            }
+            return qc_error_response(err);
+        }
+    };
+
+    let Some(conn) = state.quick_connect.connectors_state() else {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Connector Zalo chưa sẵn sàng",
+        );
+    };
+
+    let send_req = ZaloSendRequest {
+        thread_id: thread_id.clone(),
+        text,
+        account_id: req.account_id,
+        tag_all: req.tag_all,
+        attachments,
+    };
+
+    let outcome = match send_zalo_group_message(&conn, send_req, Some(&policy)).await {
+        Ok(o) => o,
+        Err(ZaloSendError::BadInput(msg)) => {
+            return json_error(StatusCode::UNPROCESSABLE_ENTITY, msg);
+        }
+        Err(ZaloSendError::Forbidden(msg)) => {
+            state
+                .quick_connect
+                .record_event(
+                    "zalo_send_denied",
+                    Some(&policy.channel_id),
+                    None,
+                    Some(&policy.name),
+                    Some(&ip),
+                    Some(&msg),
+                )
+                .await;
+            return json_error(StatusCode::FORBIDDEN, msg);
+        }
+        Err(ZaloSendError::NotFound(msg)) => {
+            return json_error(StatusCode::NOT_FOUND, msg);
+        }
+        Err(ZaloSendError::Unavailable(msg)) => {
+            return json_error(StatusCode::SERVICE_UNAVAILABLE, msg);
+        }
+        Err(ZaloSendError::Upstream(msg)) => {
+            return json_error(StatusCode::BAD_GATEWAY, msg);
+        }
+    };
+
+    if let Err(err) = permit.commit(Some(&ip)).await {
+        warn!(error = %err, channel_id = %policy.channel_id, "failed to persist quick-connect send counters");
+    }
+
+    let response_json = json!({
+        "ok": true,
+        "deduplicated": false,
+        "delivery_id": outcome.delivery_id,
+        "channel": outcome.channel,
+        "account_id": outcome.account_id,
+        "thread_id": outcome.thread_id,
+        "group_name": outcome.group_name,
+        "tag_all": outcome.tag_all,
+        "sent_parts": outcome.sent_parts,
+        "attachments_sent": outcome.attachments_sent,
+        "msg_id": outcome.msg_id,
+    });
+
+    if let Err(err) = state
+        .quick_connect
+        .save_idempotency(&policy.channel_id, &idem_key, &response_json)
+        .await
+    {
+        warn!(error = %err, channel_id = %policy.channel_id, "failed to save quick-connect idempotency record");
+    }
+
+    let detail = zalo_sent_audit_detail(&outcome.thread_id, &outcome.delivery_id);
+    state
+        .quick_connect
+        .record_event(
+            "zalo_sent",
+            Some(&policy.channel_id),
+            None,
+            Some(&policy.name),
+            Some(&ip),
+            Some(&detail),
+        )
+        .await;
+
+    (StatusCode::OK, Json(response_json)).into_response()
 }

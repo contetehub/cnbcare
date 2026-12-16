@@ -43,6 +43,7 @@ function AgentTabs() {
       items={[
         ...BEFORE_SECTIONS,
         ...sections,
+        { href: "/admin/agent/connect", label: "Kết nối nhanh" },
         { href: "/admin/agent/model", label: "Model" },
         { href: "/admin/agent/settings", label: "Cài đặt" },
         { href: "/admin/agent/tools", label: "Công cụ" },

@@ -15,6 +15,10 @@ use uuid::Uuid;
 
 use crate::connectors::channel::ConnectorChannel;
 use crate::connectors::plugin::ConnectorsState;
+use crate::quick_connect::{
+    text_triggers_tag_all, zalo_sent_audit_detail, QuickConnectPolicy, QuickConnectStore,
+    QC_CHANNEL_PREFIX,
+};
 
 const ZALO_CONNECTOR: &str = "zalo";
 const MAX_ATTACHMENTS: usize = 5;
@@ -39,6 +43,104 @@ fn pick_zalo_channel(state: &ConnectorsState) -> Option<Arc<ConnectorChannel>> {
         .find(|ch| ch.listening())
         .cloned()
         .or_else(|| channels.into_iter().next())
+}
+
+pub(crate) struct ZaloGroupsFetch {
+    pub online: bool,
+    pub groups: Vec<Value>,
+}
+
+/// Fetches all Zalo groups (`include_disabled: true`) from the active Zalo connector.
+pub(crate) async fn fetch_zalo_groups(
+    state: &ConnectorsState,
+    refresh: bool,
+    account_id: Option<&str>,
+) -> Result<ZaloGroupsFetch, String> {
+    let Some(ch) = pick_zalo_channel(state) else {
+        return Ok(ZaloGroupsFetch {
+            online: false,
+            groups: Vec::new(),
+        });
+    };
+    let payload = json!({
+        "refresh": refresh,
+        "account_id": account_id,
+        "include_disabled": true,
+    });
+    let resp = ch
+        .query_connector("/groups", &payload)
+        .await
+        .map_err(|err| err.to_string())?;
+    let groups = resp
+        .get("groups")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    Ok(ZaloGroupsFetch {
+        online: true,
+        groups,
+    })
+}
+
+/// Hard-filters Zalo groups for a Quick Connect channel: requires `report_enabled == true`
+/// AND membership in `all_report_groups || allowed_group_ids`.
+pub(crate) fn filter_groups_for_quick_connect(
+    groups: &[Value],
+    policy: &QuickConnectPolicy,
+) -> Vec<Value> {
+    groups
+        .iter()
+        .filter(|g| {
+            let report_enabled = g.get("report_enabled").and_then(Value::as_bool) == Some(true);
+            let tid_allowed = g
+                .get("thread_id")
+                .and_then(Value::as_str)
+                .is_some_and(|tid| policy.is_group_allowed(tid));
+            report_enabled && tid_allowed
+        })
+        .cloned()
+        .collect()
+}
+
+/// Resolves the Quick Connect store and live policy when `ctx.channel` is a `qc-<id>` session.
+/// Returns `Ok(None)` for non-Quick-Connect channels; returns `Err(ToolOutput)` if the `qc-`
+/// channel is missing, paused, revoked, expired, or not allowed to use Zalo.
+async fn resolve_qc_zalo_policy(
+    state: &ConnectorsState,
+    ctx: &ToolContext,
+) -> Result<Option<(Arc<QuickConnectStore>, QuickConnectPolicy)>, ToolOutput> {
+    let Some(channel_id) = ctx
+        .channel
+        .as_deref()
+        .and_then(|ch| ch.strip_prefix(QC_CHANNEL_PREFIX))
+    else {
+        return Ok(None);
+    };
+
+    let Some(store) = state.quick_connect() else {
+        return Err(ToolOutput::err(
+            "Quick Connect chưa sẵn sàng — không thể sử dụng công cụ Zalo.",
+        ));
+    };
+    let policy = match store.policy_for_channel(channel_id).await {
+        Ok(Some(p)) => p,
+        Ok(None) => {
+            return Err(ToolOutput::err(
+                "Kênh Quick Connect không tồn tại hoặc không hợp lệ.",
+            ));
+        }
+        Err(err) => {
+            return Err(ToolOutput::err(format!(
+                "Không thể kiểm tra chính sách Quick Connect: {err}"
+            )));
+        }
+    };
+    if !policy.can_use_zalo() {
+        return Err(ToolOutput::err(
+            "Kênh Quick Connect hiện không có quyền sử dụng Zalo (đang tạm dừng, đã thu hồi, hết hạn hoặc chế độ chỉ chat).",
+        ));
+    }
+    Ok(Some((store, policy)))
 }
 
 fn find_matching_group<'a>(
@@ -126,6 +228,10 @@ impl ToolHandler for ZaloListGroupsTool {
         if let Err(out) = check_caller_allowed(ctx) {
             return out;
         }
+        let qc_guard = match resolve_qc_zalo_policy(&self.state, ctx).await {
+            Ok(v) => v,
+            Err(out) => return out,
+        };
 
         let parsed: ListGroupsArgs = if args.is_null() {
             ListGroupsArgs::default()
@@ -146,19 +252,13 @@ impl ToolHandler for ZaloListGroupsTool {
             .filter(|s| !s.is_empty());
         let include_disabled = parsed.include_disabled.unwrap_or(false);
 
-        let Some(ch) = pick_zalo_channel(&self.state) else {
-            return ToolOutput::err(
-                "Chưa có tài khoản Zalo nào đang hoạt động trên connector Zalo.",
-            );
-        };
-
-        let payload = json!({
-            "refresh": refresh,
-            "account_id": account_id,
-            "include_disabled": true,
-        });
-        let resp = match ch.query_connector("/groups", &payload).await {
-            Ok(v) => v,
+        let fetched = match fetch_zalo_groups(&self.state, refresh, account_id).await {
+            Ok(f) if f.online => f,
+            Ok(_) => {
+                return ToolOutput::err(
+                    "Chưa có tài khoản Zalo nào đang hoạt động trên connector Zalo.",
+                );
+            }
             Err(err) => {
                 return ToolOutput::err(format!(
                     "Không thể lấy danh sách nhóm từ connector Zalo: {err}"
@@ -166,55 +266,97 @@ impl ToolHandler for ZaloListGroupsTool {
             }
         };
 
-        let groups = resp
-            .get("groups")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-
-        let any_report_enabled = groups
-            .iter()
-            .any(|g| g.get("report_enabled").and_then(Value::as_bool) == Some(true));
-
-        let filtered: Vec<Value> = if any_report_enabled && !include_disabled {
-            groups
-                .iter()
-                .filter(|g| g.get("report_enabled").and_then(Value::as_bool) == Some(true))
-                .cloned()
-                .collect()
-        } else {
-            groups.clone()
-        };
+        let groups = fetched.groups;
+        let (filtered, total_all, whitelist_active, effective_include_disabled) =
+            if let Some((_, ref policy)) = qc_guard {
+                let allowed = filter_groups_for_quick_connect(&groups, policy);
+                let len = allowed.len();
+                (allowed, len, true, false)
+            } else {
+                let any_report_enabled = groups
+                    .iter()
+                    .any(|g| g.get("report_enabled").and_then(Value::as_bool) == Some(true));
+                let list: Vec<Value> = if any_report_enabled && !include_disabled {
+                    groups
+                        .iter()
+                        .filter(|g| g.get("report_enabled").and_then(Value::as_bool) == Some(true))
+                        .cloned()
+                        .collect()
+                } else {
+                    groups.clone()
+                };
+                (list, groups.len(), any_report_enabled, include_disabled)
+            };
 
         let result_json = json!({
             "groups": filtered,
             "total": filtered.len(),
-            "total_all": groups.len(),
-            "whitelist_active": any_report_enabled,
+            "total_all": total_all,
+            "whitelist_active": whitelist_active,
         });
 
         match serde_json::to_string_pretty(&result_json) {
             Ok(text) => ToolOutput::ok(text).with_detail(json!({
                 "total": filtered.len(),
-                "total_all": groups.len(),
-                "whitelist_active": any_report_enabled,
+                "total_all": total_all,
+                "whitelist_active": whitelist_active,
                 "refresh": refresh,
-                "include_disabled": include_disabled,
+                "include_disabled": effective_include_disabled,
             })),
             Err(err) => ToolOutput::err(format!("Không thể định dạng kết quả nhóm Zalo: {err}")),
         }
     }
 }
 
-#[derive(Debug, Deserialize)]
-struct AttachmentArg {
-    filename: String,
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct AttachmentArg {
+    pub filename: String,
     #[serde(default)]
-    content_text: Option<String>,
+    pub content_text: Option<String>,
     #[serde(default)]
-    content_base64: Option<String>,
+    pub content_base64: Option<String>,
     #[serde(default)]
-    mime_type: Option<String>,
+    pub mime_type: Option<String>,
+}
+
+pub(crate) struct ZaloSendRequest {
+    pub thread_id: String,
+    pub text: String,
+    pub account_id: Option<String>,
+    pub tag_all: bool,
+    pub attachments: Vec<AttachmentArg>,
+}
+
+pub(crate) struct ZaloSendOutcome {
+    pub delivery_id: String,
+    pub channel: String,
+    pub account_id: String,
+    pub thread_id: String,
+    pub group_name: String,
+    pub tag_all: bool,
+    pub sent_parts: Option<Value>,
+    pub attachments_sent: Vec<String>,
+    pub msg_id: Option<Value>,
+}
+
+pub(crate) enum ZaloSendError {
+    BadInput(String),
+    Forbidden(String),
+    NotFound(String),
+    Unavailable(String),
+    Upstream(String),
+}
+
+impl ZaloSendError {
+    pub fn into_message(self) -> String {
+        match self {
+            Self::BadInput(m)
+            | Self::Forbidden(m)
+            | Self::NotFound(m)
+            | Self::Unavailable(m)
+            | Self::Upstream(m) => m,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -371,6 +513,228 @@ fn prepare_wire_attachments(
     Ok((wire, filenames))
 }
 
+/// Validates request inputs, enforces Quick Connect group/report/tag_all policy when `qc_policy`
+/// is provided, and dispatches a proactive message (or attachments) to a Zalo group.
+pub(crate) async fn send_zalo_group_message(
+    state: &ConnectorsState,
+    req: ZaloSendRequest,
+    qc_policy: Option<&QuickConnectPolicy>,
+) -> Result<ZaloSendOutcome, ZaloSendError> {
+    let thread_id = req.thread_id.trim().to_string();
+    if thread_id.is_empty() {
+        return Err(ZaloSendError::BadInput(
+            "Thiếu mã thread_id của nhóm Zalo nhận tin.".to_string(),
+        ));
+    }
+    let text = req.text;
+    if text.trim().is_empty() && req.attachments.is_empty() {
+        return Err(ZaloSendError::BadInput(
+            "Cần cung cấp nội dung tin nhắn (text) hoặc ít nhất một file đính kèm (attachments)."
+                .to_string(),
+        ));
+    }
+
+    if let Some(policy) = qc_policy {
+        if !policy.can_use_zalo() {
+            return Err(ZaloSendError::Forbidden(
+                "Kênh Quick Connect hiện không được phép gửi tin Zalo.".to_string(),
+            ));
+        }
+        if !policy.allow_tag_all && (req.tag_all || text_triggers_tag_all(&text)) {
+            return Err(ZaloSendError::Forbidden(
+                "Kênh Quick Connect này không được phép dùng @All (tag_all).".to_string(),
+            ));
+        }
+        if !policy.is_group_allowed(&thread_id) {
+            return Err(ZaloSendError::Forbidden(format!(
+                "Kênh Quick Connect không có quyền gửi tin vào nhóm Zalo '{thread_id}'."
+            )));
+        }
+    }
+
+    let (wire_attachments, attachment_filenames) =
+        prepare_wire_attachments(&req.attachments).map_err(ZaloSendError::BadInput)?;
+
+    let requested_account_id = req
+        .account_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let Some(any_zalo_ch) = pick_zalo_channel(state) else {
+        return Err(ZaloSendError::Unavailable(
+            "Chưa có tài khoản Zalo nào đang hoạt động trên connector Zalo.".to_string(),
+        ));
+    };
+
+    let mut groups = any_zalo_ch
+        .query_connector(
+            "/groups",
+            &json!({
+                "refresh": false,
+                "account_id": Value::Null,
+                "include_disabled": true,
+            }),
+        )
+        .await
+        .map_err(|err| {
+            ZaloSendError::Upstream(format!(
+                "Không thể tra cứu danh sách nhóm từ connector Zalo: {err}"
+            ))
+        })?
+        .get("groups")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+
+    if find_matching_group(&groups, &thread_id, requested_account_id).is_none() {
+        groups = any_zalo_ch
+            .query_connector(
+                "/groups",
+                &json!({
+                    "refresh": true,
+                    "account_id": Value::Null,
+                    "include_disabled": true,
+                }),
+            )
+            .await
+            .map_err(|err| {
+                ZaloSendError::Upstream(format!(
+                    "Không thể đồng bộ danh sách nhóm từ connector Zalo: {err}"
+                ))
+            })?
+            .get("groups")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+    }
+
+    let Some(matched) = find_matching_group(&groups, &thread_id, requested_account_id) else {
+        if qc_policy.is_some() {
+            return Err(ZaloSendError::Forbidden(format!(
+                "Nhóm Zalo '{thread_id}' không tồn tại hoặc không thuộc phạm vi được phép."
+            )));
+        }
+        return Err(match requested_account_id {
+            Some(acc) => ZaloSendError::NotFound(format!(
+                "Không tìm thấy nhóm Zalo với thread_id '{thread_id}' trên tài khoản Zalo '{acc}' đang chạy."
+            )),
+            None => ZaloSendError::NotFound(format!(
+                "Không tìm thấy nhóm Zalo với thread_id '{thread_id}' trên tài khoản Zalo cá nhân đang chạy."
+            )),
+        });
+    };
+
+    let target_account_id = matched
+        .get("account_id")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if target_account_id.is_empty() {
+        return Err(ZaloSendError::Upstream(format!(
+            "Không xác định được tài khoản Zalo sở hữu nhóm '{thread_id}'."
+        )));
+    }
+
+    let group_name = matched
+        .get("name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(thread_id.as_str())
+        .to_string();
+    let is_running = matched
+        .get("running")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let report_enabled = matched
+        .get("report_enabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+
+    if qc_policy.is_some() {
+        if !report_enabled {
+            return Err(ZaloSendError::Forbidden(format!(
+                "Nhóm '{group_name}' ({thread_id}) chưa được bật quyền 'Nhận báo cáo AI' trên Dashboard Zalo."
+            )));
+        }
+        if !is_running {
+            return Err(ZaloSendError::Forbidden(format!(
+                "Tài khoản Zalo '{target_account_id}' sở hữu nhóm '{group_name}' ({thread_id}) hiện chưa chạy."
+            )));
+        }
+    } else {
+        let account_has_whitelist = groups.iter().any(|g| {
+            g.get("account_id").and_then(Value::as_str) == Some(target_account_id.as_str())
+                && g.get("report_enabled").and_then(Value::as_bool) == Some(true)
+        });
+        if account_has_whitelist && !report_enabled {
+            return Err(ZaloSendError::Forbidden(format!(
+                "Nhóm '{group_name}' ({thread_id}) chưa được bật quyền 'Nhận báo cáo AI' trên Dashboard Zalo."
+            )));
+        }
+        if !is_running {
+            return Err(ZaloSendError::Unavailable(format!(
+                "Tài khoản Zalo '{target_account_id}' sở hữu nhóm '{group_name}' ({thread_id}) hiện chưa chạy."
+            )));
+        }
+    }
+
+    let target_channel_name = format!("zalo-{target_account_id}");
+    let Some(target_ch) = state.channel_by_name(&target_channel_name) else {
+        return Err(ZaloSendError::Unavailable(format!(
+            "Kênh '{target_channel_name}' chưa được đăng ký hoặc chưa chạy trên connector Zalo."
+        )));
+    };
+
+    let delivery_id = format!("zalo-grp-{}", Uuid::new_v4());
+    let mut metadata = BTreeMap::new();
+    metadata.insert("thread_type".to_string(), "group".to_string());
+    metadata.insert("proactive".to_string(), "1".to_string());
+    if req.tag_all {
+        metadata.insert("tag_all".to_string(), "1".to_string());
+    }
+
+    let resp = if wire_attachments.is_empty() {
+        target_ch
+            .send_proactive_message(&delivery_id, &thread_id, &text, metadata)
+            .await
+            .map_err(|err| {
+                ZaloSendError::Upstream(format!(
+                    "Gửi tin nhắn vào nhóm Zalo '{group_name}' ({thread_id}) thất bại: {err}"
+                ))
+            })?
+    } else {
+        target_ch
+            .send_proactive_attachments(
+                &delivery_id,
+                &thread_id,
+                &text,
+                &wire_attachments,
+                metadata,
+            )
+            .await
+            .map_err(|err| {
+                ZaloSendError::Upstream(format!(
+                    "Gửi tin nhắn kèm file vào nhóm Zalo '{group_name}' ({thread_id}) thất bại: {err}"
+                ))
+            })?
+    };
+
+    Ok(ZaloSendOutcome {
+        delivery_id,
+        channel: target_channel_name,
+        account_id: target_account_id,
+        thread_id,
+        group_name,
+        tag_all: req.tag_all,
+        sent_parts: resp.get("sent").cloned(),
+        attachments_sent: attachment_filenames,
+        msg_id: resp.get("msg_id").cloned(),
+    })
+}
+
 /// `zalo_send_group_message` tool handler.
 pub struct ZaloSendGroupMessageTool {
     state: Arc<ConnectorsState>,
@@ -453,6 +817,10 @@ impl ToolHandler for ZaloSendGroupMessageTool {
         if let Err(out) = check_caller_allowed(ctx) {
             return out;
         }
+        let qc_guard = match resolve_qc_zalo_policy(&self.state, ctx).await {
+            Ok(v) => v,
+            Err(out) => return out,
+        };
 
         let parsed: SendGroupMessageArgs = match serde_json::from_value(args) {
             Ok(v) => v,
@@ -464,195 +832,115 @@ impl ToolHandler for ZaloSendGroupMessageTool {
         };
 
         let thread_id = parsed.thread_id.trim().to_string();
-        if thread_id.is_empty() {
-            return ToolOutput::err("Thiếu mã thread_id của nhóm Zalo nhận tin.");
-        }
         let text = parsed.text.unwrap_or_default();
         let raw_attachments = parsed.attachments.unwrap_or_default();
-        if text.trim().is_empty() && raw_attachments.is_empty() {
-            return ToolOutput::err(
-                "Cần cung cấp nội dung tin nhắn (text) hoặc ít nhất một file đính kèm (attachments).",
-            );
-        }
 
-        let (wire_attachments, attachment_filenames) = match prepare_wire_attachments(&raw_attachments) {
-            Ok(v) => v,
-            Err(msg) => return ToolOutput::err(msg),
-        };
-
-        let requested_account_id = parsed
-            .account_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
-
-        let Some(any_zalo_ch) = pick_zalo_channel(&self.state) else {
-            return ToolOutput::err(
-                "Chưa có tài khoản Zalo nào đang hoạt động trên connector Zalo.",
-            );
-        };
-
-        let mut groups = match any_zalo_ch
-            .query_connector(
-                "/groups",
-                &json!({
-                    "refresh": false,
-                    "account_id": Value::Null,
-                    "include_disabled": true,
-                }),
-            )
-            .await
-        {
-            Ok(v) => v
-                .get("groups")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default(),
-            Err(err) => {
+        let quota_permit = if let Some((ref store, ref policy)) = qc_guard {
+            if !policy.allow_tag_all && (parsed.tag_all || text_triggers_tag_all(&text)) {
+                store
+                    .record_event(
+                        "zalo_send_denied",
+                        Some(&policy.channel_id),
+                        None,
+                        Some(&policy.name),
+                        None,
+                        Some(&format!("tool denied tag_all thread_id={thread_id}")),
+                    )
+                    .await;
+                return ToolOutput::err(
+                    "Kênh Quick Connect này không được phép dùng @All (tag_all).",
+                );
+            }
+            if !thread_id.is_empty() && !policy.is_group_allowed(&thread_id) {
+                store
+                    .record_event(
+                        "zalo_send_denied",
+                        Some(&policy.channel_id),
+                        None,
+                        Some(&policy.name),
+                        None,
+                        Some(&format!("tool denied group thread_id={thread_id}")),
+                    )
+                    .await;
                 return ToolOutput::err(format!(
-                    "Không thể tra cứu danh sách nhóm từ connector Zalo: {err}"
+                    "Kênh Quick Connect không có quyền gửi tin vào nhóm Zalo '{thread_id}'."
                 ));
             }
-        };
-
-        if find_matching_group(&groups, &thread_id, requested_account_id).is_none() {
-            groups = match any_zalo_ch
-                .query_connector(
-                    "/groups",
-                    &json!({
-                        "refresh": true,
-                        "account_id": Value::Null,
-                        "include_disabled": true,
-                    }),
-                )
-                .await
-            {
-                Ok(v) => v
-                    .get("groups")
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default(),
+            match store.reserve_send_quota(&policy.channel_id).await {
+                Ok(permit) => Some(permit),
                 Err(err) => {
-                    return ToolOutput::err(format!(
-                        "Không thể đồng bộ danh sách nhóm từ connector Zalo: {err}"
-                    ));
-                }
-            };
-        }
-
-        let Some(matched) = find_matching_group(&groups, &thread_id, requested_account_id) else {
-            return match requested_account_id {
-                Some(acc) => ToolOutput::err(format!(
-                    "Không tìm thấy nhóm Zalo với thread_id '{thread_id}' trên tài khoản Zalo '{acc}' đang chạy."
-                )),
-                None => ToolOutput::err(format!(
-                    "Không tìm thấy nhóm Zalo với thread_id '{thread_id}' trên tài khoản Zalo cá nhân đang chạy."
-                )),
-            };
-        };
-
-        let target_account_id = matched
-            .get("account_id")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .trim()
-            .to_string();
-        if target_account_id.is_empty() {
-            return ToolOutput::err(format!(
-                "Không xác định được tài khoản Zalo sở hữu nhóm '{thread_id}'."
-            ));
-        }
-
-        let group_name = matched
-            .get("name")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or(thread_id.as_str())
-            .to_string();
-        let is_running = matched
-            .get("running")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        let report_enabled = matched
-            .get("report_enabled")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-
-        let account_has_whitelist = groups.iter().any(|g| {
-            g.get("account_id").and_then(Value::as_str) == Some(target_account_id.as_str())
-                && g.get("report_enabled").and_then(Value::as_bool) == Some(true)
-        });
-        if account_has_whitelist && !report_enabled {
-            return ToolOutput::err(format!(
-                "Nhóm '{group_name}' ({thread_id}) chưa được bật quyền 'Nhận báo cáo AI' trên Dashboard Zalo."
-            ));
-        }
-
-        if !is_running {
-            return ToolOutput::err(format!(
-                "Tài khoản Zalo '{target_account_id}' sở hữu nhóm '{group_name}' ({thread_id}) hiện chưa chạy."
-            ));
-        }
-
-        let target_channel_name = format!("zalo-{target_account_id}");
-        let Some(target_ch) = self.state.channel_by_name(&target_channel_name) else {
-            return ToolOutput::err(format!(
-                "Kênh '{target_channel_name}' chưa được đăng ký hoặc chưa chạy trên connector Zalo."
-            ));
-        };
-
-        let delivery_id = format!("zalo-grp-{}", Uuid::new_v4());
-        let mut metadata = BTreeMap::new();
-        metadata.insert("thread_type".to_string(), "group".to_string());
-        metadata.insert("proactive".to_string(), "1".to_string());
-        if parsed.tag_all {
-            metadata.insert("tag_all".to_string(), "1".to_string());
-        }
-
-        let resp = if wire_attachments.is_empty() {
-            match target_ch
-                .send_proactive_message(&delivery_id, &thread_id, &text, metadata)
-                .await
-            {
-                Ok(v) => v,
-                Err(err) => {
-                    return ToolOutput::err(format!(
-                        "Gửi tin nhắn vào nhóm Zalo '{group_name}' ({thread_id}) thất bại: {err}"
-                    ));
+                    store
+                        .record_event(
+                            "zalo_send_denied",
+                            Some(&policy.channel_id),
+                            None,
+                            Some(&policy.name),
+                            None,
+                            Some(&err.message),
+                        )
+                        .await;
+                    return ToolOutput::err(err.message);
                 }
             }
         } else {
-            match target_ch
-                .send_proactive_attachments(
-                    &delivery_id,
-                    &thread_id,
-                    &text,
-                    &wire_attachments,
-                    metadata,
-                )
-                .await
-            {
-                Ok(v) => v,
-                Err(err) => {
-                    return ToolOutput::err(format!(
-                        "Gửi tin nhắn kèm file vào nhóm Zalo '{group_name}' ({thread_id}) thất bại: {err}"
-                    ));
+            None
+        };
+
+        let send_req = ZaloSendRequest {
+            thread_id: thread_id.clone(),
+            text,
+            account_id: parsed.account_id,
+            tag_all: parsed.tag_all,
+            attachments: raw_attachments,
+        };
+        let policy_ref = qc_guard.as_ref().map(|(_, p)| p);
+        let outcome = match send_zalo_group_message(&self.state, send_req, policy_ref).await {
+            Ok(out) => out,
+            Err(err) => {
+                if let (Some((store, policy)), ZaloSendError::Forbidden(ref reason)) =
+                    (&qc_guard, &err)
+                {
+                    store
+                        .record_event(
+                            "zalo_send_denied",
+                            Some(&policy.channel_id),
+                            None,
+                            Some(&policy.name),
+                            None,
+                            Some(reason),
+                        )
+                        .await;
                 }
+                return ToolOutput::err(err.into_message());
             }
         };
 
+        if let (Some(permit), Some((store, policy))) = (quota_permit, &qc_guard) {
+            let _ = permit.commit(None).await;
+            let detail = zalo_sent_audit_detail(&outcome.thread_id, &outcome.delivery_id);
+            store
+                .record_event(
+                    "zalo_sent",
+                    Some(&policy.channel_id),
+                    None,
+                    Some(&policy.name),
+                    None,
+                    Some(&detail),
+                )
+                .await;
+        }
+
         let result_json = json!({
             "ok": true,
-            "delivery_id": delivery_id,
-            "channel": target_channel_name,
-            "account_id": target_account_id,
-            "thread_id": thread_id,
-            "group_name": group_name,
-            "tag_all": parsed.tag_all,
-            "sent_parts": resp.get("sent"),
-            "attachments_sent": attachment_filenames,
-            "msg_id": resp.get("msg_id"),
+            "delivery_id": outcome.delivery_id,
+            "channel": outcome.channel,
+            "account_id": outcome.account_id,
+            "thread_id": outcome.thread_id,
+            "group_name": outcome.group_name,
+            "tag_all": outcome.tag_all,
+            "sent_parts": outcome.sent_parts,
+            "attachments_sent": outcome.attachments_sent,
+            "msg_id": outcome.msg_id,
         });
 
         match serde_json::to_string_pretty(&result_json) {

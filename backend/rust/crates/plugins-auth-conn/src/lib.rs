@@ -2,10 +2,14 @@
 //! for the pure-Rust CNB Agent runtime.
 
 pub mod connectors;
+pub mod quick_connect;
 pub mod web;
 
 pub use connectors::{
     ChannelSettings, ChannelSummary, ConnectorChannel, ConnectorError, ConnectorSummary,
     ConnectorsPlugin, ConnectorsState,
+};
+pub use quick_connect::{
+    ChannelMode, QuickConnectError, QuickConnectPolicy, QuickConnectStore, SecurityEvent,
 };
 pub use web::{ApiKey, Directory, User, WebAuthenticator, WebPlugin};

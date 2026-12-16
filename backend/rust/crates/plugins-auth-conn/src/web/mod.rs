@@ -1,5 +1,6 @@
 //! The `web` plugin: dashboard sign-in, HS256 JWT authentication (`admin`, `chat`),
-//! and chat API keys (`pak_<id>_<secret>`, scope `chat`).
+//! chat API keys (`pak_<id>_<secret>`, scope `chat`), and Quick Connect channel keys
+//! (`cnb_ch_<id>_<secret>`).
 
 pub mod routes;
 pub mod tokens;
@@ -13,18 +14,25 @@ use chrono::Duration;
 use serde_json::Value;
 use tracing::warn;
 
+use crate::quick_connect::{QuickConnectStore, CHANNEL_TOKEN_PREFIX, QUICK_CONNECT_SERVICE};
+
 pub use users::{
     hash_password, normal_email, password_matches, ApiKey, Directory, User, API_KEY_TOKEN_PREFIX,
 };
 
-/// `Authenticator` implementation for `pak_*` API keys and HS256 dashboard JWTs.
+/// `Authenticator` implementation for `pak_*` API keys, `cnb_ch_*` Quick Connect keys,
+/// and HS256 dashboard JWTs.
 pub struct WebAuthenticator {
     directory: Arc<Directory>,
+    quick_connect: Arc<QuickConnectStore>,
 }
 
 impl WebAuthenticator {
-    pub fn new(directory: Arc<Directory>) -> Self {
-        Self { directory }
+    pub fn new(directory: Arc<Directory>, quick_connect: Arc<QuickConnectStore>) -> Self {
+        Self {
+            directory,
+            quick_connect,
+        }
     }
 }
 
@@ -36,6 +44,16 @@ impl Authenticator for WebAuthenticator {
                 Ok(found) => found,
                 Err(err) => {
                     warn!(error = %err, "failed to authenticate API key");
+                    None
+                }
+            };
+        }
+
+        if bearer_token.starts_with(CHANNEL_TOKEN_PREFIX) {
+            return match self.quick_connect.authenticate_chat(bearer_token, None).await {
+                Ok(found) => found,
+                Err(err) => {
+                    warn!(error = %err, "failed to authenticate Quick Connect key");
                     None
                 }
             };
@@ -90,14 +108,22 @@ impl AgentPlugin for WebPlugin {
 
     async fn register(&self, ctx: PluginContext) -> anyhow::Result<PluginBundle> {
         let lifetime = Duration::hours(resolve_token_hours(&ctx.config));
+        let quick_connect = Arc::new(QuickConnectStore::new(ctx.clone()));
+        ctx.services
+            .provide_raw(QUICK_CONNECT_SERVICE, Arc::new(quick_connect.clone()));
         let directory = Arc::new(Directory::new(ctx));
 
         let mut bundle = PluginBundle::default();
-        bundle
-            .authenticators
-            .push(Arc::new(WebAuthenticator::new(directory.clone())));
-        bundle.admin_routes = Some(routes::admin_routes(directory.clone(), lifetime));
-        bundle.hook_routes = Some(routes::public_routes(directory, lifetime));
+        bundle.authenticators.push(Arc::new(WebAuthenticator::new(
+            directory.clone(),
+            quick_connect.clone(),
+        )));
+        bundle.admin_routes = Some(routes::admin_routes(
+            directory.clone(),
+            quick_connect.clone(),
+            lifetime,
+        ));
+        bundle.hook_routes = Some(routes::public_routes(directory, quick_connect, lifetime));
         Ok(bundle)
     }
 }

@@ -35,7 +35,12 @@ impl AgentPlugin for ConnectorsPlugin {
     }
 
     async fn register(&self, ctx: PluginContext) -> anyhow::Result<PluginBundle> {
+        let services = ctx.services.clone();
         let state = Arc::new(ConnectorsState::new(ctx));
+        services.provide_raw(
+            crate::quick_connect::CONNECTORS_STATE_SERVICE,
+            Arc::new(state.clone()),
+        );
 
         let mut bundle = PluginBundle::default();
         bundle.admin_routes = Some(routes::connector_admin_routes(state.clone()));

@@ -14,6 +14,7 @@ import { Route as AdminRouteRouteImport } from './routes/_admin/route'
 import { Route as HealthzRouteImport } from './routes/healthz'
 import { Route as AgentSplatRouteImport } from './routes/agent/$'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
+import { Route as ConnectSplatRouteImport } from './routes/connect/$'
 import { Route as ConnectorsIndexRouteImport } from './routes/connectors/index'
 import { Route as ConnectorsSplatRouteImport } from './routes/connectors/$'
 import { Route as LoginIndexRouteImport } from './routes/login/index'
@@ -22,6 +23,7 @@ import { Route as AdminAdminAgentIndexRouteImport } from './routes/_admin/admin/
 import { Route as AdminAdminAuthIndexRouteImport } from './routes/_admin/admin/auth/index'
 import { Route as AdminDevKitIndexRouteImport } from './routes/_admin/dev/kit/index'
 import { Route as AdminAdminAgentCasesIndexRouteImport } from './routes/_admin/admin/agent/cases/index'
+import { Route as AdminAdminAgentConnectIndexRouteImport } from './routes/_admin/admin/agent/connect/index'
 import { Route as AdminAdminAgentModelIndexRouteImport } from './routes/_admin/admin/agent/model/index'
 import { Route as AdminAdminAgentOverviewIndexRouteImport } from './routes/_admin/admin/agent/overview/index'
 import { Route as AdminAdminAgentPluginsIndexRouteImport } from './routes/_admin/admin/agent/plugins/index'
@@ -54,6 +56,11 @@ const AgentSplatRoute = AgentSplatRouteImport.update({
 const ApiSplatRoute = ApiSplatRouteImport.update({
   id: '/api/$',
   path: '/api/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnectSplatRoute = ConnectSplatRouteImport.update({
+  id: '/connect/$',
+  path: '/connect/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConnectorsIndexRoute = ConnectorsIndexRouteImport.update({
@@ -95,6 +102,12 @@ const AdminAdminAgentCasesIndexRoute =
   AdminAdminAgentCasesIndexRouteImport.update({
     id: '/cases/',
     path: '/cases/',
+    getParentRoute: () => AdminAdminAgentRouteRoute,
+  } as any)
+const AdminAdminAgentConnectIndexRoute =
+  AdminAdminAgentConnectIndexRouteImport.update({
+    id: '/connect/',
+    path: '/connect/',
     getParentRoute: () => AdminAdminAgentRouteRoute,
   } as any)
 const AdminAdminAgentModelIndexRoute =
@@ -157,6 +170,7 @@ export interface FileRoutesByFullPath {
   '/healthz': typeof HealthzRoute
   '/agent/$': typeof AgentSplatRoute
   '/api/$': typeof ApiSplatRoute
+  '/connect/$': typeof ConnectSplatRoute
   '/connectors/$': typeof ConnectorsSplatRoute
   '/connectors/': typeof ConnectorsIndexRoute
   '/login/': typeof LoginIndexRoute
@@ -165,6 +179,7 @@ export interface FileRoutesByFullPath {
   '/admin/auth/': typeof AdminAdminAuthIndexRoute
   '/dev/kit/': typeof AdminDevKitIndexRoute
   '/admin/agent/cases/': typeof AdminAdminAgentCasesIndexRoute
+  '/admin/agent/connect/': typeof AdminAdminAgentConnectIndexRoute
   '/admin/agent/model/': typeof AdminAdminAgentModelIndexRoute
   '/admin/agent/overview/': typeof AdminAdminAgentOverviewIndexRoute
   '/admin/agent/plugins/': typeof AdminAdminAgentPluginsIndexRoute
@@ -180,6 +195,7 @@ export interface FileRoutesByTo {
   '/healthz': typeof HealthzRoute
   '/agent/$': typeof AgentSplatRoute
   '/api/$': typeof ApiSplatRoute
+  '/connect/$': typeof ConnectSplatRoute
   '/connectors/$': typeof ConnectorsSplatRoute
   '/connectors': typeof ConnectorsIndexRoute
   '/login': typeof LoginIndexRoute
@@ -187,6 +203,7 @@ export interface FileRoutesByTo {
   '/admin/auth': typeof AdminAdminAuthIndexRoute
   '/dev/kit': typeof AdminDevKitIndexRoute
   '/admin/agent/cases': typeof AdminAdminAgentCasesIndexRoute
+  '/admin/agent/connect': typeof AdminAdminAgentConnectIndexRoute
   '/admin/agent/model': typeof AdminAdminAgentModelIndexRoute
   '/admin/agent/overview': typeof AdminAdminAgentOverviewIndexRoute
   '/admin/agent/plugins': typeof AdminAdminAgentPluginsIndexRoute
@@ -204,6 +221,7 @@ export interface FileRoutesById {
   '/healthz': typeof HealthzRoute
   '/agent/$': typeof AgentSplatRoute
   '/api/$': typeof ApiSplatRoute
+  '/connect/$': typeof ConnectSplatRoute
   '/connectors/$': typeof ConnectorsSplatRoute
   '/connectors/': typeof ConnectorsIndexRoute
   '/login/': typeof LoginIndexRoute
@@ -212,6 +230,7 @@ export interface FileRoutesById {
   '/_admin/admin/auth/': typeof AdminAdminAuthIndexRoute
   '/_admin/dev/kit/': typeof AdminDevKitIndexRoute
   '/_admin/admin/agent/cases/': typeof AdminAdminAgentCasesIndexRoute
+  '/_admin/admin/agent/connect/': typeof AdminAdminAgentConnectIndexRoute
   '/_admin/admin/agent/model/': typeof AdminAdminAgentModelIndexRoute
   '/_admin/admin/agent/overview/': typeof AdminAdminAgentOverviewIndexRoute
   '/_admin/admin/agent/plugins/': typeof AdminAdminAgentPluginsIndexRoute
@@ -229,6 +248,7 @@ export interface FileRouteTypes {
     | '/healthz'
     | '/agent/$'
     | '/api/$'
+    | '/connect/$'
     | '/connectors/$'
     | '/connectors/'
     | '/login/'
@@ -237,6 +257,7 @@ export interface FileRouteTypes {
     | '/admin/auth/'
     | '/dev/kit/'
     | '/admin/agent/cases/'
+    | '/admin/agent/connect/'
     | '/admin/agent/model/'
     | '/admin/agent/overview/'
     | '/admin/agent/plugins/'
@@ -252,6 +273,7 @@ export interface FileRouteTypes {
     | '/healthz'
     | '/agent/$'
     | '/api/$'
+    | '/connect/$'
     | '/connectors/$'
     | '/connectors'
     | '/login'
@@ -259,6 +281,7 @@ export interface FileRouteTypes {
     | '/admin/auth'
     | '/dev/kit'
     | '/admin/agent/cases'
+    | '/admin/agent/connect'
     | '/admin/agent/model'
     | '/admin/agent/overview'
     | '/admin/agent/plugins'
@@ -275,6 +298,7 @@ export interface FileRouteTypes {
     | '/healthz'
     | '/agent/$'
     | '/api/$'
+    | '/connect/$'
     | '/connectors/$'
     | '/connectors/'
     | '/login/'
@@ -283,6 +307,7 @@ export interface FileRouteTypes {
     | '/_admin/admin/auth/'
     | '/_admin/dev/kit/'
     | '/_admin/admin/agent/cases/'
+    | '/_admin/admin/agent/connect/'
     | '/_admin/admin/agent/model/'
     | '/_admin/admin/agent/overview/'
     | '/_admin/admin/agent/plugins/'
@@ -300,6 +325,7 @@ export interface RootRouteChildren {
   HealthzRoute: typeof HealthzRoute
   AgentSplatRoute: typeof AgentSplatRoute
   ApiSplatRoute: typeof ApiSplatRoute
+  ConnectSplatRoute: typeof ConnectSplatRoute
   ConnectorsSplatRoute: typeof ConnectorsSplatRoute
   ConnectorsIndexRoute: typeof ConnectorsIndexRoute
   LoginIndexRoute: typeof LoginIndexRoute
@@ -340,6 +366,13 @@ declare module '@tanstack/react-router' {
       path: '/api/$'
       fullPath: '/api/$'
       preLoaderRoute: typeof ApiSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connect/$': {
+      id: '/connect/$'
+      path: '/connect/$'
+      fullPath: '/connect/$'
+      preLoaderRoute: typeof ConnectSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/connectors/': {
@@ -396,6 +429,13 @@ declare module '@tanstack/react-router' {
       path: '/cases'
       fullPath: '/admin/agent/cases/'
       preLoaderRoute: typeof AdminAdminAgentCasesIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
+    }
+    '/_admin/admin/agent/connect/': {
+      id: '/_admin/admin/agent/connect/'
+      path: '/connect'
+      fullPath: '/admin/agent/connect/'
+      preLoaderRoute: typeof AdminAdminAgentConnectIndexRouteImport
       parentRoute: typeof AdminAdminAgentRouteRoute
     }
     '/_admin/admin/agent/model/': {
@@ -467,6 +507,7 @@ declare module '@tanstack/react-router' {
 interface AdminAdminAgentRouteRouteChildren {
   AdminAdminAgentIndexRoute: typeof AdminAdminAgentIndexRoute
   AdminAdminAgentCasesIndexRoute: typeof AdminAdminAgentCasesIndexRoute
+  AdminAdminAgentConnectIndexRoute: typeof AdminAdminAgentConnectIndexRoute
   AdminAdminAgentModelIndexRoute: typeof AdminAdminAgentModelIndexRoute
   AdminAdminAgentOverviewIndexRoute: typeof AdminAdminAgentOverviewIndexRoute
   AdminAdminAgentPluginsIndexRoute: typeof AdminAdminAgentPluginsIndexRoute
@@ -481,6 +522,7 @@ interface AdminAdminAgentRouteRouteChildren {
 const AdminAdminAgentRouteRouteChildren: AdminAdminAgentRouteRouteChildren = {
   AdminAdminAgentIndexRoute: AdminAdminAgentIndexRoute,
   AdminAdminAgentCasesIndexRoute: AdminAdminAgentCasesIndexRoute,
+  AdminAdminAgentConnectIndexRoute: AdminAdminAgentConnectIndexRoute,
   AdminAdminAgentModelIndexRoute: AdminAdminAgentModelIndexRoute,
   AdminAdminAgentOverviewIndexRoute: AdminAdminAgentOverviewIndexRoute,
   AdminAdminAgentPluginsIndexRoute: AdminAdminAgentPluginsIndexRoute,
@@ -518,6 +560,7 @@ const rootRouteChildren: RootRouteChildren = {
   HealthzRoute: HealthzRoute,
   AgentSplatRoute: AgentSplatRoute,
   ApiSplatRoute: ApiSplatRoute,
+  ConnectSplatRoute: ConnectSplatRoute,
   ConnectorsSplatRoute: ConnectorsSplatRoute,
   ConnectorsIndexRoute: ConnectorsIndexRoute,
   LoginIndexRoute: LoginIndexRoute,
