@@ -70,7 +70,7 @@ impl ConnectorChannel {
         settings: ChannelSettings,
         key_lookup: Arc<dyn ConnectorKeyLookup>,
     ) -> anyhow::Result<Self> {
-        // IMPORTANT: `.no_proxy()` mirrors Python `trust_env=False` so callbacks to internal
+        // IMPORTANT: `.no_proxy()` bypasses ambient proxy env vars so callbacks to internal
         // Docker services like `http://zalo:8089` never traverse `HTTP_PROXY`.
         let http = reqwest::Client::builder().no_proxy().build()?;
         Ok(Self {

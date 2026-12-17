@@ -1,4 +1,4 @@
-//! Runtime model settings (`model_settings.py` port) on `agent_rt.agent_model_settings`,
+//! Runtime model settings on `agent_rt.agent_model_settings`,
 //! `DynamicModelRouter` implementing `agent_proto::ModelRouter` with version-based auto-reload,
 //! and `ModelAdmin` for dashboard/CLI CRUD + sealing `api_key_enc` via `secret_cipher`.
 

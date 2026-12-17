@@ -1,5 +1,5 @@
-//! Full pure-Rust runtime assembly (`runtime.py` port): discovers bundled/agent/installed
-//! plugins, registers all 7 built-in Rust plugins alongside zero-Python dynamic plugins,
+//! Runtime assembly: discovers bundled/agent/installed plugins, registers all
+//! 7 built-in Rust plugins alongside dynamic plugins,
 //! and wires PostgreSQL stores, model router, case engine, turn runner, dispatcher,
 //! proactive outbox, channel hub, and activity views.
 

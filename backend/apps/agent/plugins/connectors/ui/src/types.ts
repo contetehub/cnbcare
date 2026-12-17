@@ -1,4 +1,4 @@
-/** What the plugin's admin routes send and take (`/v1/plugins/connectors`); mirrors `routes.py`. */
+/** Payload and response types for the connectors admin API (`/v1/plugins/connectors`). */
 
 export interface ConnectorChannel {
   name: string;

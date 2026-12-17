@@ -1,4 +1,4 @@
-//! Pure-Rust HTTP & SSE gateway (`gateway.py` 1:1 port on `axum` 0.7).
+//! HTTP & SSE gateway built on `axum` 0.7.
 //!
 //! Provides bearer-token authentication (`Gate` + per-IP `WindowLimiter`), per-route custom
 //! body size enforcement (413), chat & SSE streaming endpoints, dashboard activity & admin
@@ -311,7 +311,7 @@ pub struct GatewayState {
     pub plugin_ui: Arc<PluginUi>,
 }
 
-/// Builds the complete Axum 0.7 HTTP/SSE gateway matching `gateway.py` 1:1.
+/// Builds the complete Axum 0.7 HTTP/SSE gateway router.
 pub fn build_router(runtime: Arc<AppRuntime>, settings: GatewaySettings) -> anyhow::Result<Router> {
     settings.validate()?;
     let gate = Arc::new(Gate::new(&settings, Arc::clone(&runtime.plugin_manager)));

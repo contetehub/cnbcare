@@ -2,6 +2,7 @@ name = "skills"
 version = "0.1.0"
 description = "Skills, rules and persona kept in the database: written on the pages, bound to the whole agent, to a chat plugin (zalo) or to one account (a channel), with a history to go back to."
 api = 1
+runtime = "builtin"
 
 [ui]
 dir = "ui/dist"

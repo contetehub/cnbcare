@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# The general agent (apps/agent): Rust binary, dashboard (plugin web) and bundled plugins. No Bun or Python in the
+# The general agent (apps/agent): Rust binary, dashboard (plugin web) and bundled plugins. No Bun in the
 # runtime image: chat platforms (Zalo ...) are separate connector services that plug in through the `connectors` plugin.
 # Build context: the repo root (see docker-compose.yml). Ignore rules: agent.Dockerfile.dockerignore.
 #

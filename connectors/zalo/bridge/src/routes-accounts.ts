@@ -2,7 +2,7 @@
  * Routes of the account lifecycle, the QR login and the kill switch.
  *
  * New module (no TS original). Replaces the in-process calls of the original (`attachAccount`,
- * `stopAccount`, `startQrLogin`, `getQrLoginStatus`) with the HTTP surface the Python API drives.
+ * `stopAccount`, `startQrLogin`, `getQrLoginStatus`) with the HTTP surface the connector API drives.
  */
 import { Hono } from "hono";
 import type { AppDeps } from "./deps.js";

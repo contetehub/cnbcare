@@ -71,7 +71,7 @@ services:
         condition: service_healthy
     environment:
       # the agent's own database (bootstrap-role creates it when missing)
-      AGENT_MIGRATION_DATABASE_URL: postgresql+psycopg://postgres:${CONTETE_PG_SUPERUSER_PASSWORD:?set it in infra/.env}@postgres:5432/cnb_agent
+      AGENT_MIGRATION_DATABASE_URL: postgresql://postgres:${CONTETE_PG_SUPERUSER_PASSWORD:?set it in infra/.env}@postgres:5432/cnb_agent
       AGENT_RT_APP_PASSWORD: ${CONTETE_AGENT_RT_APP_PASSWORD:-}
     # then the tables of plugins that keep their own ([migrations] in plugin.toml)
     command: ["sh", "-c", "agent db bootstrap-role && agent db migrate-plugins"]
@@ -88,7 +88,7 @@ services:
       egress:
         condition: service_started
     environment:
-      AGENT_DATABASE_URL: postgresql+psycopg://agent_rt_app:${CONTETE_AGENT_RT_APP_PASSWORD:-}@postgres:5432/cnb_agent
+      AGENT_DATABASE_URL: postgresql://agent_rt_app:${CONTETE_AGENT_RT_APP_PASSWORD:-}@postgres:5432/cnb_agent
       # The model, embedding, TypeSafe and Zalo Bot clients go out through egress, which logs every destination
       # (phase 1: nothing blocked). web_search/web_fetch (netguard) still go out directly.
       HTTPS_PROXY: http://egress:3128
@@ -103,7 +103,7 @@ services:
       - agent-home:/data
     # Hardened (docs/PLAN-crm-plugin.md 3.10b, test T9): it talks with people outside, so it may one day be talked
     # into anything; then it can write only its own /data (plugins and their data) and /tmp
-    # (pip while an admin installs a plugin), and gains no privilege.
+    # (HTTPS egress for external tool/package downloads if needed), and gains no privilege.
     read_only: true
     tmpfs:
       - /tmp:size=256m

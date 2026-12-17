@@ -1,6 +1,4 @@
 //! Types of the Zalo Bot API (`bot-api.zaloplatforms.com`).
-//!
-//! Ported from `connectors/zalo/src/zalo_connector/bot/types.py`.
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};

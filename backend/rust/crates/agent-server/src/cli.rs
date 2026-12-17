@@ -1,4 +1,4 @@
-//! Command-line interface (`cli.py` port using `clap`):
+//! Command-line interface (powered by `clap`):
 //! `agent serve`, `agent db {bootstrap-role,migrate,migrate-plugins}`, `agent healthcheck`,
 //! `agent model {show,set,clear,test}`, `agent settings {show,set,clear}`,
 //! `agent tools {list,enable,disable,reset}`, `agent plugins {list,enable,disable,set,install,uninstall,forget}`,

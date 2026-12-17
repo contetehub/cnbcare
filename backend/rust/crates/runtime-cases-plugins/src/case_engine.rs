@@ -1,6 +1,6 @@
 //! The case engine: wakes cases, runs their nodes, enforces hard limits, and logs every transition.
 //!
-//! Port of `agent_app/cases/engine.py`, backed by `runtime_store::PostgresCaseStore` and
+//! Backed by `runtime_store::PostgresCaseStore` and
 //! `core_loop::cases` pure rules & steering tools (`case_done`, `case_wait_until`).
 
 use std::collections::HashMap;
@@ -341,7 +341,7 @@ impl CaseEngine {
         self.wake_record(&spec, &record, Map::new(), "admin").await
     }
 
-    /// Alias for [`CaseEngine::wake`] matching Python `wake_by_hand`.
+    /// Alias for [`CaseEngine::wake`] for manual administrative wake-ups.
     pub async fn wake_by_hand(&self, case_id: i64) -> anyhow::Result<bool> {
         self.wake(case_id).await
     }

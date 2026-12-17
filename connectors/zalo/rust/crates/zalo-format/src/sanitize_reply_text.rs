@@ -1,7 +1,7 @@
 //! Final output sanitization guardrail before sending agent replies to Zalo.
 //!
 //! All regexes and scanners are strictly linear-time O(n) and reproduce the exact
-//! ECMAScript / Python reference semantics without lookaround regex syntax.
+//! ECMAScript reference semantics without lookaround regex syntax.
 
 use std::sync::OnceLock;
 

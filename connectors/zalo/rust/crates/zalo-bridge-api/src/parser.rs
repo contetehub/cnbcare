@@ -22,7 +22,7 @@ pub struct ParsedPersonalInbound {
     pub raw: Map<String, Value>,
 }
 
-/// JS `String(value ?? default)` semantics matching `personal/parser.py::_js_string`.
+/// JS `String(value ?? default)` coercion semantics for inbound JSON fields.
 fn js_string(value: Option<&Value>, default: &str) -> String {
     match value {
         None | Some(Value::Null) => default.to_string(),

@@ -1,4 +1,4 @@
-//! Session-serialized message dispatcher (`dispatcher.py` port).
+//! Session-serialized message dispatcher.
 //!
 //! Stores every inbound message before running it, enforces one active turn per session
 //! via `SessionLockProvider` (in-memory or PostgreSQL advisory lock), supports

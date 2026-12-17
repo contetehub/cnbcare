@@ -1,5 +1,5 @@
 //! Durable inbound queue helpers, typed ingress/delivery states, in-memory ingress store,
-//! and per-session async lock abstraction (`ingress.py` port).
+//! and per-session async lock abstraction.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -119,7 +119,7 @@ impl DeliveryOutcome {
     }
 }
 
-/// Persisted reply payload stored in `agent_rt.agent_ingress.reply` (JSON-compatible with Python).
+/// Persisted reply payload stored in `agent_rt.agent_ingress.reply` (JSONB).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TurnReply {
     pub turn_id: String,

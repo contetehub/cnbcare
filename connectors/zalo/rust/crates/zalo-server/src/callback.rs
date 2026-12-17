@@ -1,7 +1,5 @@
 //! Agent-to-connector callback routes (`GET /health`, `POST /send`, `POST /typing`,
 //! `POST /groups`, `POST /group-messages`, `POST /send-attachment`) and background reply sender queue.
-//!
-//! Ported from `connectors/zalo/src/zalo_connector/callback.py`.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};

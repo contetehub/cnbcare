@@ -1,5 +1,5 @@
 //! Durable inbound queue, conversation epochs, and advisory per-session run locks
-//! (`ingress_store.py` port) on `agent_rt.agent_ingress` & `agent_rt.agent_conversation`.
+//! on `agent_rt.agent_ingress` & `agent_rt.agent_conversation`.
 
 use std::time::{Duration, Instant};
 

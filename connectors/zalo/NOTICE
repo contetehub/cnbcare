@@ -4,8 +4,8 @@ MIT-licensed; their copyright and permission notices are reproduced below as the
 1. zalo-agent
 
 Source: https://github.com/vuhai2002/zalo-agent, version 0.3.1, commit bf154de68335e73073c2b6913c731be22ca3d0e6.
-The plugin's Python code is a translation of its TypeScript src/zalo, src/zalo-bot and the account handling of
-src/config and src/server (files start with "# ported from: src/<path>.ts").
+The connector's Rust crates and Bun bridge translate its TypeScript src/zalo, src/zalo-bot and the account handling of
+src/config and src/server.
 
 MIT License
 
@@ -61,4 +61,4 @@ SOFTWARE.
 
 Source: https://github.com/vuhai2002/zalo-archive-mcp (MIT License).
 The catchup replay handling for ``old_messages`` and the ``sha256``-deduplicated local media archive
-design in ``media_archive.py`` reference ideas from ``vuhai2002/zalo-archive-mcp``.
+design in ``zalo-persistence`` (``media_archive.rs``) reference ideas from ``vuhai2002/zalo-archive-mcp``.

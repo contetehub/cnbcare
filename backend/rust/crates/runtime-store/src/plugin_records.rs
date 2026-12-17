@@ -1,5 +1,5 @@
-//! PostgreSQL plugin KV records (`agent_rt.agent_plugin_record`, `plugins/records.py` port)
-//! and plugin enabled/config state (`agent_rt.agent_plugin`, `plugins/state.py` port).
+//! PostgreSQL plugin KV records (`agent_rt.agent_plugin_record`)
+//! and plugin enabled/config state (`agent_rt.agent_plugin`).
 
 use agent_proto::PluginStorage;
 use anyhow::bail;
@@ -191,7 +191,7 @@ impl PluginStorage for PostgresPluginRecords {
 }
 
 // ============================================================================
-// PostgresPluginStateStore (`agent_rt.agent_plugin`, `plugins/state.py` port)
+// PostgresPluginStateStore (`agent_rt.agent_plugin`)
 // ============================================================================
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

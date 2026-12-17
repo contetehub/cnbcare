@@ -1,4 +1,4 @@
-//! Proactive outbound messaging (`proactive.py` port).
+//! Proactive outbound messaging.
 //!
 //! Pushes agent-initiated instructions through the same ingress queue and channel hub
 //! as inbound messages, tagged with `PROACTIVE = "1"` so they follow H8 isolation rules,
@@ -21,7 +21,7 @@ pub const DEFAULT_TURN_TIMEOUT_S: f64 = 180.0;
 pub const DEFAULT_DELIVERY_TIMEOUT_S: f64 = 300.0;
 pub const DEFAULT_POLL_S: f64 = 2.0;
 
-/// Alias preserving the Python class name `DispatcherOutbox`.
+/// Type alias for [`ProactiveService`].
 pub type DispatcherOutbox = ProactiveService;
 
 /// Sends proactive agent-initiated messages through `Dispatcher` and waits for turn + delivery.

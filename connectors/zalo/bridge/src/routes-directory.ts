@@ -1,5 +1,5 @@
 // ported from: src/server/routes/friend-routes.ts (list, accept, reject). The pending-request store
-// (`xoaFriendRequest`) is the Python API's: it deletes its row after the bridge answers ok.
+// (`xoaFriendRequest`) is the connector API's: it deletes its row after the bridge answers ok.
 /**
  * Read routes and friend actions: user-info, friends, accept/reject, group-info, groups, group-history.
  *

@@ -1,7 +1,5 @@
 //! One Zalo Bot account as a channel of the agent: long polling or webhook, access filtering,
 //! plain-text outgoing sanitization, and delivery through the Zalo Bot API.
-//!
-//! Ported from `connectors/zalo/src/zalo_connector/bot/channel.py`.
 
 use std::collections::HashMap;
 use std::fmt;

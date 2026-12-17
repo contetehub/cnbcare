@@ -1,6 +1,5 @@
-//! The words a scenario search matches on: Vietnamese folded to plain letters, and the pairs of neighbours.
-//!
-//! Matches `plugins/conversations/words.py` 1:1 ("Kế hoạch TUẦN" -> ke, hoach, tuan, kehoach, hoachtuan).
+//! The words a scenario search matches on: Vietnamese folded to plain letters, and the pairs of neighbours
+//! (e.g. `"Kế hoạch TUẦN"` -> `ke`, `hoach`, `tuan`, `kehoach`, `hoachtuan`).
 
 use std::collections::HashSet;
 

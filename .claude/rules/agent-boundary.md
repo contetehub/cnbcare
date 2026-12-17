@@ -1,6 +1,6 @@
 # Ranh giới của agent — luật bất biến
 
-Áp cho mọi thay đổi trong repo này (backend `apps/agent`, `connectors/`, `infra/`), kể cả do subagent làm. Agent nói chuyện
+Áp cho mọi thay đổi trong repo này (`backend/rust`, `backend/apps/agent`, `connectors/`, `infra/`), kể cả do subagent làm. Agent nói chuyện
 với người ngoài (Zalo, chat web) nên **coi như có ngày bị jailbreak**: khi đó nó chỉ được phá trong vùng của nó, và chỉ cho
 người đang chat với nó.
 
@@ -15,7 +15,7 @@ CNB Agent là sản phẩm trợ lý AI độc lập, không gắn với hệ th
 - **L5. Muốn mở đường mới thì chủ hệ thống quyết**, bằng văn bản trong kế hoạch riêng; đường mới phải hẹp và có giới hạn.
   Nối agent với một hệ thống ngoài (CRM, lịch, thanh toán…), mở thêm endpoint, quyền hay trường dữ liệu cho agent là đổi kế
   hoạch. Không tự thêm vì "tiện".
-- **L6. Tool ra internet chỉ là tool của lõi và chỉ đi qua `netguard`** (`agentcore.harness.tools.builtin.netguard`): chỉ
+- **L6. Tool ra internet chỉ là tool của lõi và chỉ đi qua `netguard`** (`core-llm-tools::netguard` trong `backend/rust/crates/core-llm-tools`): chỉ
   http/https, chỉ nối tới địa chỉ công khai đã kiểm (không máy chủ này, không mạng riêng của stack, không `169.254.169.254`),
   mỗi lần chuyển hướng kiểm lại. Plugin không tự gọi ra internet cho model. Hạ tầng như gọi model, embedding không phải
   tool nên không thuộc luật này. Container agent chỉ đọc (`read_only`, `cap_drop: [ALL]`, `no-new-privileges`), chỉ ghi

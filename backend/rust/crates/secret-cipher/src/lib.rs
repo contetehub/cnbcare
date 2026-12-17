@@ -1,4 +1,4 @@
-//! AES-256-GCM encryption compatible with Python `secretcipher`:
+//! AES-256-GCM encryption for sealed secrets:
 //! wire format `base64(iv[12 bytes] | auth_tag[16 bytes] | ciphertext)`.
 
 use aes_gcm::{

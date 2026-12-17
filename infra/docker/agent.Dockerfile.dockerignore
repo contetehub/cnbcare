@@ -1,10 +1,4 @@
 # Build context is the repo root. Keep it small and keep secrets out of the image.
-**/.venv
-**/__pycache__
-**/*.pyc
-**/.pytest_cache
-**/.ruff_cache
-**/.pyright
 **/node_modules
 **/dist
 **/.local
@@ -25,7 +19,5 @@ backend/rust/target
 **/target
 backend/packages
 backend/apps/agent/agent_app
-backend/apps/agent/alembic
 backend/apps/agent/plugin_kit
 backend/apps/agent/scripts
-**/*.py

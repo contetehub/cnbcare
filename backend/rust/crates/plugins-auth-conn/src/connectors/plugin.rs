@@ -853,7 +853,7 @@ impl RestoreChannelsJob {
 impl PluginJobRunner for RestoreChannelsJob {
     async fn run(&self) {
         self.state.restore_stored_channels().await;
-        // Park until cancelled on shutdown (mirrors Python `await asyncio.Event().wait()`).
+        // Park until cancelled on shutdown.
         std::future::pending::<()>().await;
     }
 }

@@ -22,7 +22,7 @@ pub const SCHEMA: &str = "agent_rt";
 pub const MIN_PASSWORD_CHARS: usize = 16;
 pub const PLUGIN_TABLE_RIGHTS: &str = "SELECT, INSERT, UPDATE, DELETE";
 pub const MAINTENANCE_DATABASES: &[&str] = &["postgres", "template1"];
-pub const RESERVED_PREFIXES: &[&str] = &["agent_", "pg_", "alembic_"];
+pub const RESERVED_PREFIXES: &[&str] = &["agent_", "pg_"];
 
 pub const DATA_TABLES: &[&str] = &[
     "agent_memory",
@@ -417,17 +417,17 @@ pub const UPGRADE_STATEMENTS: &[&str] = &[
     "ALTER TABLE agent_rt.agent_turn_event ADD CONSTRAINT agent_turn_event_kind CHECK (kind = ANY (ARRAY['model_call'::text, 'tool_call'::text, 'compaction'::text, 'memory_flush'::text, 'repair'::text, 'model_retry'::text, 'guard'::text, 'inbox'::text, 'node'::text]))",
 ];
 
-/// Converts SQLAlchemy driver URLs (`postgresql+psycopg://...`) into plain `postgresql://...`.
+/// Normalizes PostgreSQL URLs that include a `+driver` scheme suffix (e.g. `postgresql+driver://...`)
+/// into a standard `postgresql://...` URL accepted by `sqlx`.
 pub fn libpq_url(raw: &str) -> anyhow::Result<String> {
     let trimmed = raw.trim();
-    if let Some(rest) = trimmed.strip_prefix("postgresql+") {
-        if let Some((_, after)) = rest.split_once("://") {
-            return Ok(format!("postgresql://{after}"));
-        }
-    }
-    if let Some(rest) = trimmed.strip_prefix("postgres+") {
-        if let Some((_, after)) = rest.split_once("://") {
-            return Ok(format!("postgresql://{after}"));
+    if let Some((scheme, after)) = trimmed.split_once("://") {
+        if let Some((base, _driver)) = scheme.split_once('+') {
+            if matches!(base.to_ascii_lowercase().as_str(), "postgresql" | "postgres") {
+                let normalized = format!("postgresql://{after}");
+                let parsed = Url::parse(&normalized).context("invalid PostgreSQL URL")?;
+                return Ok(parsed.to_string());
+            }
         }
     }
     let parsed = Url::parse(trimmed).context("invalid PostgreSQL URL")?;
@@ -659,7 +659,7 @@ async fn grant_all_recorded_plugin_tables(pool: &PgPool) -> anyhow::Result<Vec<S
     Ok(done)
 }
 
-/// Validates a plugin table prefix (`^[a-z][a-z0-9]*_$` and not `agent_`, `pg_`, `alembic_`).
+/// Validates a plugin table prefix (`^[a-z][a-z0-9]*_$` and not `agent_`, `pg_`).
 pub fn validate_plugin_prefix(plugin_name: &str, prefix: &str) -> anyhow::Result<()> {
     if !prefix_pattern().is_match(prefix) {
         bail!("plugin {plugin_name}: invalid table prefix {prefix:?} (must match ^[a-z][a-z0-9]*_$)");

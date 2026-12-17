@@ -1,4 +1,4 @@
-//! Runtime agent settings (`agent_settings.py` port) on `agent_rt.agent_settings`:
+//! Runtime agent settings on `agent_rt.agent_settings`:
 //! `PostgresAgentSettingsStore` (low-level DB CRUD) and `AgentSettingsStore` (implements
 //! `agent_proto::RuntimeSettingsStore` + `show`, `patch`, `reset`, `tools`, `set_tool`).
 

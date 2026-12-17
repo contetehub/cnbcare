@@ -1,4 +1,4 @@
-//! Runtime case engine, plugin manifest/installer, zero-Python dynamic plugin host
+//! Runtime case engine, plugin manifest/installer, dynamic plugin host
 //! (`builtin` + `declarative` + `exec`), plugin state/config/job manager, and plugin UI server.
 
 pub use agent_proto::*;

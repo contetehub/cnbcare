@@ -1,4 +1,4 @@
-//! Model catalog fetcher (`model_catalog.py` port): calls `GET /models` on the configured
+//! Model catalog fetcher: calls `GET /models` on the configured
 //! OpenAI-compatible or Anthropic provider endpoint and returns sorted unique model IDs.
 
 use std::collections::BTreeSet;

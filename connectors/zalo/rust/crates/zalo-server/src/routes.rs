@@ -1,7 +1,5 @@
 //! Admin routes (`/v1/plugins/zalo/*`), admin bearer auth middleware, and open webhook routes
 //! (`/v1/hooks/zalo/*`).
-//!
-//! Ported from `connectors/zalo/src/zalo_connector/routes.py` and `auth.py`.
 
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};

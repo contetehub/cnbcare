@@ -1,7 +1,7 @@
 /**
  * zod schemas of the request bodies of the wire protocol (see README, "Protocol").
  *
- * New module (no TS original). `proactive` is REQUIRED on every send: the Python side must say whether a
+ * New module (no TS original). `proactive` is REQUIRED on every send: the connector side must say whether a
  * message is proactive (it counts toward the daily ceiling and is blocked by a `proactive` kill switch),
  * a missing flag must never silently mean "not proactive".
  */

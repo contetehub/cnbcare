@@ -409,7 +409,7 @@ pub fn judged_text(transcript: &str, now: DateTime<Utc>, policy: &FollowUpPolicy
     format!("Bây giờ là {local}.\n\nCuộc trò chuyện (cũ đến mới):\n{transcript}")
 }
 
-/// A number as Python's `float()` reads it: a JSON number or a numeric string.
+/// Coerces a JSON number, numeric string, or boolean into an `f64`.
 fn as_float(value: &Value) -> Option<f64> {
     match value {
         Value::Number(n) => n.as_f64(),
@@ -419,7 +419,7 @@ fn as_float(value: &Value) -> Option<f64> {
     }
 }
 
-/// A fraction as a whole percentage, as Python's `{:.0%}`.
+/// Formats a fraction as a whole percentage (e.g. `0.75` -> `"75%"`).
 fn percent(value: f64) -> String {
     format!("{:.0}%", value * 100.0)
 }

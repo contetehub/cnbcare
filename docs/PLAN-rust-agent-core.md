@@ -1,6 +1,6 @@
-# Kế hoạch: viết lại toàn bộ lõi & dịch vụ Agent bằng Rust thuần
+# Kiến trúc lõi & dịch vụ Agent bằng Rust thuần
 
-Trạng thái: **Đã chốt ("go" 2026-12-15): đi thẳng Rust thuần 100% (bỏ hẳn Python, giữ nạp plugin động tại `/data/installed`), chia nhỏ 8 cụm crate chạy song song trên đội chuyên gia Gemini 4 Neon (High), bỏ toàn bộ unit test — chỉ kiểm 1–2 lượt End-to-End cuối.**
+Trạng thái: **Hoàn thiện kiến trúc Rust thuần 100% (giữ nạp plugin động tại `/data/installed`), gồm 15 crate trong Cargo workspace `backend/rust/`, không viết unit test — kiểm chứng qua End-to-End.**
 
 Nhánh: `feat/rust-agent-core` (tách từ nhánh nền @ `5c81e17b`).
 Luật áp bắt buộc: H1–H11 ([`.claude/rules/agent-harness.md`](../.claude/rules/agent-harness.md)), L1–L7 ([`.claude/rules/agent-boundary.md`](../.claude/rules/agent-boundary.md)).
@@ -9,8 +9,8 @@ Luật áp bắt buộc: H1–H11 ([`.claude/rules/agent-harness.md`](../.claude
 
 ## 1. Quyết định đã chốt từ chủ hệ thống (2026-12-15)
 
-1. **Đi thẳng Pha 1 + Pha 2 (Rust thuần 100%, bỏ hẳn Python):** Viết lại toàn bộ `agent-core`, `secret-cipher`, `agent_app` và 7 plugin (`web`, `connectors`, `follow_up`, `jev`, `skills`, `conversations`, `knowledge`) sang Rust; bỏ Python/`uv` khỏi container `agent`.
-2. **Giữ cơ chế nạp plugin động:** Tiếp tục hỗ trợ `/data/installed`, đọc `plugin.toml` / `plugin.yaml`, cài đặt từ thư mục / zip / git HTTPS, chạy SQL migration riêng theo prefix (`agent_plugin_migration`), phục vụ static UI `/ui/<plugin>/...`, và mở rộng hỗ trợ nạp động không cần Python qua:
+1. **Kiến trúc Rust thuần 100%:** Toàn bộ lõi harness (`core-*`), mã hóa bí mật (`secret-cipher`), động cơ ca, runtime máy chủ (`runtime-*`, `agent-server`) và 7 plugin (`web`, `connectors`, `follow_up`, `jev`, `skills`, `conversations`, `knowledge`) được xây dựng bằng Rust thuần trong `backend/rust/`, đóng gói vào container `agent` tối giản.
+2. **Giữ cơ chế nạp plugin động:** Tiếp tục hỗ trợ `/data/installed`, đọc `plugin.toml` / `plugin.yaml`, cài đặt từ thư mục / zip / git HTTPS, chạy SQL migration riêng theo prefix (`agent_plugin_migration`), phục vụ static UI `/ui/<plugin>/...`, và hỗ trợ nạp động độc lập ngôn ngữ qua:
    - `runtime = "declarative"` (khai báo tool HTTP/prompt/UI/migration thuần trong `plugin.toml`);
    - `runtime = "exec"` (nạp tiến trình con bất kỳ trong thư mục plugin giao tiếp JSON-RPC qua `stdin`/`stdout` cho `register`, `call_tool`, `handle_http`).
 3. **Lưu tài liệu kiến trúc lõi Rust:** [`docs/PLAN-rust-agent-core.md`](PLAN-rust-agent-core.md) lưu lại kiến trúc 15 crate của hệ thống **CNB Agent**.
@@ -35,7 +35,7 @@ Luật áp bắt buộc: H1–H11 ([`.claude/rules/agent-harness.md`](../.claude
 backend/rust/
 ├── Cargo.toml
 └── crates/
-    ├── secret-cipher/           # [M0 Nền] AES-256-GCM tương thích Python 100%
+    ├── secret-cipher/           # [M0 Nền] AES-256-GCM tương thích chuẩn wire format hiện hành
     ├── agent-proto/             # [M0 Nền] Kiểu dữ liệu & trait đóng băng cho toàn workspace
     ├── core-context/            # [Wave 1] Prompt, Context Compaction, Guards, Graph Rules, Memory
     ├── core-llm-tools/          # [Wave 1] OpenAI/DeepSeek & Anthropic SSE, ToolExecutor, netguard, web, hooks
@@ -58,7 +58,7 @@ backend/rust/
 
 1. **M0 — Khởi tạo & đóng băng nền (`secret-cipher` + `agent-proto`):** Dựng `backend/rust/Cargo.toml`, hoàn thiện `secret-cipher` và `agent-proto`, tạo sẵn khung `Cargo.toml` + stub biên dịch được cho 9 crate còn lại, chạy `cargo check` pass 0 lỗi.
 2. **Tuyển 8 nhân sự `Gemini 4 Neon` (`high`) & chạy song song 8 shard:** Giao mỗi nhân sự 1 micro-crate độc lập; chỉ sửa trong thư mục crate của mình, dùng `--target-dir backend/rust/target/<crate>` riêng, không viết unit test, đảm bảo `cargo check -p <crate>` pass 0 lỗi.
-3. **Ghép `crates/agent-server` & đóng gói Docker Rust thuần:** Nối toàn bộ 8 shard vào `axum` gateway (`/v1/*`, `/ui/*`, `/health`, `/ready`), CLI (`serve`, `db bootstrap-role`, `db migrate-plugins`), cập nhật `infra/docker/agent.Dockerfile` sang multi-stage Rust thuần (bỏ Python/`uv`) và gỡ mã Python cũ khi hoàn tất cắt chuyển.
+3. **Ghép `crates/agent-server` & đóng gói Docker Rust thuần:** Nối toàn bộ các crate vào `axum` gateway (`/v1/*`, `/ui/*`, `/health`, `/ready`), CLI (`serve`, `db bootstrap-role`, `db migrate-plugins`), và đóng gói `infra/docker/agent.Dockerfile` theo multi-stage Rust thuần.
 4. **Kiểm chứng End-to-End (1–2 lượt cuối):**
    - `cargo build --release` thành công và `docker compose up -d --build agent` khởi động khỏe trên DB `cnb_agent` hiện hữu (giữ nguyên tài khoản `admin@contete.local`, khóa DeepSeek đã mã hóa, và `connector:zalo`).
    - Kiểm tra 1–2 luồng thật qua dashboard `http://localhost:3010` và tin nhắn bot Zalo `testagentzalo2` (và/hoặc `bun run e2e` qua UI).

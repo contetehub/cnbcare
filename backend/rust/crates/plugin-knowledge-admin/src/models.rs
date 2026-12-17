@@ -1,5 +1,5 @@
 //! Admin/ingest models, request DTOs, validation helpers, and JSON response views
-//! matching `backend/apps/agent/plugins/knowledge/models.py` 1:1.
+//! for the `knowledge` plugin.
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -52,7 +52,7 @@ impl Default for SourceFilter {
 }
 
 // ============================================================================
-// JSON Response Views (matching `.shown()` in models.py)
+// JSON Response Views
 // ============================================================================
 
 pub fn source_shown(source: &Source) -> Value {
@@ -135,7 +135,7 @@ pub fn gap_shown(gap: &Gap) -> Value {
 }
 
 // ============================================================================
-// Request Bodies (strict `deny_unknown_fields` matching Pydantic `extra="forbid"`)
+// Request Bodies (strict `deny_unknown_fields`)
 // ============================================================================
 
 fn default_audience() -> String {

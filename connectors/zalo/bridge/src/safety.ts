@@ -3,7 +3,7 @@
  *
  * New module (no TS original). These exist because zca-js is an unofficial client: Zalo can lock the
  * account when it sees too many messages or too many rejected ones. They are INDEPENDENT of the caps in
- * the Python API (those are policy; these are the last line, enforced here even if the API misbehaves).
+ * the connector API (those are policy; these are the last line, enforced here even if the API misbehaves).
  * Everything is in memory (nothing is written to disk) and every clock is injected, so tests are exact.
  */
 

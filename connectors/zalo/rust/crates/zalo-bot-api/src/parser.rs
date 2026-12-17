@@ -1,6 +1,4 @@
 //! Parser turning a Zalo Bot API update into a normalized inbound message.
-//!
-//! Ported from `connectors/zalo/src/zalo_connector/bot/parser.py`.
 
 use std::collections::BTreeMap;
 

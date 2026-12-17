@@ -26,7 +26,7 @@ dashboard and stored encrypted in the database; it is never in `.env`.
 | Service | Profile | Notes |
 |---|---|---|
 | `postgres` | default | `pgvector/pgvector:pg17`, scram, data checksums, port bound to `CONTETE_PG_BIND` (default 127.0.0.1); the only database is `cnb_agent` |
-| `agent-migrate` | default | one-shot: `agent db bootstrap-role` (role `agent_rt_app`, CONNECT for it alone), the agent's Alembic, then `agent db migrate-plugins` |
+| `agent-migrate` | default | one-shot: `agent db bootstrap-role && agent db migrate-plugins` (role `agent_rt_app`, CONNECT for it alone, core schema and plugin SQL migrations via `postgresql://`) |
 | `agent` | default | `agent serve --profile agents/rag`; internal only (`expose` 8088); read-only container, `cap_drop ALL`, writes only `/data` (volume `agent-home`, holds its secret key) and `/tmp` |
 | `egress` | default | Squid (`infra/egress/squid.conf`): the model, embedding and TypeSafe clients of the agent and everything the `zalo` connector sends to Zalo go out through it. Phase 1 logs every destination and blocks none |
 | `zalo` | default | The Zalo connector (`connectors/zalo/`, its own image): Zalo Bot and personal accounts, its own pages. Talks to the agent only through the signed connector protocol (`docs/CONNECTOR-PROTOCOL.md`) |
@@ -66,8 +66,8 @@ this Caddyfile does not have; leave it empty for long polling.
 
 * One database, `cnb_agent` (schema `agent_rt`), and one runtime role, `agent_rt_app`, with CONNECT on that
   database alone; no `dblink`, no `postgres_fdw` (.claude/rules/agent-boundary.md, L1).
-* Tables are migrations; infra never creates tables. The agent has one Alembic baseline (`backend/apps/agent/alembic`)
-  and each plugin that keeps tables ships its own SQL files (`agent db migrate-plugins`).
+* Tables are migrations; infra never creates tables. The Rust CLI initializes the database/role and applies core and
+  plugin SQL migrations (`agent db bootstrap-role && agent db migrate-plugins`) over standard `postgresql://` URLs.
 * The owner role is the Postgres superuser in compose. For a managed database give the owner URL a role that may
   create the database `cnb_agent` and `CREATE EXTENSION vector` in it.
 

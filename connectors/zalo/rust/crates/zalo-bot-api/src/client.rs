@@ -1,6 +1,4 @@
 //! Zalo Bot API HTTP client.
-//!
-//! Ported from `connectors/zalo/src/zalo_connector/bot/client.py` and `channel.py`.
 
 use std::fmt;
 use std::sync::OnceLock;
@@ -16,7 +14,7 @@ pub const GOC_API_MAC_DINH: &str = "https://bot-api.zaloplatforms.com";
 /// Code Zalo answers when long polling expires with no message (normal outcome, not an error).
 pub const MA_LOI_HET_HAN_CHO: i64 = 408;
 
-/// Default request timeout in milliseconds (matches `client.py`).
+/// Default request timeout in milliseconds.
 pub const TIMEOUT_MAC_DINH_MS: u64 = 15_000;
 
 fn token_in_path_regex() -> &'static Regex {
@@ -394,7 +392,7 @@ impl ZaloBotClient {
     }
 }
 
-/// Convenience factory matching `tao_zalo_bot_client` in `client.py`.
+/// Convenience factory creating a [`ZaloBotClient`] with optional base URL and timeout overrides.
 pub fn tao_zalo_bot_client(
     token: impl Into<String>,
     goc_api: Option<&str>,

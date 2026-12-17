@@ -1,4 +1,4 @@
-//! PostgreSQL case store (`cases/store.py` port) on `agent_rt.agent_case` and
+//! PostgreSQL case store on `agent_rt.agent_case` and
 //! `agent_rt.agent_case_event`.
 
 use agent_proto::{CaseRecord, CaseStatus, WaitFor};

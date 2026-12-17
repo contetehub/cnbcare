@@ -1,6 +1,6 @@
 // ported from: src/zalo/account-manager.ts (the `attachAccount` / `stopAccount` / running registry part)
 // Deviations: there is no account store and no scheduler here: the accounts are driven over HTTP by the
-// Python API, a credential arrives in the `start` call and lives only in zca-js' own memory, and what the
+// connector API, a credential arrives in the `start` call and lives only in zca-js' own memory, and what the
 // original did in-process (message handling, friend events) is sent to the API as signed events.
 import { ThreadType } from "zca-js";
 import type { BridgeConfig } from "./config.js";

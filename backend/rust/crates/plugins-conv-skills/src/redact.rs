@@ -1,6 +1,6 @@
 //! Hiding who a conversation is about, so a customer's words can be shown to another customer's question.
 //!
-//! 1:1 port of `plugins/conversations/redact.py`: phone numbers, citizen ids, long digit strings,
+//! Redacts phone numbers, citizen ids, long digit strings,
 //! emails, links, street addresses, and display names / honorific-followed names.
 
 use std::collections::HashSet;
@@ -90,7 +90,7 @@ fn replace_citizen_id(text: &str) -> String {
 }
 
 /// Replaces `(?<!\d)(?:\+?84|0)(?:[\s.-]?\d){8,10}(?!\d)` with `PHONE_MARK`,
-/// preserving Python's greedy-then-backtrack matching on `{8,10}`.
+/// using greedy-then-backtrack matching on `{8,10}`.
 fn replace_phone(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut cursor = 0usize;
@@ -226,7 +226,7 @@ fn replace_long_number(text: &str) -> String {
     out
 }
 
-/// Replaces Vietnamese street/administrative addresses matching Python's `ADDRESS` pattern.
+/// Replaces Vietnamese street and administrative addresses with `ADDRESS_MARK`.
 fn replace_address(text: &str) -> String {
     let head_re = address_head_re();
     let next_re = address_next_word_re();

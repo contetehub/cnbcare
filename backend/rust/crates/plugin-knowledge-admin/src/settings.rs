@@ -32,8 +32,7 @@ pub enum SettingsError {
     Internal(#[from] anyhow::Error),
 }
 
-/// Validates a `PATCH /settings` JSON object against the exact server-side limits
-/// defined in `routes.py`.
+/// Validates a `PATCH /settings` JSON object against the server-side limits.
 pub fn validate_settings(body: &Value) -> Result<(), SettingsError> {
     let Some(root) = body.as_object() else {
         return Err(SettingsError::Validation(

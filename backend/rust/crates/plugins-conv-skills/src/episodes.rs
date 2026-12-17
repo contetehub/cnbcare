@@ -1,6 +1,4 @@
 //! Cutting kept conversations into episodes: what a customer asked and how the staff reacted.
-//!
-//! 1:1 port of `plugins/conversations/episodes.py`.
 
 use std::collections::HashSet;
 

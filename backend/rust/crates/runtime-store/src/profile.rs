@@ -1,4 +1,4 @@
-//! Agent profile loader (`profile.py` port): reads `agents/<name>/agent.toml`, `SOUL.md`, `AGENTS.md`
+//! Agent profile loader: reads `agents/<name>/agent.toml`, `SOUL.md`, `AGENTS.md`
 //! and substitutes `{{var}}` placeholders from `[agent.variables]`.
 
 use std::collections::{BTreeMap, BTreeSet};

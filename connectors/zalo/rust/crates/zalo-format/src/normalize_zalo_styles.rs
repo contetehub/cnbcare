@@ -68,7 +68,7 @@ pub fn chuan_hoa_styles(styles: Vec<TextStyle>) -> Vec<TextStyle> {
         return styles;
     }
 
-    // Preserve first-seen style-key order (matches Python dict insertion order for stable tie-breaks).
+    // Preserve first-seen style-key insertion order for stable tie-breaks.
     let mut theo_khoa: Vec<(String, Vec<TextStyle>)> = Vec::new();
     for s in styles {
         let key = khoa_gop(&s);

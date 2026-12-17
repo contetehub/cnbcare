@@ -1,4 +1,4 @@
-//! Dashboard activity read/delete service (`activity.py` port).
+//! Dashboard activity read/delete service.
 //!
 //! Wraps `runtime_store::ActivityStore` when PostgreSQL is configured, and returns empty
 //! pages/reports cleanly when running without a database, plus recent-activity snapshots

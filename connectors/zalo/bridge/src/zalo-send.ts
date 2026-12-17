@@ -1,6 +1,6 @@
 // ported from: src/zalo/send-reply-in-parts.ts (only `duongGuiZcaJs` and `laLoiMayChuTuChoi`)
-// The splitting, retry-without-style and queueing of that file live in the Python API (the ported
-// `send_reply_in_parts`); the bridge sends ONE part per call. No forced deviation.
+// The splitting, retry-without-style and queueing of that file live in the connector API;
+// the bridge sends ONE part per call. No forced deviation.
 import type { AttachmentSource, Mention, SendMessageQuote, Style, ThreadType } from "zca-js";
 import type { ZaloApi } from "./zalo-types.js";
 

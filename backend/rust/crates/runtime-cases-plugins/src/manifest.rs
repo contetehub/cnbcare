@@ -20,7 +20,7 @@ use tracing::warn;
 pub const PLUGIN_API: i32 = 1;
 pub const TOML_MANIFEST: &str = "plugin.toml";
 pub const YAML_MANIFESTS: &[&str] = &["plugin.yaml", "plugin.yml"];
-pub const RESERVED_PREFIXES: &[&str] = &["agent_", "pg_", "alembic_"];
+pub const RESERVED_PREFIXES: &[&str] = &["agent_", "pg_"];
 pub const DEFAULT_MAX_BODY_KB: usize = 64;
 pub const MAX_BODY_KB_LIMIT: usize = 16 * 1024;
 
@@ -41,7 +41,7 @@ pub enum PluginErrorKind {
     InvalidManifest,
     Install,
     SecretKeyMissing,
-    PythonRemoved,
+    UnsupportedRuntime,
     Load,
     Conflict,
     Config,
@@ -85,12 +85,12 @@ impl PluginError {
         Self::new(plugin, PluginErrorKind::SecretKeyMissing, message)
     }
 
-    pub fn python_removed(plugin: impl Into<String>) -> Self {
+    pub fn unsupported_runtime(plugin: impl Into<String>) -> Self {
         let name = plugin.into();
         Self::new(
             name,
-            PluginErrorKind::PythonRemoved,
-            "Python plugin runtime has been removed; migrate this plugin to runtime = \"declarative\", runtime = \"exec\", or a bundled Rust plugin",
+            PluginErrorKind::UnsupportedRuntime,
+            "unsupported plugin runtime; declare runtime = \"declarative\", runtime = \"exec\", or a bundled Rust plugin",
         )
     }
 
@@ -453,7 +453,8 @@ pub struct PluginManifest {
     pub version: String,
     pub description: String,
     pub api: i32,
-    pub entry: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<String>,
     pub runtime: Option<PluginRuntime>,
     pub requires_env: Vec<String>,
     pub requires: Vec<String>,
@@ -577,7 +578,8 @@ impl RawManifest {
         let entry = hdr
             .entry
             .or(self.entry)
-            .unwrap_or_else(|| "__init__.py".to_string());
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
         let runtime = hdr.runtime.or(self.runtime);
 
         let mut requires_env = hdr.requires_env.unwrap_or_default();
@@ -654,12 +656,12 @@ impl PluginSource {
         &self.manifest.name
     }
 
-    pub fn entry_path(&self) -> PathBuf {
-        self.folder.join(&self.manifest.entry)
+    pub fn entry_path(&self) -> Option<PathBuf> {
+        self.manifest.entry.as_ref().map(|e| self.folder.join(e))
     }
 
-    pub fn has_legacy_python_entry(&self) -> bool {
-        self.manifest.entry.ends_with(".py") && self.entry_path().is_file()
+    pub fn has_unsupported_entry(&self) -> bool {
+        self.manifest.entry.is_some()
     }
 }
 

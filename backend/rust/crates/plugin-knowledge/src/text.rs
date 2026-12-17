@@ -73,7 +73,7 @@ fn fold_base_char(ch: char) -> char {
     }
 }
 
-/// Lowercase, without Vietnamese diacritics (`đ` -> `d`), matching Python `text.fold`.
+/// Lowercase, without Vietnamese diacritics (`đ` -> `d`).
 pub fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for lower in text.to_lowercase().chars() {

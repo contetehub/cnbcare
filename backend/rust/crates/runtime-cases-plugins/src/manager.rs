@@ -1,4 +1,4 @@
-//! Runtime plugin manager (`plugins/manager.py` port): reconciles PostgreSQL plugin state
+//! Runtime plugin manager: reconciles PostgreSQL plugin state
 //! (`PostgresPluginStateStore`) against discovered bundled & `/data/installed` plugins, seals
 //! sensitive `[[config]]` / `[user_config]` values with `secret_cipher`, supervises background
 //! jobs (`list_jobs`), and dispatches `/v1/plugins/:plugin/*` and `/v1/hooks/:plugin/*`.

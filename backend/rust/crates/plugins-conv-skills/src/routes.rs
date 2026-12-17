@@ -1,6 +1,4 @@
-//! Admin HTTP routes for the conversations plugin under `/v1/plugins/conversations`.
-//!
-//! 1:1 port of `plugins/conversations/routes.py` using Axum 0.7.
+//! Admin HTTP routes for the conversations plugin under `/v1/plugins/conversations` (`axum` 0.7).
 
 use std::collections::HashSet;
 use std::sync::Arc;

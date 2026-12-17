@@ -1,4 +1,4 @@
-/** What the connector's admin routes (`/v1/plugins/zalo`) take and give; mirrors `src/zalo_connector/models.py`. */
+/** What the connector's admin routes (`/v1/plugins/zalo`) take and give; mirrors `zalo-domain` / `zalo-server` models. */
 
 export type ChannelKind = "zalo_bot" | "zalo_personal" | "zalo_oa";
 export type AllowlistMode = "all" | "list";

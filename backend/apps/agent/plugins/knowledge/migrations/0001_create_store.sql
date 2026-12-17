@@ -52,11 +52,11 @@ CREATE TABLE kb_chunk (
     services text[] NOT NULL DEFAULT '{}',
     kind text NOT NULL DEFAULT 'info',
     terms tsvector NOT NULL,
-    -- the text a vector is made of (plugins/knowledge/text.py embed_text_of) and its sha256
+    -- the text a vector is made of (plugin_knowledge::text::embed_text_of) and its sha256
     embed_text text NOT NULL DEFAULT '',
     embed_hash text NOT NULL DEFAULT '',
     -- BM25 for the keyword search: the length of the chunk and how many times each word is in it, counted the
-    -- same way as plugins/knowledge/text.py chunk_terms does, so a search does not unnest every tsvector
+    -- same way as plugin_knowledge::text::chunk_terms does, so a search does not unnest every tsvector
     terms_len integer NOT NULL DEFAULT 0,
     term_counts jsonb NOT NULL DEFAULT '{}'::jsonb,
     PRIMARY KEY (tenant_id, agent, id),

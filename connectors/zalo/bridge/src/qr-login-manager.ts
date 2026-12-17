@@ -1,6 +1,6 @@
 // ported from: src/zalo/qr-login-manager.ts
 // Deviations:
-// - the SESSION STATE lives here in the bridge (the Python port is only a thin client of it);
+// - the SESSION STATE lives here in the bridge (the Rust connector is only a thin client of it);
 // - a class with injected deps instead of module-level state, so tests are independent;
 // - `getAccount(...).enabled` is gone: the success handler is `attach(accountId, session)`,
 //   which starts the listener and tells the API the new credential (`credential_updated`);

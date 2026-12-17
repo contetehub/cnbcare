@@ -52,7 +52,7 @@ fn key_id_regex() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"^[0-9a-f]{1,32}$").expect("valid key_id regex"))
 }
 
-/// Sliding-window rate limiter matching Python's `WindowLimiter`.
+/// Sliding-window rate limiter per client key.
 struct WindowLimiter {
     limit: usize,
     window: StdDuration,

@@ -1,4 +1,4 @@
-//! Saved model entries (`model_entries.py` port) on `agent_rt.agent_model_entry`.
+//! Saved model entries on `agent_rt.agent_model_entry`.
 
 use agent_proto::{OpenAIDialect, Provider, ReasoningEffort};
 use serde::{Deserialize, Serialize};

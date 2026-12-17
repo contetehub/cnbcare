@@ -1,4 +1,4 @@
-//! Live agent runtime snapshot (`live.py` port), active turn tracker, and SSE `TurnObserver`
+//! Live agent runtime snapshot, active turn tracker, and SSE `TurnObserver`
 //! streamer for `/v1/chat/stream`.
 
 use std::collections::BTreeMap;
@@ -338,7 +338,7 @@ impl StreamReceiver {
     }
 }
 
-/// Turns one agent run into live SSE events (`StreamObserver` in `dispatcher.py`).
+/// Turns one agent run into live SSE events.
 /// Implements `agent_proto::TurnObserver`.
 pub struct StreamObserver {
     tx: mpsc::UnboundedSender<Option<StreamEvent>>,

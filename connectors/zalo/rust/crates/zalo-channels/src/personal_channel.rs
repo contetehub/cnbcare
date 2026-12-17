@@ -1,6 +1,4 @@
 //! One personal Zalo account as a channel of the agent, through the Bun `zca-js` bridge.
-//!
-//! Ported from `connectors/zalo/src/zalo_connector/personal/channel.py`.
 
 use std::collections::{HashMap, VecDeque};
 use std::fmt;

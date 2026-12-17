@@ -89,7 +89,7 @@ fn minutes(
     Ok(Duration::minutes(number))
 }
 
-/// Truthiness of a config value, as Python's `bool()`.
+/// Truthiness of a JSON config value (non-zero number, non-empty string/array/object, or `true`).
 fn truthy(value: Option<&Value>, default: bool) -> bool {
     match value {
         None => default,

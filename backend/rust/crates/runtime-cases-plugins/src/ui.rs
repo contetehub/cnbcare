@@ -1,4 +1,4 @@
-//! Plugin browser asset server (`/ui/:plugin/*path`, `plugin_ui.py` port) and dashboard UI
+//! Plugin browser asset server (`/ui/:plugin/*path`) and dashboard UI
 //! descriptor builder (`GET /v1/admin/ui`).
 //!
 //! Enforces strict path traversal checks (`inside()`), fixed MIME types (so Windows registries
@@ -24,7 +24,7 @@ use crate::manager::PluginManager;
 
 pub const UI_PREFIX: &str = "/ui";
 
-/// Fixed extension -> Content-Type mapping (matches `plugin_ui.py` `CONTENT_TYPES`).
+/// Fixed extension -> Content-Type mapping for static plugin assets.
 pub const CONTENT_TYPES: &[(&str, &str)] = &[
     (".html", "text/html; charset=utf-8"),
     (".js", "text/javascript; charset=utf-8"),

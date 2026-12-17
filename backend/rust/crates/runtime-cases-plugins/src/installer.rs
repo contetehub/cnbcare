@@ -1,4 +1,4 @@
-//! Zero-Python plugin installer (`plugins/install.py` port): stages plugins from a local folder,
+//! Dynamic plugin installer: stages plugins from a local folder,
 //! zip archive (with strict zip-slip & symlink guards), or HTTPS git repository (`clone --depth 1`),
 //! verifies their manifest, and atomically swaps them into `/data/installed/<name>`.
 
@@ -29,7 +29,7 @@ pub const MAX_FILES: usize = 2000;
 pub const GIT_TIMEOUT_S: f64 = 120.0;
 pub const OUTPUT_TAIL_CHARS: usize = 2000;
 
-const SKIPPED_DIRS: &[&str] = &[".git", "__pycache__", ".deps", "target", "node_modules"];
+const SKIPPED_DIRS: &[&str] = &[".git", ".deps", "target", "node_modules"];
 const UNIX_SYMLINK_MODE: u32 = 0o120000;
 const UNIX_TYPE_MASK: u32 = 0o170000;
 
@@ -416,7 +416,7 @@ fn copy_dir_checked(
         })?;
         let name = entry.file_name();
         let name_str = name.to_string_lossy();
-        if SKIPPED_DIRS.contains(&name_str.as_ref()) || name_str.ends_with(".pyc") {
+        if SKIPPED_DIRS.contains(&name_str.as_ref()) {
             continue;
         }
         let path = entry.path();

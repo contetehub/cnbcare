@@ -1,5 +1,5 @@
-//! Dashboard accounts, scrypt password hashing (100% wire-compatible with Python
-//! `hashlib.scrypt` records in `agent_rt.agent_plugin_record`), API keys (`pak_<id>_<secret>`),
+//! Dashboard accounts, scrypt password hashing (wire-compatible with stored
+//! scrypt records in `agent_rt.agent_plugin_record`), API keys (`pak_<id>_<secret>`),
 //! and sealed JWT signing key management.
 
 use std::sync::OnceLock;
@@ -83,8 +83,8 @@ pub(crate) fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     std::hint::black_box(diff) == 0
 }
 
-/// Hashes a password in the exact `scrypt$<N>$<r>$<p>$<salt_b64>$<digest_b64>` format
-/// used by the Python `web` plugin (`N=16384`, `r=8`, `p=1`, 16-byte random salt, 32-byte digest).
+/// Hashes a password in the `scrypt$<N>$<r>$<p>$<salt_b64>$<digest_b64>` format
+/// (`N=16384`, `r=8`, `p=1`, 16-byte random salt, 32-byte digest).
 pub fn hash_password(password: &str) -> anyhow::Result<String> {
     let mut salt = [0u8; 16];
     rand::thread_rng().fill_bytes(&mut salt);

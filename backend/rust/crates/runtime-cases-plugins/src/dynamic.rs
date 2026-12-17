@@ -1,4 +1,4 @@
-//! Zero-Python dynamic plugin runtimes for `/data/installed` plugins:
+//! Dynamic plugin runtimes for `/data/installed` plugins:
 //!
 //! 1. `runtime = "declarative"` (`DeclarativePlugin`):
 //!    - Registers HTTP tools declared in `[[tools]]`, strictly enforcing Law L6 SSRF protection
@@ -12,8 +12,8 @@
 //!      JSON-RPC 2.0 over `stdin`/`stdout` (`register`, `call_tool`, `handle_http`).
 //!    - Cleanly kills the child process when the plugin is disabled or dropped.
 //!
-//! 3. Legacy Python-only plugins (`__init__.py` without builtin/declarative/exec):
-//!    - Rejected gracefully with [`PluginErrorKind::PythonRemoved`] without crashing the agent.
+//! 3. Unsupported legacy entrypoints (manifest `entry` without builtin/declarative/exec):
+//!    - Rejected gracefully with [`PluginErrorKind::UnsupportedRuntime`] without crashing the agent.
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -74,8 +74,8 @@ pub enum ResolvedRuntime {
     Exec,
 }
 
-/// Resolves which zero-Python runtime should load `source`, returning
-/// [`PluginErrorKind::PythonRemoved`] if the plugin is a legacy Python-only plugin.
+/// Resolves which native runtime should load `source`, returning
+/// [`PluginErrorKind::UnsupportedRuntime`] if the plugin declares an unsupported legacy entrypoint.
 pub fn resolve_runtime(
     source: &PluginSource,
     has_builtin: bool,
@@ -111,13 +111,13 @@ pub fn resolve_runtime(
             }
             let has_declarative_assets = !manifest.tools.is_empty()
                 || !manifest.sections.is_empty()
-                || (!source.has_legacy_python_entry()
+                || (!source.has_unsupported_entry()
                     && (manifest.ui.is_some() || manifest.migrations.is_some()));
             if has_declarative_assets {
                 return Ok(ResolvedRuntime::Declarative);
             }
-            if source.has_legacy_python_entry() || manifest.entry.ends_with(".py") {
-                return Err(PluginError::python_removed(source.name()));
+            if source.has_unsupported_entry() {
+                return Err(PluginError::unsupported_runtime(source.name()));
             }
             Ok(ResolvedRuntime::Declarative)
         }

@@ -1,5 +1,4 @@
-//! Admin HTTP routes for the `knowledge` plugin (axum 0.7), matching
-//! `backend/apps/agent/plugins/knowledge/routes.py` 1:1.
+//! Admin HTTP routes for the `knowledge` plugin (`axum` 0.7).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
@@ -72,7 +71,7 @@ impl AdminState {
     }
 }
 
-/// JSON error response matching FastAPI `{"detail": "..."}`.
+/// JSON error response serialized as `{"detail": "..."}`.
 struct ApiError {
     status: StatusCode,
     detail: String,

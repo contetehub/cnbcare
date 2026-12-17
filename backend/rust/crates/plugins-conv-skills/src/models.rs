@@ -50,7 +50,7 @@ pub fn origin_from_db(s: &str) -> Origin {
     }
 }
 
-/// Pure-Rust RFC 3174 SHA-1 hex digest (lowercase 40 hex chars) for 1:1 ID parity with Python `hashlib.sha1`.
+/// Pure-Rust RFC 3174 SHA-1 hex digest (lowercase 40 hex chars) for deterministic record IDs.
 pub(crate) fn sha1_hex(data: &[u8]) -> String {
     let mut h0: u32 = 0x6745_2301;
     let mut h1: u32 = 0xEFCD_AB89;

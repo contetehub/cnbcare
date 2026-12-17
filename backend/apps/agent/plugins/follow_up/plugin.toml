@@ -2,6 +2,7 @@ name = "follow_up"
 version = "0.1.0"
 description = "Writes once more, at the right time, to a contact whose one-to-one chat went quiet, or leaves them alone: a case on CNB Agent's case engine (judge the silence with Jev when it is on, else with the chat model; check the hours, the gap and the day's cap right before; then one natural message or SKIP). Runs only while the cases are switched on."
 api = 1
+runtime = "builtin"
 
 [user_config.channels]
 type = "string"

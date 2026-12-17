@@ -1,6 +1,4 @@
 //! Zalo connector HTTP server and healthcheck CLI binary (`zalo-connector`).
-//!
-//! Ported from `connectors/zalo/src/zalo_connector/main.py`.
 
 mod callback;
 mod routes;

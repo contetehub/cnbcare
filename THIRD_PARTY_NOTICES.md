@@ -7,15 +7,14 @@ restriction on top of them.
 ## 1. zalo-agent (derivative work)
 
 * Source: https://github.com/vuhai2002/zalo-agent, version 0.3.1, commit `bf154de68335e73073c2b6913c731be22ca3d0e6`.
-* Relationship: the Python backend under `backend/apps/agent/` is a module-by-module
-  translation of the TypeScript `src/` of zalo-agent (channels, middleware, agent loop, persona, tools,
-  conversation and memory, knowledge base, scheduler, MCP client, token accounting, configuration) and the
-  Next.js frontend under `frontend/` re-implements the features of its React dashboard (`web/`).
-  Constants, thresholds and the reasoning in the comments are kept; every translated file starts with
-  `# ported from: src/<path>.ts` and the mapping of every upstream file is in `docs/PORT-MAP.md`.
-* Changes: TypeScript to Python, SQLite to PostgreSQL (pgvector added), Vercel AI SDK to the `openai` SDK
-  with a hand-written tool loop, Hono/Vite to FastAPI/Next.js, and modular plugins and policy profiles added.
-  The upstream repository is not modified.
+* Relationship: the Rust backend under `backend/rust/` (with plugin manifests and UI assets under
+  `backend/apps/agent/`) re-implements the core architecture inspired by the TypeScript `src/` of zalo-agent
+  (channels, middleware, agent loop, persona, tools, conversation and memory, knowledge base, scheduler,
+  token accounting, configuration), and the TanStack Start frontend under `frontend/` re-implements the
+  features of its React dashboard (`web/`).
+* Changes: re-implemented in Rust (`axum`, `sqlx`) and TypeScript (TanStack Start, Vite, Bun), SQLite to
+  PostgreSQL (`pgvector` added), custom Rust LLM/tool loop, and modular plugins, case engine, and policy
+  profiles added. The upstream repository is not modified.
 
 ```text
 MIT License
@@ -44,8 +43,8 @@ SOFTWARE.
 ## 2. zca-js
 
 * Source: https://github.com/RFS-ADRENO/zca-js (npm package `zca-js` 2.1.2, the version pinned by zalo-agent).
-* Relationship: not translated and not vendored in the Python code. It is used as an unmodified npm
-  dependency by the optional Node bridge `backend/bridges/zalo-personal/` that drives a personal
+* Relationship: not translated and not vendored in the Rust backend. It is used as an unmodified npm
+  dependency by the optional Bun bridge `connectors/zalo/bridge/` that drives a personal
   Zalo account. zca-js is an UNOFFICIAL, reverse-engineered client; using it can get the account locked
   (see the bridge README).
 
@@ -75,5 +74,7 @@ SOFTWARE.
 
 ## 3. Other dependencies
 
-Python and Node dependencies are installed from their registries under their own licenses (see
-`backend/uv.lock` and the `bun.lock` files of `frontend/` and the plugins). Fonts, logos and artwork of zalo-agent are NOT copied.
+Rust crates and JavaScript/TypeScript packages are installed from crates.io and the npm registry under
+their own licenses (see `backend/rust/Cargo.lock`, `connectors/zalo/rust/Cargo.lock`, and the `bun.lock`
+files of `frontend/`, `connectors/zalo/bridge/`, and the plugins). Fonts, logos and artwork of zalo-agent
+are NOT copied.

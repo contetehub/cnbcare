@@ -1,6 +1,6 @@
-//! Plugin host & background job supervisor (`plugins/host.py` + `plugins/jobs.py` port).
+//! Plugin host & background job supervisor.
 //!
-//! Hosts bundled Rust [`AgentPlugin`] implementations alongside zero-Python dynamic plugins
+//! Hosts bundled Rust [`AgentPlugin`] implementations alongside dynamic plugins
 //! (`runtime = "declarative"` and `runtime = "exec"`), applies plugin SQL migrations, validates
 //! cross-plugin uniqueness, tracks live contributions, and supervises background jobs.
 
@@ -147,7 +147,7 @@ struct AttachedServices {
     self_url: Option<String>,
 }
 
-/// Core plugin lifecycle host: loads/unloads bundled Rust and zero-Python dynamic plugins.
+/// Core plugin lifecycle host: loads/unloads bundled Rust and dynamic plugins.
 pub struct PluginHost {
     builtins: RwLock<HashMap<String, Arc<dyn AgentPlugin>>>,
     sources: RwLock<BTreeMap<String, PluginSource>>,
@@ -341,7 +341,7 @@ impl PluginHost {
             ));
         }
 
-        // Resolve runtime BEFORE running migrations so legacy Python plugins fail fast and cleanly.
+        // Resolve runtime BEFORE running migrations so unsupported plugins fail fast and cleanly.
         let runtime = resolve_runtime(&source, self.has_builtin(name))?;
 
         // Run SQL migrations if declared and a migrator is configured.
@@ -669,11 +669,11 @@ impl PluginHost {
                             "builtin"
                         } else if source.manifest.exec.is_some() {
                             "exec"
-                        } else if source.has_legacy_python_entry()
+                        } else if source.has_unsupported_entry()
                             && source.manifest.tools.is_empty()
                             && source.manifest.sections.is_empty()
                         {
-                            "python-unsupported"
+                            "unsupported-runtime"
                         } else {
                             "declarative"
                         }
@@ -876,7 +876,7 @@ fn check_clash(
 }
 
 // ============================================================================
-// Background Job Manager (`plugins/jobs.py` port)
+// Background Job Manager
 // ============================================================================
 
 #[derive(Debug, Clone)]

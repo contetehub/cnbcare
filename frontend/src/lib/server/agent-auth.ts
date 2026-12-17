@@ -45,7 +45,7 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
   });
 }
 
-/** The agent's words for a refusal (FastAPI's `detail`), or a fallback. */
+/** The agent's words for a refusal (the agent's `detail`), or a fallback. */
 async function refusal(answer: Response, fallback: string): Promise<Response> {
   const body: unknown = await answer.json().catch(() => null);
   const detail = typeof body === "object" && body !== null ? (body as Record<string, unknown>).detail : undefined;

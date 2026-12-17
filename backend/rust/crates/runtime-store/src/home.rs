@@ -1,4 +1,4 @@
-//! Service home directory manager (`home.py` port):
+//! Service home directory manager:
 //! - `secret.key`: 64 lowercase hex characters (256-bit AES-GCM key), created atomically on first run,
 //!   never overwritten if invalid.
 //! - `installed/`: installed plugins directory.
@@ -148,7 +148,7 @@ impl ServiceHome {
         Ok(key.to_string())
     }
 
-    /// Returns the runtime settings map matching Python `ServiceHome.settings()`.
+    /// Returns the runtime settings map derived from the service home directory.
     pub fn settings(&self) -> Result<BTreeMap<String, String>, HomeError> {
         let key = self.secret_key()?;
         let mut map = BTreeMap::new();

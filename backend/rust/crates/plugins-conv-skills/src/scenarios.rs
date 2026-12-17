@@ -1,6 +1,4 @@
-//! Scenarios: episodes cut from the kept conversations, and the agent's use of them.
-//!
-//! 1:1 port of `plugins/conversations/scenarios.py`:
+//! Scenarios: episodes cut from the kept conversations, and the agent's use of them:
 //! - `cut_once` / `keep_cutting`: cuts quiet conversations into redacted episodes.
 //! - `embed_once` / `keep_embedding`: generates pgvector embeddings via `ServiceHub::embeddings()`
 //!   and merges near-duplicate episodes (`MERGE_SIMILARITY = 0.93`).

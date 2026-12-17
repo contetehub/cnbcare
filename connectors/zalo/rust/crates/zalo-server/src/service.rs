@@ -1,7 +1,5 @@
 //! Runtime service coordinating Zalo Bot & Personal channels, Bun bridge supervisor,
 //! contact/group/friend stores, and local media archive.
-//!
-//! Ported from `connectors/zalo/src/zalo_connector/service.py`.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;

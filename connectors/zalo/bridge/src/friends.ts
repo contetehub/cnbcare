@@ -1,6 +1,6 @@
 // ported from: src/server/routes/friend-routes.ts (the `/list` projection) and
 // src/zalo/friend-event-handler.ts (the event kinds). The pending-request store and the auto-accept
-// logic of the original run in the Python API; the bridge only normalises what it sees.
+// logic of the original run in the connector API; the bridge only normalises what it sees.
 import { FriendEventType, type FriendEvent } from "zca-js";
 import type { FriendEventKind } from "./event-publisher.js";
 

@@ -1,4 +1,4 @@
-//! Channel hub (`channel_hub.py` port): implements `agent_proto::ChannelHost` and
+//! Channel hub: implements `agent_proto::ChannelHost` and
 //! `agent_proto::ChannelReceiver`.
 //!
 //! Manages enabled `ChannelAdapter`s, feeds inbound messages into `Dispatcher`,
