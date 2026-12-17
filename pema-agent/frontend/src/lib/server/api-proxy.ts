@@ -11,7 +11,7 @@
 //      an encoded slash, a backslash or a NUL is refused, so the proxy cannot be pointed at another API route.
 //   2. Hop-by-hop headers are never forwarded in either direction (RFC 9110 section 7.6.1), nor are the
 //      forwarding headers a client can forge (`x-forwarded-*`, `forwarded`, `x-real-ip`): the API decides
-//      the client address from its own socket peer (see backend `client_ip.py`).
+//      the client address from its own socket peer (see Rust backend `backend/rust`, `pema-crm`).
 //   3. Method, query, headers, cookies and body go through as they are; the body and the response are streamed
 //      (no buffering, no caching). Every `Set-Cookie` of the answer is kept as its own header.
 

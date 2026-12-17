@@ -1,4 +1,4 @@
-// Mock of the staff pickers (backend pema/api/routers/staff.py):
+// Mock of the staff pickers (Rust backend `backend/rust`, `pema-crm` staff routes):
 //   GET /api/v1/staff/assignable   [{id, name, role}] for EVERY signed-in staff member
 // The rule for who is listed is in mock/assignable.ts. The real route is also limited to 60 calls a minute per
 // user; the mock does not count (its only limiter is the 5-a-minute one of the password routes).

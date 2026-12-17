@@ -1,0 +1,24 @@
+[package]
+name = "crm-rules-data"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+crm-contracts = { path = "../crm-contracts" }
+crm-crypto = { path = "../crm-crypto" }
+crm-domain = { path = "../crm-domain" }
+
+async-trait.workspace = true
+base64.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+rand.workspace = true
+regex.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true

@@ -1,5 +1,5 @@
 // Fictional finance data for the PB02 screens (`/finance/*` and the invoice panel of the cashier). Same shape as
-// `prototype/finance_server.py` `seed()`: the four sample services and four performers, 24 procedures with one
+// the Rust backend (`backend/rust`, `pema-crm`) finance seed: the four sample services and four performers, 24 procedures with one
 // invoice and one receipt each over the previous and the current month. The previous month stays OPEN (all its
 // entries approved) so the close flow can be tried; the current month holds some pending entries and one entry on
 // the "Theo thực thu" basis whose invoice is half paid. Dates follow the real clock like the other mock data.

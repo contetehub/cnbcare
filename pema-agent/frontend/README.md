@@ -10,7 +10,7 @@ One TanStack Start app (file routes, run by bun, TypeScript, Tailwind v4, Vietna
 
 - **Tài chính PB02** (package U, step U6): `/finance` ("Tài chính & tiền thủ thuật") is the old four-tab finance page as routes under one shell (month in `?month=`, "Làm mới"): `/finance` (Tổng quan), `/finance/entries` (Tiền thủ thuật: the form that records a performed procedure, the table with Duyệt and Hủy, "Chốt tháng đã kết thúc" and "Xác nhận đã chi" in dialogs instead of `prompt()`), `/finance/rates` (Chính sách tỷ lệ), `/finance/payments` (Phiếu thu & thông báo) and two screens the old web had no page for: `/finance/periods` (the 12 months with why each cannot close yet) and `/finance/export` (the CSV for Excel). There is no role picker: the projection comes from the session (the accountant, i.e. the manager, sees the clinic; a doctor only own rows with no cash, no debt, no invoices; the owner flips "Toàn phòng khám" and "Cá nhân" with `?scope=own`). Money is whole VND, rates and shares are basis points; every rule (rate snapshot, rounding, immutable closed month, idempotent receipts, no over-collection) is the backend's, the screens only word it. The "Hóa đơn & thanh toán" card of `/cashier` lists the invoices, takes the receipt in the "Thu tiền" dialog and raises the invoice of an order. Pure rules: `lib/finance/finance-view.ts`; components: `components/finance/`; mock: `mock/{data,handlers}/finance.ts`.
 
-It is UI only. Every business rule, permission and audit is the backend's (`backend/apps/api`). The menu is filtered by the permission list of `GET /api/v1/me`, which is a convenience, never a control.
+It is UI only. Every business rule, permission and audit is the Rust backend's (`backend/rust`, `pema-crm`). The menu is filtered by the permission list of `GET /api/v1/me`, which is a convenience, never a control.
 
 ## Run
 
@@ -24,7 +24,7 @@ bun run inventory       # FEATURE-INVENTORY.md against the routes and tests on d
 bun run smoke           # Playwright: every route renders, main heading and primary control visible (needs `bun run dev:mock`)
 bun run visual          # Playwright: every route at the 5 viewports, fails on horizontal overflow (needs `bun run dev:mock`)
 bun run check           # all of the above in one go (lint, types, format, tests, inventory, then smoke and visual)
-bun run gen:types       # ../backend/apps/api/openapi.json -> src/lib/api/schema.d.ts (never edit by hand)
+bun run gen:types       # ../backend/openapi.json -> src/lib/api/schema.d.ts (never edit by hand)
 bun run shots           # Playwright: every screen at the 5 project viewports into shots/ (needs `bun run dev:mock` running);
                      # env SHOTS_ROLE=owner|manager|doctor|cs|reception, SHOTS_ROUTES=/today,/patients. It also fails on
                      # horizontal document overflow, page errors and 5xx answers.

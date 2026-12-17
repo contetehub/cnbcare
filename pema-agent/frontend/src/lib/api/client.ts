@@ -1,8 +1,8 @@
 // ported from: web/src/dashboard-api-client.ts
 //
 // Deviations: the hand-written `request()` wrappers and the ~100 hand-written types became the typed
-// `openapi-fetch` client over `schema.d.ts` (generated from backend/apps/api/openapi.json). Auth is the
-// BE's httpOnly session cookie (first-party through the Next `/api` rewrite), so there is no token in
+// `openapi-fetch` client over `schema.d.ts` (generated from ../backend/openapi.json via `backend/rust`, `pema-crm`). Auth is the
+// BE's httpOnly session cookie (first-party through the TanStack Start `/api` proxy), so there is no token in
 // JS. Errors are the BE's `ErrorResponse` (`code` + Vietnamese `message`, never PII) turned into an
 // `ApiError`; a 401 outside `/auth/` sends the browser to `/login` exactly like the original.
 import createClient from "openapi-fetch";
@@ -33,7 +33,7 @@ export function redirectToLogin(): void {
   if (window.location.pathname !== "/login") window.location.href = "/login";
 }
 
-/** FastAPI validation errors (`{detail: [...]}`) and anything else that is not our ErrorResponse. */
+/** Non-standard validation errors (`{detail: ...}`) and anything else that is not our ErrorResponse from `pema-crm`. */
 function messageFromUnknown(error: unknown, status: number): string {
   if (error && typeof error === "object") {
     const body = error as { error?: { message?: string }; detail?: unknown };

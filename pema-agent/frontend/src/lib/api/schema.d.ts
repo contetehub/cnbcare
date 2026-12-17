@@ -163,7 +163,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The person's coming visits */
+        /** The person's coming visits, then up to 3 other recent ones (7 days) */
         get: operations["agent_gateway_list_my_appointments"];
         put?: never;
         /** Book a visit for the person */
@@ -4701,7 +4701,7 @@ export interface components {
         ScheduleView: "day" | "week";
         /**
          * ServiceBasis
-         * @description What a commission rate is applied to (``finance_server.py``: ``net``, ``list``, ``collected``).
+         * @description What a commission rate is applied to (``net``, ``list``, ``collected``).
          * @enum {string}
          */
         ServiceBasis: "net" | "list" | "collected";

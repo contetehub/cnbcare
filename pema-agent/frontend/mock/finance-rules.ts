@@ -1,5 +1,5 @@
 // The arithmetic of the commission table, shared by the finance mock data (which freezes the older months) and its
-// handlers. Same rules as `pema.clinic.finance.domain`: the commission is `(base * rate + 5000) // 10000` (half up,
+// handlers. Same rules as the Rust backend (`backend/rust`, `pema-crm` finance domain): the commission is `(base * rate + 5000) // 10000` (half up,
 // on the dong), the revenue of a procedure is split by share with the remainder on the last performer so the rows add
 // up to the net price, and the base is the net price, the list price or what the invoice has received so far.
 import type { EntryRecord, FrozenRow, InvoiceRecord, PersonRecord } from "./data/finance";

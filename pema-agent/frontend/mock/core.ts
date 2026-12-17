@@ -1,5 +1,5 @@
 // Mock backend for the Pema dashboard (package E). Serves the paths of
-// backend/apps/api/openapi.json from memory with FICTIONAL data, so the frontend can be built and
+// ../backend/openapi.json (Rust backend `backend/rust`, `pema-crm`) from memory with FICTIONAL data, so the frontend can be built and
 // looked at while the real backend packages are still being written. It is not a second
 // implementation of the business rules: real rules, permissions and audit live in the BE; here the
 // role matrix only exists so the menu and the 403 states can be exercised.

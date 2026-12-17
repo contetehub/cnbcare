@@ -1,6 +1,6 @@
 // Fictional catalog for the configuration screens (services with versioned terms, rooms, room blocks, the
-// laser-co2 protocol). Same sample catalog as the prototype (`operations-data.js`, `finance_server.py`); prices
-// and rates are SYNTHETIC, not the clinic's real price list. Mirrors `pema.clinic.actions.catalog_seed`.
+// laser-co2 protocol). Synthetic sample catalog matching the Rust backend (`backend/rust`, `pema-crm`); prices
+// and rates are SYNTHETIC, not the clinic's real price list.
 import { DAY, isoFromNow, uuid, type Schemas } from "../core";
 
 type S = Schemas;

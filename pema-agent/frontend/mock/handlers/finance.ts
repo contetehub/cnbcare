@@ -1,5 +1,5 @@
-// Mock of Finance PB02 (`/finance/*`). The rules are the backend's (`pema.clinic.finance.domain`,
-// `pema.clinic.actions.finance|finance_cash`, itself a port of `prototype/finance_server.py`); the mock keeps every
+// Mock of Finance PB02 (`/finance/*`). The rules are the Rust backend's (`backend/rust`,
+// `pema-crm` finance domain and cash handlers); the mock keeps every
 // one a screen shows: the projection comes from the session (clinic for `finance.read`, personal rows for
 // `finance.read_own`, and the owner may ask for either), money is whole VND and rates are basis points, the
 // commission is `(base * rate + 5000) // 10000`, the revenue of a procedure is split by share with the remainder on

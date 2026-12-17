@@ -6,24 +6,19 @@ not pixel equality. They also feed the screen specs (W2) and the web canvas (W3)
 
 ## Produce them
 
-The old web is static and read-only for this package. Serve it and the finance API (the shared services of
-package W, started once by the director), then run the capture script of the `pema-web-design` skill:
+The archived reference images were captured from the legacy static prototype and are kept read-only for visual parity
+comparison against the TanStack Start + Bun frontend (`pema-agent/frontend`) backed by the Rust CRM server
+(`backend/rust`, `pema-crm`, contract at `../backend/openapi.json`). To capture fresh screenshots of the current app
+against the Bun mock backend or Rust API:
 
 ```
-python -m http.server 4173 --bind 127.0.0.1 --directory prototype
-python prototype/finance_server.py --port 4174 --db "%TEMP%/pema-w-finance.sqlite3"
-PLAYWRIGHT_MODULE=<repo>/pema-agent/frontend/node_modules/playwright \
-  node .claude/skills/pema-web-design/scripts/web-shots.cjs
+bun run dev:mock
+bun run shots
+# or full viewport overflow check:
+bun run visual
 ```
 
-`web-shots.cjs` replaces `prototype/review-desktop.cjs` (never run or edited by this package). It reads every
-screen from `design-specs/web/inventory.json` and uses one browser at a time (python's http.server refuses
-connections above two parallel clients).
-
-- `node web-shots.cjs --only=WB1,WC3` captures only those ids and merges them into `manifest.json`.
-- `node web-shots.cjs --check` re-captures into `%TEMP%` and compares with `manifest.json`: it fails when an image
-  is missing, when the file set differs, when any page error is recorded, or when more than 5% of the images changed
-  by SHA. Anti-aliasing noise below that limit is allowed and printed.
+Each capture checks screens across the 5 project viewports sequentially against the running TanStack Start + Bun server.
 
 ## What it writes
 

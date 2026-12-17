@@ -1,5 +1,5 @@
 // Mock of the staff accounts of the clinic: list, create, edit and lock. It behaves like the real routes
-// (backend tests/api/test_admin_users_routes.py): the manager LISTS (`admin.users.read`), only the owner changes
+// (Rust backend `backend/rust`, `pema-crm` admin users routes): the manager LISTS (`admin.users.read`), only the owner changes
 // (`admin.users`, from the permission table of mock/auth.ts); 409 for a taken e-mail and a stale version, 422 for a
 // bad body, your own account and the last active owner, 429 after 5 creations a minute per owner, 404 for an
 // unknown id; a lock or a role change ends every session of that user; a locked account cannot sign in.

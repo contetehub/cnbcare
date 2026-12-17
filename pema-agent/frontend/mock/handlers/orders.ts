@@ -1,6 +1,6 @@
 // Mock of the cashier screens: the product catalog (`/catalog/products`, `/catalog/summary`) and quick orders
 // (`/orders`, `/orders/{id}`, `/orders/{id}/approve`, `/orders/{id}/print-data`, `/patients/{id}/approved-orders`).
-// The rules are the backend's (`pema.clinic.actions.orders|catalog`, `pema.clinic.domain.orders`); the mock keeps the
+// The rules are the Rust backend's (`backend/rust`, `pema-crm` orders and catalog domain); the mock keeps the
 // ones the screens show: the catalog decides name, unit and price (a saved line keeps its own snapshot), a changed
 // sheet needs a reason, a draft is edited with the version it was read at and only while nothing is received,
 // approval needs every line classified with its usage plus a diagnosis, only the responsible doctor (or the owner)

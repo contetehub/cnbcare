@@ -2,7 +2,7 @@
   "name": "pema-agent-frontend",
   "version": "0.1.0",
   "private": true,
-  "description": "Pema CSKH agent dashboard (Next.js App Router): clinic operations plus AI administration (port of the zalo-agent dashboard).",
+  "description": "Pema Clinic CRM dashboard (TanStack Start + Bun): clinic operations, scheduling, clinical care, finance PB02, orders and CSKH.",
   "type": "module",
   "scripts": {
     "dev": "vite dev",
@@ -14,7 +14,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
-    "gen:types": "openapi-typescript ../backend/apps/api/openapi.json -o src/lib/api/schema.d.ts",
+    "gen:types": "openapi-typescript ../backend/openapi.json -o src/lib/api/schema.d.ts",
     "check:types": "tsc --noEmit",
     "shots": "bun scripts/viewport-shots.ts",
     "tokens": "bun scripts/export-tokens.ts",

@@ -1,4 +1,8 @@
-# Build context is pema-agent/. Keep it small and keep secrets out of the image.
+# Build context is pema-agent/. Only backend/rust/** is needed; exclude build artifacts, legacy Python, and secrets.
+**/.git
+.git
+**/target
+backend/rust/target
 **/.venv
 **/__pycache__
 **/*.pyc
@@ -7,13 +11,20 @@
 **/.pyright
 **/node_modules
 **/.next
+**/.output
+**/.nitro
+**/dist
 **/.local
 **/.env
 **/.env.*
+.claude
+.agents
+.idea
 frontend
+infra
 kb-samples
 evals
 docs
+backend/apps
+backend/packages
 backend/bridges
-backend/**/tests
-.git

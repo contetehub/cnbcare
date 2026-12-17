@@ -1,5 +1,5 @@
 // Fictional staff-guide articles of the mock backend. In the real backend an article is a row of
-// `clinic.guide_article` tagged `guide` (the seed `pema.clinic.actions.seed_guide` adds three); the guide handler
+// `clinic.guide_article` tagged `guide` (seeded by the Rust backend `backend/rust`, `pema-crm`); the guide handler
 // (mock/handlers/guide.ts) keeps these in memory.
 // Wording is invented for the demo: no real protocol, no patient data.
 

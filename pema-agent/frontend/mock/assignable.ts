@@ -1,5 +1,5 @@
-// Who a task or a conversation can be handed to, as the backend decides it (backend
-// pema/clinic/actions/assignees.py): ACTIVE staff whose role can work conversations and CRM tasks. Reception cannot
+// Who a task or a conversation can be handed to, as the Rust backend decides it (`backend/rust`,
+// `pema-crm`): ACTIVE staff whose role can work conversations and CRM tasks. Reception cannot
 // (no Inbox, no CRM queue) and `patient` is not staff. One list for `GET /api/v1/staff/assignable` and for the
 // checks of the routes that accept an assignee, so the mock cannot drift from itself.
 import { USERS, type MockUser } from "./auth";

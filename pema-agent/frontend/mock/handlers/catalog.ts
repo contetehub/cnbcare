@@ -1,7 +1,7 @@
 // Mock of the configuration screens: the service catalog with versioned price and rate terms
 // (`/services`), follow-up protocols (`/protocols`), doctors, rooms and room blocks (`/resources`, `/rooms`,
 // `/room-blocks`) and the before/after studio (`/studio/{patient_id}`). The rules are the backend's
-// (`pema.clinic.actions.services|protocols|resources|studio`); here only what the screens need to be tried:
+// (Rust backend `backend/rust`, `pema-crm` services/protocols/resources/studio handlers); here only what the screens need to be tried:
 // a change of price, rate, basis, duration or buffer adds a snapshot, the commission terms are hidden from
 // people who cannot manage the catalog, a block stays inside 08:00-18:00 with a reason, the studio has no photo
 // yet (the photo store is the Patient 360 step).

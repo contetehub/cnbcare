@@ -1,8 +1,9 @@
-# Pema clinic stack: postgres, redis, migrate, api, frontend. The agent is a separate product (branch split/agent);
-# the API keeps its gateway and event sender, both off until their variables are set (see service api).
-# ONE STACK = ONE CLINIC (single tenant, branch feat/single-tenant): its own postgres, redis, secrets, Zalo accounts and
-# domain. A second clinic is a second, completely separate stack (other `name:`/-p project, other .env, other host
-# ports, other volumes); see infra/README.md "One system, one clinic".
+# Pema CRM stack (pure Rust + Bun): postgres, redis, migrate, api, frontend. The agent is a separate product
+# (branch split/agent, stack name `contete-agent` on 172.29.80.0/24); the API keeps its gateway and event sender,
+# both off until their variables are set (see service api).
+# ONE STACK = ONE CLINIC (single tenant): its own postgres, redis, secrets, and domain. A second clinic is a second,
+# completely separate stack (other `name:`/-p project, other .env, other host ports, other volumes); see
+# infra/README.md "One system, one clinic".
 #
 #   default (no profile)  postgres, redis, migrate (one-shot), api
 #   profile frontend      TanStack Start dashboard (Nitro server run by bun; it forwards /api/v1 to PEMA_API_INTERNAL_URL, read at
@@ -22,15 +23,15 @@
 # Network exposure: every published port binds to a loopback address by default. Change PEMA_*_BIND to a
 # Tailscale IP to reach a service from the other machine; never to 0.0.0.0 on a machine with a public IP.
 # (Docker publishes ports around ufw, so the bind address is the control that counts.)
-name: pema-agent
+name: pema-crm
 
 x-backend-build: &backend-build
   context: ..
   dockerfile: infra/docker/api.Dockerfile
 
-# Variables every Python process reads (pema.config.env.Settings, prefix PEMA_). Inside the compose network
-# the hosts are service names, so the URLs are composed here from the passwords in .env, not copied from it.
-# The database URL is NOT here: the API gets its role below.
+# Variables read by the Rust `pema-crm` binary (prefix PEMA_). Inside the compose network the hosts are service
+# names, so the URLs are composed here from the passwords in .env, not copied from it.
+# The database URL is NOT here: the API gets its runtime role below.
 x-backend-env: &backend-env
   PEMA_ENVIRONMENT: ${PEMA_ENVIRONMENT:-prod}
   PEMA_LOG_LEVEL: ${PEMA_LOG_LEVEL:-INFO}
@@ -53,8 +54,8 @@ x-backend-env: &backend-env
   # PEMA_EMBEDDING_MODEL: ${PEMA_EMBEDDING_MODEL:-bge-m3}
   PEMA_CRM_RUNNER_INTERVAL_SECONDS: ${PEMA_CRM_RUNNER_INTERVAL_SECONDS:-900}
 
-# Data retention (pema.retention; the periods are the clinic owner's decision, defaults as in the code: 0 keeps
-# the group forever). The API (role be_app) runs scope `clinic`.
+# Data retention (`pema-crm retention`; the periods are the clinic owner's decision, defaults as in the code:
+# 0 keeps the group forever). The API (role be_app) runs scope `clinic`.
 x-retention-common-env: &retention-common-env
   PEMA_RETENTION_INTERVAL_SECONDS: ${PEMA_RETENTION_INTERVAL_SECONDS:-86400}
   PEMA_RETENTION_BATCH_SIZE: ${PEMA_RETENTION_BATCH_SIZE:-500}
@@ -63,7 +64,7 @@ x-retention-clinic-env: &retention-clinic-env
   PEMA_RETENTION_AUTH_SESSION_DAYS: ${PEMA_RETENTION_AUTH_SESSION_DAYS:-1}
 
 x-api-database: &api-database
-  PEMA_DATABASE_URL: postgresql+psycopg://be_app:${PEMA_BE_APP_PASSWORD:?set it in infra/.env}@postgres:5432/pema
+  PEMA_DATABASE_URL: postgres://be_app:${PEMA_BE_APP_PASSWORD:?set it in infra/.env}@postgres:5432/pema
 
 services:
   postgres:
@@ -105,7 +106,7 @@ services:
       REDIS_PASSWORD: ${PEMA_REDIS_PASSWORD:?set it in infra/.env (see .env.example)}
       REDISCLI_AUTH: ${PEMA_REDIS_PASSWORD:-}
     # The password reaches redis-server through the environment, not through the compose command line,
-    # so it does not show up in `docker inspect` args. AOF on: the turn queue and thread locks survive a restart.
+    # so it does not show up in `docker inspect` args. AOF on: queues and locks survive a restart.
     command:
       - sh
       - -c
@@ -120,26 +121,26 @@ services:
       timeout: 3s
       retries: 20
 
-  # One-shot: create/refresh roles and passwords, then `alembic upgrade heads` as the owner role. The migration
-  # `0001_baseline` creates the ONE clinic row from PEMA_CLINIC_NAME / PEMA_CLINIC_ID on an empty database;
-  # the script then checks that clinic.clinic holds exactly one row and prints its name.
+  # One-shot: bootstrap runtime role `be_app` and apply embedded SQL migrations via `pema-crm migrate`.
+  # Creates the ONE clinic row from PEMA_CLINIC_NAME / PEMA_CLINIC_ID on an empty database, then verifies
+  # that clinic.clinic holds exactly one row.
   migrate:
     build: *backend-build
-    image: pema-agent-api:${PEMA_IMAGE_TAG:-local}
+    image: pema-crm-api:${PEMA_IMAGE_TAG:-local}
     restart: "no"
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      PEMA_MIGRATION_DATABASE_URL: postgresql+psycopg://postgres:${PEMA_PG_SUPERUSER_PASSWORD:?set it in infra/.env}@postgres:5432/pema
+      PEMA_MIGRATION_DATABASE_URL: postgres://postgres:${PEMA_PG_SUPERUSER_PASSWORD:?set it in infra/.env}@postgres:5432/pema
       PEMA_BE_APP_PASSWORD: ${PEMA_BE_APP_PASSWORD:?set it in infra/.env}
       PEMA_CLINIC_NAME: ${PEMA_CLINIC_NAME:-Pema Clinic}
       PEMA_CLINIC_ID: ${PEMA_CLINIC_ID:-}
-    command: ["/opt/pema/scripts/migrate.sh"]
+    command: ["pema-crm", "migrate"]
 
   api:
     build: *backend-build
-    image: pema-agent-api:${PEMA_IMAGE_TAG:-local}
+    image: pema-crm-api:${PEMA_IMAGE_TAG:-local}
     restart: unless-stopped
     depends_on:
       migrate:
@@ -152,9 +153,9 @@ services:
       PEMA_SESSION_ABSOLUTE_DAYS: ${PEMA_SESSION_ABSOLUTE_DAYS:-7}
       # Client address for the login rate limit. X-Forwarded-For is believed ONLY when the TCP peer is one of
       # PEMA_TRUSTED_PROXIES: by default the fixed address of the Caddy container on the `edge` network (below).
-      # Anyone else, including the frontend, is taken at its socket address. See client_ip.py.
+      # Anyone else, including the frontend, is taken at its socket address.
       PEMA_DASHBOARD_BEHIND_PROXY: ${PEMA_DASHBOARD_BEHIND_PROXY:-true}
-      PEMA_TRUSTED_PROXIES: ${PEMA_TRUSTED_PROXIES:-${PEMA_PROXY_IP:-172.29.80.2}}
+      PEMA_TRUSTED_PROXIES: ${PEMA_TRUSTED_PROXIES:-${PEMA_PROXY_IP:-172.29.81.2}}
       # The session cookie is Secure (browsers send it only over https; localhost counts as secure). Set false
       # ONLY for the plain-HTTP-over-Tailscale mode (PEMA_PROXY_TLS=off), or the login loops.
       PEMA_SESSION_COOKIE_SECURE: ${PEMA_SESSION_COOKIE_SECURE:-true}
@@ -167,24 +168,13 @@ services:
     networks:
       - default
       - edge
-    command:
-      - uvicorn
-      - --factory
-      - pema.bootstrap:create_app
-      - --host
-      - 0.0.0.0
-      - --port
-      - "8000"
-      - --workers
-      - "1"
-      # behind tailscale serve / a reverse proxy
-      - --proxy-headers
+    command: ["pema-crm", "serve", "--host", "0.0.0.0", "--port", "8000"]
     ports:
-      - "${PEMA_API_BIND:-127.0.0.1}:${PEMA_API_PORT:-8000}:8000"
+      - "${PEMA_API_BIND:-127.0.0.1}:${PEMA_API_PORT:-18020}:8000"
     volumes:
       - pema-data:/var/lib/pema
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)"]
+      test: ["CMD", "pema-crm", "healthcheck", "--url", "http://127.0.0.1:8000/healthz"]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -195,7 +185,7 @@ services:
     build:
       context: ..
       dockerfile: infra/docker/frontend.Dockerfile
-    image: pema-agent-frontend:${PEMA_IMAGE_TAG:-local}
+    image: pema-crm-frontend:${PEMA_IMAGE_TAG:-local}
     restart: unless-stopped
     depends_on:
       api:
@@ -210,7 +200,7 @@ services:
       - default
       - edge
     ports:
-      - "${PEMA_FRONTEND_BIND:-127.0.0.1}:${PEMA_FRONTEND_PORT:-3000}:3000"
+      - "${PEMA_FRONTEND_BIND:-127.0.0.1}:${PEMA_FRONTEND_PORT:-3020}:3000"
     healthcheck:
       test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 10s
@@ -234,7 +224,7 @@ services:
       PEMA_PUBLIC_DOMAIN: ${PEMA_PUBLIC_DOMAIN:-localhost}
     networks:
       edge:
-        ipv4_address: ${PEMA_PROXY_IP:-172.29.80.2}
+        ipv4_address: ${PEMA_PROXY_IP:-172.29.81.2}
     # Loopback by default, like every other port. A public site needs PEMA_PROXY_BIND=0.0.0.0 (or the public IP):
     # the certificate challenge and the visitors must reach 80 and 443.
     ports:
@@ -313,17 +303,18 @@ services:
   #       ollama create pema-chat -f /tmp/Modelfile
 
 # `default` joins postgres, redis, migrate and everything else (unchanged). `edge` is the only
-# network Caddy is on: api and frontend are on both, nothing else is on it. Its fixed subnet lets the API name the
-# proxy by address (PEMA_TRUSTED_PROXIES). Docker hands out the other containers' addresses only from `ip_range`
-# (the upper half), so the fixed address of Caddy (`.2`) can never be taken by api or frontend, whatever order they
-# start in. Change PEMA_PROXY_SUBNET, PEMA_PROXY_IP_RANGE and PEMA_PROXY_IP together if it collides with a network
-# of yours; the IP must be inside the subnet and outside the range.
+# network Caddy is on: api and frontend are on both, nothing else is on it. Its fixed subnet (172.29.81.0/24,
+# separated from contete-agent_edge on 172.29.80.0/24) lets the API name the proxy by address (PEMA_TRUSTED_PROXIES).
+# Docker hands out the other containers' addresses only from `ip_range` (the upper half), so the fixed address of
+# Caddy (`.2`) can never be taken by api or frontend, whatever order they start in. Change PEMA_PROXY_SUBNET,
+# PEMA_PROXY_IP_RANGE and PEMA_PROXY_IP together if it collides with a network of yours; the IP must be inside the
+# subnet and outside the range.
 networks:
   edge:
     ipam:
       config:
-        - subnet: ${PEMA_PROXY_SUBNET:-172.29.80.0/24}
-          ip_range: ${PEMA_PROXY_IP_RANGE:-172.29.80.128/25}
+        - subnet: ${PEMA_PROXY_SUBNET:-172.29.81.0/24}
+          ip_range: ${PEMA_PROXY_IP_RANGE:-172.29.81.128/25}
 
 volumes:
   pg-data:

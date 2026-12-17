@@ -2,7 +2,7 @@
 // The two A5 sheets side by side (Đơn thuốc, Phiếu tư vấn), the lines that are not printed or still need a class
 // listed under them, and the buttons: print one sheet or both (only once a doctor approved and every line is
 // classified), "Bác sĩ duyệt & gửi app" (only the responsible doctor, or the owner), back to the cashier. A draft
-// prints nothing and is not shown on the patient app. The rules are the BE's (`pema.clinic.actions.orders`).
+// prints nothing and is not shown on the patient app. The rules are the Rust BE's (`backend/rust`, `pema-crm`).
 import { createFileRoute } from "@tanstack/react-router";
 import { Link } from "@/lib/link";
 import { useParams } from "@/lib/navigation";

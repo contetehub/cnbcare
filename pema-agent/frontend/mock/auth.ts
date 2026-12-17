@@ -399,7 +399,7 @@ export function register(r: Router): void {
     return { status: 204 };
   });
 
-  // Mirrors the real route (backend test tests/api/test_admin_users_password_route.py): owner only (403 from
+  // Mirrors the real route (Rust backend `backend/rust`, `pema-crm` admin password reset): owner only (403 from
   // the permission table), unknown user 404, not your own account (422), 8-character floor (422), at most 5
   // resets per minute per owner (429), every session of the reset user ends, 204 and no body.
   r.post("/api/v1/admin/users/{user_id}/password", "admin.users", (ctx): Reply => {

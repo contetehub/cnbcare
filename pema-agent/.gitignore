@@ -8,15 +8,6 @@
 *.pem
 *.key
 
-# Python
-.venv/
-__pycache__/
-*.pyc
-.pytest_cache/
-.ruff_cache/
-.pyright/
-*.egg-info/
-
 # Node
 node_modules/
 .next/

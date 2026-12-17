@@ -3,17 +3,14 @@
 #
 #   restore-postgres.sh --verify  <file>            restore into a scratch database, count tables, drop it
 #   restore-postgres.sh --restore <file>            restore into a NEW database (name: PEMA_RESTORE_DB)
-#                                                   and the agent's into <that name>_agent, the photos into
-#                                                   /var/lib/pema/clinic-media.<that name> (api container) and
-#                                                   the Zalo connector's data into /data/restored.<that name> (zalo container;
-#                                                   inside its volume because its root filesystem is read-only)
+#                                                   and the photos into /var/lib/pema/clinic-media.<that name>
+#                                                   (api container)
 #
-# It never overwrites the live database or the live photos. To go live after a disaster: stop api/worker, run
+# It never overwrites the live database or the live photos. To go live after a disaster: stop api, run
 # --restore into `pema_restored`, check it, then `ALTER DATABASE pema RENAME TO pema_old; ALTER DATABASE
-# pema_restored RENAME TO pema;` (nobody connected), the same for `pema_agent` and `pema_restored_agent`, move
-# clinic-media to clinic-media.old and clinic-media.pema_restored to clinic-media, stop `zalo` and do the same
-# with the files of /data/restored.pema_restored (zalo.db into /data), start the services. Run
-# --verify at least once a quarter: a backup that was never restored is a hope, not a backup.
+# pema_restored RENAME TO pema;` (nobody connected), move clinic-media to clinic-media.old and
+# clinic-media.pema_restored to clinic-media, start the services. Run --verify at least once a quarter:
+# a backup that was never restored is a hope, not a backup.
 #
 # Decryption: PEMA_RESTORE_AGE_IDENTITY (path of the age private key) for *.age; gpg uses its own keyring.
 # Same PEMA_BACKUP_COMPOSE / PEMA_BACKUP_SERVICE / PEMA_BACKUP_API_SERVICE / PEMA_BACKUP_ZALO_SERVICE variables as backup-postgres.sh.
@@ -45,7 +42,7 @@ esac
 
 psql_in() { "${COMPOSE[@]}" exec -T "$SERVICE" psql -U postgres -v ON_ERROR_STOP=1 "$@"; }
 
-# Roles first (be_app and the agent's role with their password hashes). "already exists" for postgres is expected.
+# Roles first (`be_app` with its password hash). "already exists" for postgres is expected.
 psql_in -d postgres <"$TMP/globals.sql" >/dev/null 2>&1 || true
 
 psql_in -d postgres -c "CREATE DATABASE \"$TARGET\"" >/dev/null
@@ -53,8 +50,14 @@ psql_in -d postgres -c "CREATE DATABASE \"$TARGET\"" >/dev/null
 "${COMPOSE[@]}" exec -T "$SERVICE" pg_restore -U postgres -d "$TARGET" --exit-on-error <"$TMP/db.dump"
 
 TABLES="$(psql_in -d "$TARGET" -At -c "SELECT count(*) FROM information_schema.tables WHERE table_schema IN ('clinic','ctx')")"
-REV="$(psql_in -d "$TARGET" -At -c "SELECT string_agg(version_num, ',') FROM public.alembic_version_pema")"
-echo "restored into $TARGET: $TABLES tables/views in clinic/ctx, alembic revision(s): $REV"
+if [ -n "$(psql_in -d "$TARGET" -At -c "SELECT to_regclass('public.alembic_version')")" ]; then
+  REV="$(psql_in -d "$TARGET" -At -c "SELECT string_agg(version_num, ',') FROM public.alembic_version")"
+elif [ -n "$(psql_in -d "$TARGET" -At -c "SELECT to_regclass('public.alembic_version_pema')")" ]; then
+  REV="$(psql_in -d "$TARGET" -At -c "SELECT string_agg(version_num, ',') FROM public.alembic_version_pema")"
+else
+  REV="none"
+fi
+echo "restored into $TARGET: $TABLES tables/views in clinic/ctx, schema revision(s): $REV"
 
 # One installation = one clinic: a restored database must hold exactly one clinic row.
 CLINICS="$(psql_in -d "$TARGET" -At -c "SELECT count(*) FROM clinic.clinic")"

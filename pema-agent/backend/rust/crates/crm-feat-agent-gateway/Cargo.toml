@@ -1,0 +1,27 @@
+[package]
+name = "crm-feat-agent-gateway"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+crm-contracts = { path = "../crm-contracts" }
+crm-crypto = { path = "../crm-crypto" }
+crm-domain = { path = "../crm-domain" }
+crm-live = { path = "../crm-live" }
+crm-db-core = { path = "../crm-db-core" }
+crm-auth-http = { path = "../crm-auth-http" }
+crm-rules-data = { path = "../crm-rules-data" }
+crm-feat-appointments = { path = "../crm-feat-appointments" }
+axum.workspace = true
+tokio.workspace = true
+sqlx.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+rust_decimal.workspace = true
+uuid.workspace = true
+bytes.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+regex.workspace = true

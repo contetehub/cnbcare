@@ -3,7 +3,8 @@
 #
 #   - the frontend starts without a profile, so a plain `docker compose up --build` runs
 #     everything;
-#   - `seed` is a one-shot that creates the fictional demo clinic (users of every role, patients, conversations).
+#   - `seed` is a one-shot (`pema-crm seed-demo`) that creates the fictional demo clinic (users of every role,
+#     patients, conversations).
 #     Login: PEMA_SEED_OWNER_EMAIL / PEMA_SEED_PASSWORD from infra/.env.local-demo (admin@gmail.com / Admin@123;
 #     the shell wins). With PEMA_SEED_PASSWORD empty a random one is generated and printed ONCE:
 #     `docker compose logs seed`. The other accounts keep manager@example.test, doctor.mai@example.test,
@@ -33,7 +34,7 @@ services:
       migrate:
         condition: service_completed_successfully
     environment: !override
-      PEMA_DATABASE_URL: postgresql+psycopg://be_app:${PEMA_BE_APP_PASSWORD:?set it in infra/.env.local-demo}@postgres:5432/pema
+      PEMA_DATABASE_URL: postgres://be_app:${PEMA_BE_APP_PASSWORD:?set it in infra/.env.local-demo}@postgres:5432/pema
       PEMA_SEED_PASSWORD: ${PEMA_SEED_PASSWORD:-}
       PEMA_SEED_OWNER_EMAIL: ${PEMA_SEED_OWNER_EMAIL:-}
-    command: ["python", "-m", "pema.clinic.actions.seed_demo"]
+    command: ["pema-crm", "seed-demo"]

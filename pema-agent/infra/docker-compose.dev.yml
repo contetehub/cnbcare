@@ -1,29 +1,20 @@
-# Development only: the api runs the backend sources of this checkout instead of the copy baked into
-# its image, so a code change needs no image build. Never use it on a server.
+# Development override for the Rust (`pema-crm`) + Bun (TanStack Start) stack. Never use on a production server.
 #
-# From the repo root (paths below are relative to it):
-#   docker compose -f docker-compose.yml -f pema-agent/infra/docker-compose.dev.yml up -d
+# From the repo root:
+#   docker compose -f docker-compose.yml -f pema-agent/infra/docker-compose.dev.yml up -d --build
 #
-#   - api: reloads by itself when a Python file under backend/ changes (uvicorn --reload, polling).
-#
-# Changes to dependencies (pyproject.toml, uv.lock, package.json) still need an image build.
+# Fast inner-loop options on the host (against Compose postgres + redis on 127.0.0.1:15432 / 127.0.0.1:16379):
+#   - Rust API:     cd pema-agent/backend/rust && cargo run -p crm-server --bin pema-crm -- serve
+#   - Bun frontend: cd pema-agent/frontend && bun run dev
+#   - Container rebuilds reuse BuildKit Cargo cache mounts (`docker compose up -d --build api`).
 services:
   api:
     environment:
-      # The mounted sources come before the installed (non-editable) copies in /opt/venv.
-      PYTHONPATH: /src/apps/api:/src/packages/contracts/src:/src/packages/secret-cipher/src
-    volumes:
-      - ./pema-agent/backend:/src:ro
-    command:
-      - uvicorn
-      - --factory
-      - pema.bootstrap:create_app
-      - --host
-      - 0.0.0.0
-      - --port
-      - "8000"
-      - --reload
-      - --reload-dir
-      - /src/apps/api/pema
-      - --reload-dir
-      - /src/packages
+      PEMA_ENVIRONMENT: dev
+      PEMA_LOG_LEVEL: ${PEMA_LOG_LEVEL:-DEBUG}
+      PEMA_SESSION_COOKIE_SECURE: "false"
+    command: ["pema-crm", "serve", "--host", "0.0.0.0", "--port", "8000"]
+
+  frontend:
+    environment:
+      PEMA_API_INTERNAL_URL: ${PEMA_API_INTERNAL_URL:-http://api:8000}

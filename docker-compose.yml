@@ -1,24 +1,22 @@
-# The Pema clinic stack (backend, frontend) with ONE command, from the repo root:
+# The Pema CRM stack (Rust API + Bun TanStack Start frontend) with ONE command, from the repo root:
 #
 #   docker compose up --build
 #
 # (`docker compose build` alone only builds the images; `up --build` builds and starts everything.)
 #
-#   http://localhost:3000   Pema staff web (Next.js)           demo accounts: see the `seed` service
-#   http://localhost:8000   Pema API (FastAPI, /healthz)
+#   http://localhost:3020   Pema CRM web (TanStack Start + Bun)  demo accounts: see the `seed` service
+#   http://localhost:18020  Pema CRM API (Rust `pema-crm`, /healthz)
 #
 # The stack (postgres, redis, migrate, api, frontend, seed) comes from pema-agent/infra: its compose file
 # plus docker-compose.local.yml, with the demo values of infra/.env.local-demo (local use only, ports on 127.0.0.1).
 # Login (owner): admin@gmail.com / Admin@123, set in infra/.env.local-demo (PEMA_SEED_OWNER_EMAIL, PEMA_SEED_PASSWORD;
 # the shell wins; with the password empty a random one is printed once by `docker compose logs seed`).
 # Stop: `docker compose down` (add -v to also drop data; the seed only runs on an empty database).
-# Development: add `-f pema-agent/infra/docker-compose.dev.yml` to run the backend sources of this checkout (the api
-# reloads by itself; no image build for a code change).
+# Development: add `-f pema-agent/infra/docker-compose.dev.yml` for dev logging/env settings (or run `cargo run` /
+# `bun run dev` on the host against the Compose postgres and redis services).
 #
 #   http://localhost:4190   design canvas of the app (Pema App)
 #   http://localhost:4191   design canvas of the web (dropdown: Web cũ / Màn mới / Cả hai)
-#   http://localhost:4192   design system (folder listing of design-system/)
-#   http://localhost:4173   old prototype (Clinic Web, Patient Mobile, Finance), reference only
 include:
   - path:
       - pema-agent/infra/docker-compose.yml
@@ -46,25 +44,4 @@ services: {}
   #   container_name: pema-web-design-viewer
   #   ports:
   #     - "4191:80"
-  #   restart: unless-stopped
-
-  # Static folder listing of design-system/ (preview/*.html cards render, the .md pages open as text).
-  # pema-design-system:
-  #   image: python:3.12-alpine
-  #   container_name: pema-design-system
-  #   command: ["python", "-m", "http.server", "80", "--bind", "0.0.0.0", "--directory", "/site"]
-  #   volumes:
-  #     - ./design-system:/site:ro
-  #   ports:
-  #     - "4192:80"
-  #   restart: unless-stopped
-
-  # Old prototype of the web (reference for the design packages; the app itself does not use it).
-  # pema-prototype:
-  #   build:
-  #     context: .
-  #     dockerfile: Dockerfile
-  #   container_name: pema-prototype
-  #   ports:
-  #     - "4173:4173"
   #   restart: unless-stopped

@@ -1,4 +1,4 @@
-// Types of live events come from the generated client (`Schemas[...]`, backend `pema_contracts/live.py`):
+// Types of live events come from the generated client (`Schemas[...]`, Rust backend `backend/rust`, `pema-crm`):
 //
 //   GET    /api/v1/events                            SSE; each event is JSON `{type, id}`; no message text
 //                                                    (`appointments.changed`: id is the appointment; `tasks.changed`: the task)

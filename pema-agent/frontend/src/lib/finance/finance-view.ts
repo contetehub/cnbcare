@@ -1,7 +1,7 @@
 // Pure rules of the finance screens (`/finance/*` and the invoice panel of `/cashier`; package U, step U6).
 // The backend owns every rule (the projection by role, rate snapshots, rounding, closed months, idempotent receipts,
 // no over-collection); this file words things for the screen and checks a form BEFORE it is sent with the same
-// sentences the old web gave (`prototype/finance/finance.js`, `finance_server.py`), so a mistake is told in place and
+// sentences matching the Rust backend (`backend/rust`, `pema-crm` finance domain), so a mistake is told in place and
 // the BE answer stays the last word. Money is whole VND; shares and rates are basis points (10000 = 100 %).
 import type { Schemas } from "@/lib/api";
 import { ApiError } from "@/lib/api/client";

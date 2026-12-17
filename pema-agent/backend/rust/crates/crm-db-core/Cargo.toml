@@ -1,0 +1,19 @@
+[package]
+name = "crm-db-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+crm-contracts = { path = "../crm-contracts" }
+crm-crypto = { path = "../crm-crypto" }
+crm-domain = { path = "../crm-domain" }
+crm-migrate = { path = "../crm-migrate" }
+
+chrono.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
