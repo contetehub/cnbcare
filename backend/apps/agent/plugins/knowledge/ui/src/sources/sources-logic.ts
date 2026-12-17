@@ -129,7 +129,7 @@ export type BulkKind = "approve" | "unapprove" | "audience-patient" | "audience-
 const BULK_DONE: Record<BulkKind, string> = {
   approve: "Đã duyệt",
   unapprove: "Đã bỏ duyệt",
-  "audience-patient": "Đã đặt đối tượng Kênh chat cho",
+  "audience-patient": "Đã đặt đối tượng Bệnh nhân cho",
   "audience-staff": "Đã đặt đối tượng Nội bộ cho",
   reindex: "Đã đưa vào hàng đợi nạp lại",
   delete: "Đã xóa",

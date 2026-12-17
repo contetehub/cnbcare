@@ -45,7 +45,7 @@ function ApprovedBox({ checked, onChange }: { checked: boolean; onChange: (next:
   return (
     <label className="flex min-h-11 items-center gap-2 text-small text-ink">
       <input type="checkbox" className="h-5 w-5" checked={checked} onChange={(event) => onChange(event.target.checked)} />
-      Đã duyệt (dùng được khi đối tượng là Kênh chat)
+      Đã duyệt (bệnh nhân thấy được khi đối tượng là Bệnh nhân)
     </label>
   );
 }
@@ -96,7 +96,7 @@ function DraftRow({ entry, flow }: { entry: Entry; flow: AddFlow }) {
           <ui.Field label="Tên hiển thị" error={problems.title}>
             <ui.Input value={draft.title} onChange={(event) => set({ title: event.target.value })} />
           </ui.Field>
-          <ui.Field label="Mã tài liệu" hint="Mã dùng để trích dẫn, ví dụ DEMO-CNB-D07">
+          <ui.Field label="Mã tài liệu" hint="Mã dùng để trích dẫn, ví dụ DEMO-PEMA-D07">
             <ui.Input value={draft.docCode} onChange={(event) => set({ docCode: event.target.value })} />
           </ui.Field>
           {AUDIENCE_SPLIT && (
@@ -219,11 +219,11 @@ function Refused({ items, benchmark }: { items: PreviewItem[]; benchmark: boolea
   );
 }
 
-/** Asks before anything that carries internal sections or personal data becomes "Kênh chat". */
+/** Asks before anything that carries internal sections or personal data becomes "Bệnh nhân". */
 function PatientDialog({ entries, onYes, onNo }: { entries: Entry[]; onYes: () => void; onNo: () => void }) {
   return (
     <ConfirmDialog
-      title="Cho phép dùng tài liệu này trên Kênh chat?"
+      title="Cho bệnh nhân thấy tài liệu này?"
       onClose={onNo}
       actions={
         <>
@@ -231,12 +231,12 @@ function PatientDialog({ entries, onYes, onNo }: { entries: Entry[]; onYes: () =
             Giữ Nội bộ
           </ui.Button>
           <ui.Button variant="danger" onClick={onYes}>
-            Vẫn cho phép trên Kênh chat
+            Vẫn cho bệnh nhân thấy
           </ui.Button>
         </>
       }
     >
-      <p className="mb-2">Trợ lý AI sẽ được phép trích dẫn nội dung dưới đây khi trả lời:</p>
+      <p className="mb-2">Agent sẽ được phép trả lời bệnh nhân từ nội dung dưới đây:</p>
       <ul className="space-y-2">
         {entries.map(({ item }) => (
           <li key={item.key}>

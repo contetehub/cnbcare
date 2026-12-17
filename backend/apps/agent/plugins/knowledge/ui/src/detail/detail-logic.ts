@@ -88,7 +88,7 @@ function fold(text: string): string {
 
 const INTERNAL_HEADING = /kich ban|noi bo|hoa hong|chi tieu|doanh so|script|chot sale|xu ly tu choi/;
 
-/** Titles of sections that read like internal-only material (scripts, commission), for the "expose to chat" question. */
+/** Titles of sections that read like staff-only material (scripts, commission), for the "make it patient" question. */
 export function internalSections(outline: readonly OutlineNode[]): string[] {
   return outline.filter((node) => INTERNAL_HEADING.test(fold(node.title))).map((node) => node.title);
 }

@@ -36,7 +36,7 @@ pub const MAX_NODES: usize = 20;
 pub const SYSTEM_NOTE_PREFIX: &str = "[System";
 
 pub const UNSURE_REPLY: &str =
-    "Hiện tôi chưa tìm thấy thông tin xác thực về nội dung này trong kho tri thức. Bạn có thể bổ sung tài liệu hoặc nói rõ hơn để tôi hỗ trợ nhé.";
+    "Dạ em chưa có thông tin chắc chắn cho câu này, em chuyển nhân viên hỗ trợ mình ạ.";
 
 const FACTS_NOTE_PREFIX: &str = "## Dữ kiện tìm được cho lượt này
 Code đã tìm trong kho tri thức cho câu hỏi này; không cần gọi `kb_search` lại cho cùng câu hỏi (chỉ gọi khi cần ý khác,
@@ -46,14 +46,18 @@ hay `kb_read` khi cần cả tài liệu).
 
 const FACTS_NOTE_SUFFIX: &str = "
 
-Quy tắc: chỉ nêu con số (số liệu, mức phí, thời hạn, phần trăm, ngày tháng) có đúng trong dữ kiện trên hoặc trong kết quả
+Quy tắc: chỉ nêu con số (giá, số buổi, số ngày, phần trăm, ngày tháng) có đúng trong dữ kiện trên hoặc trong kết quả
 công cụ của lượt này, không tự tính ra số mới. Câu trả lời được code kiểm từng con số trước khi gửi.";
 
 const NO_FACTS_NOTE: &str = "## Không tìm thấy dữ kiện
-Code đã tìm trong kho tri thức (cả cách hỏi khác) mà không thấy đoạn nào cho câu này. Nếu câu hỏi đang tra cứu tài liệu/số liệu nội bộ riêng chưa được nạp thì báo thật là chưa có trong kho tri thức, không đoán số liệu. Nếu là câu trò chuyện, câu hỏi kiến thức chung hoặc tác vụ trợ lý không cần kho tài liệu riêng thì trả lời bình thường.";
+Code đã tìm trong kho tri thức (cả cách hỏi khác) mà không thấy đoạn nào cho câu này. Câu hỏi cần thông tin của cơ sở
+(giá, dịch vụ, chính sách, quy trình) thì nói thật là chưa có thông tin, không đoán, không nêu con số nào, và mời khách
+để lại liên lạc. Câu chào hay câu không cần tra thì trả lời bình thường.";
 
 const SAFE_NOTE: &str = "## Trả lời không có con số
-Hai lần trả lời trước nêu con số không có trong dữ kiện. Viết lại câu trả lời mà KHÔNG nêu bất kỳ chữ số nào chưa có trong dữ kiện: tóm tắt bằng lời nội dung chắc chắn có trong tài liệu và báo rõ cần kiểm tra lại tài liệu gốc để lấy con số chính xác.";
+Hai lần trả lời trước nêu con số không có trong dữ kiện. Viết lại câu trả lời mà KHÔNG nêu bất kỳ chữ số nào (giá, số
+buổi, ngày, phần trăm): nói bằng lời điều chắc chắn có trong dữ kiện, và mời khách để lại liên lạc để nhân viên báo
+con số chính xác.";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnswerState {
@@ -198,7 +202,7 @@ pub fn drafted_numbers(text: &str) -> Vec<(String, u64)> {
     found
 }
 
-/// Today's local date and time in the assistant's timezone so a reply may reference them.
+/// Today's local date and time in the clinic's timezone so a reply may reference them.
 pub fn day_text(now: DateTime<Utc>, zone: Tz) -> String {
     let local = now.with_timezone(&zone);
     format!(
@@ -417,7 +421,7 @@ fn parse_rewritten(_state: &Value, outcome: &ModelOutcome) -> Map<String, Value>
 fn rewrite_instruction(state: &Value) -> String {
     let query = state.get("query").and_then(Value::as_str).unwrap_or("");
     format!(
-        "## Viết lại câu tìm\nTìm trong kho tri thức với câu \"{query}\" không thấy gì. Dựa vào cuộc trò chuyện, viết lại điều người dùng đang hỏi cho đủ ý (ghép chủ đề hoặc dự án đang nói), và tối đa hai cách hỏi khác dùng thuật ngữ thường có trong tài liệu (tên quy trình, chủ đề, hạng mục).\nChỉ trả về một dòng JSON, không gì khác: {{\"query\": \"...\", \"alternatives\": [\"...\"]}}"
+        "## Viết lại câu tìm\nTìm trong kho tri thức với câu \"{query}\" không thấy gì. Dựa vào cuộc chat, viết lại điều khách đang hỏi cho đủ ý (ghép\ndịch vụ hay chủ đề đang nói), và tối đa hai cách hỏi khác dùng từ tài liệu hay dùng (tên dịch vụ, tên chính sách).\nChỉ trả về một dòng JSON, không gì khác: {{\"query\": \"...\", \"alternatives\": [\"...\"]}}"
     )
 }
 

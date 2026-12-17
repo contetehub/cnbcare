@@ -2,12 +2,12 @@
 import type { SearchDebugQuery, SearchStage } from "../types";
 
 export const CHANNEL_OPTIONS: readonly { value: SearchDebugQuery["channel"]; label: string }[] = [
-  { value: "patient", label: "Kênh chat" },
-  { value: "staff", label: "Nội bộ" },
+  { value: "patient", label: "Bệnh nhân" },
+  { value: "staff", label: "Nhân viên" },
 ];
 
 export const PATIENT_CHANNEL_HINT =
-  "Như kênh chat thực tế: nguồn nội bộ và nguồn hết hiệu lực vào ngày hỏi sẽ được ẩn đúng như khi trợ lý trả lời.";
+  "Như kênh bệnh nhân: nguồn nội bộ và nguồn hết hiệu lực vào ngày hỏi bị ẩn, đúng như agent thật.";
 
 /** The id of the source a chunk belongs to: chunk ids look like `<sourceId>-c<n>`; null when it does not. */
 export function sourceIdOf(chunkId: string): string | null {

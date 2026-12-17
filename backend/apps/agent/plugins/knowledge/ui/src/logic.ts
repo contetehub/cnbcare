@@ -5,20 +5,20 @@ import type { Audience, Lifecycle, Processing, Progress, WarningLevel } from "./
  * Set it back to true to show the column, filter, buttons and settings again; the data model keeps `approved`. */
 export const APPROVAL_STEP = false;
 
-/** One shared store for every channel (user, 2026-10-12): no chat/internal split while the agent's answers from the
+/** One shared store for every channel (user, 2026-10-12): no patient/staff split while the agent's answers from the
  * documents are being tested. Hides "Đối tượng" everywhere; set it back to true to bring the split back. */
 export const AUDIENCE_SPLIT = false;
 
 export type Tone = "neutral" | "info" | "success" | "warning" | "danger";
 
 export const AUDIENCE_LABEL: Record<Audience, string> = {
-  patient: "Kênh chat",
+  patient: "Bệnh nhân",
   staff: "Nội bộ",
 };
 
 export const AUDIENCE_HINT: Record<Audience, string> = {
-  patient: "Agent được dùng nguồn này khi trả lời trên các kênh chat",
-  staff: "Chỉ nội bộ trên Dashboard thấy; kênh chat ngoài không dùng",
+  patient: "Agent được trả lời bệnh nhân từ nguồn này",
+  staff: "Chỉ nhân viên thấy; kênh bệnh nhân không dùng",
 };
 
 export const LIFECYCLE_LABEL: Record<Lifecycle, string> = {

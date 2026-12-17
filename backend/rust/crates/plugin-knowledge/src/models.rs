@@ -114,6 +114,8 @@ pub struct Gap {
 pub struct CatalogEntry {
     pub code: String,
     pub title: String,
+    #[serde(default)]
+    pub audience: String,
 }
 
 fn default_channel() -> String {

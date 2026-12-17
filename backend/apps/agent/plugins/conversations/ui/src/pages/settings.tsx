@@ -111,7 +111,7 @@ function ChannelCard({
     >
       <div className="space-y-3">
         <p className="text-small text-ink-soft">
-          Tin của chủ tài khoản gõ từ máy khác luôn tính là nhân viên. Thêm các tài khoản cộng sự hoặc thiết bị phụ của bạn để tin của
+          Tin của chủ tài khoản gõ từ máy khác luôn tính là nhân viên. Thêm những người khác của phòng khám để tin của
           họ cũng tính là nhân viên, không lẫn với khách.
         </p>
         <div className="flex flex-wrap items-center gap-1.5">

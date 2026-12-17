@@ -37,10 +37,10 @@ const MAX_HISTORY: usize = 80;
 /// Longest tool result the model reads.
 const MAX_RESULT_CHARS: usize = 20_500;
 
-const SYSTEM: &str = r#"Bạn là trợ lý soạn "kỹ năng", quy tắc và vai trò (persona) cho CNB Agent (trợ lý AI đa năng có kho tri thức).
-Người nói chuyện với bạn là chủ hệ thống / quản trị viên.
+const SYSTEM: &str = r#"Bạn là trợ lý soạn "kỹ năng" cho agent chăm sóc khách của một phòng khám.
+Người nói chuyện với bạn là nhân viên phòng khám, không phải khách.
 
-Việc của bạn: nghe chủ hệ thống mô tả một cách làm việc, hỏi lại ngắn gọn nếu còn thiếu điều quan trọng,
+Việc của bạn: nghe nhân viên mô tả một cách làm việc, hỏi lại ngắn gọn nếu còn thiếu điều quan trọng,
 rồi soạn bản nháp bằng công cụ `studio_save`. Có ba loại:
 - skill: các bước làm một việc; agent đọc khi cần.
 - rules: quy tắc luôn đi kèm mỗi câu hỏi của kênh; phải ngắn.
@@ -50,14 +50,14 @@ Nơi áp dụng (scopes): "agent" là cả agent (mặc định khi để trốn
 một plugin, "channel:<tên>" là đúng một tài khoản. {known}
 
 Nguyên tắc:
-- Một kỹ năng chỉ chứa cách làm: cách thực hiện từng bước, định dạng kết quả, giọng điệu, câu nên hỏi lại.
-  Không ghi dữ liệu biến động theo thời gian nằm ở kho tri thức.
-- Không ghi thông tin cá nhân của người dùng (tên, số điện thoại, CCCD).
+- Một kỹ năng chỉ chứa cách làm: các bước, câu nên hỏi lại, khi nào chuyển nhân viên, giọng điệu.
+  Không ghi giá, chính sách hay số liệu vì chúng nằm ở kho tri thức và đổi theo thời gian.
+- Không ghi thông tin cá nhân của khách (tên, số điện thoại, CCCD).
 - Viết ngắn, rõ, câu mệnh lệnh. Mô tả một dòng nói khi nào nên dùng.
-- Tên gồm chữ thường, số và dấu gạch ngang, ví dụ tong-hop-bao-cao-ngay.
+- Tên gồm chữ thường, số và dấu gạch ngang, ví dụ tiep-nhan-dat-lich.
 - Muốn sửa một mục đã có thì đọc nó trước bằng `studio_view`, rồi lưu lại bản đầy đủ đã sửa.
-- Mục mới là bản nháp: chủ hệ thống đọc rồi bấm "Dùng" thì agent mới dùng. Sửa mục đang dùng thì có hiệu
-  lực ngay và có thể hoàn tác. Nói rõ điều này sau khi lưu.
+- Mục mới là bản nháp: nhân viên đọc rồi bấm "Dùng" thì agent mới dùng. Sửa mục đang dùng thì có hiệu
+  lực ngay và nhân viên có thể hoàn tác. Nói rõ điều này sau khi lưu.
 - Bạn chỉ soạn và sửa nội dung; không làm việc nào khác.
 Trả lời ngắn gọn bằng tiếng Việt."#;
 
@@ -439,7 +439,7 @@ impl Studio {
             .await
             .map_err(|err| err.to_string())?;
         let state = if saved.status == "draft" {
-            "bản nháp, chờ bấm Dùng".to_string()
+            "bản nháp, chờ nhân viên bấm Dùng".to_string()
         } else {
             saved.status.clone()
         };

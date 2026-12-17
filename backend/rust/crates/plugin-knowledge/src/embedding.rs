@@ -13,7 +13,7 @@ use crate::text::truncate_chars;
 
 pub const EMBED_BATCH: usize = 16;
 pub const EMBED_MAX_CHARS: usize = 8000;
-pub const TEST_TEXT: &str = "Kiểm tra kết nối: ghi chú tổng hợp công việc tuần này";
+pub const TEST_TEXT: &str = "Kiểm tra kết nối: bảng giá điều trị nám";
 pub const BODY_LOOKED_AT: usize = 1000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

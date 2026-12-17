@@ -44,10 +44,11 @@ pub const REPEAT_BONUS: f64 = 0.02;
 pub const CACHE_CAP: usize = 128;
 pub const BACKOFF_S: [f64; 4] = [10.0, 30.0, 120.0, 300.0];
 
-pub const HEAD: &str = "## Tình huống tương tự đã xử lý trước đây\n\
-Đây là vài đoạn hội thoại thực tế trước đây (đã che thông tin cá nhân) có ngữ cảnh gần giống. Tham khảo \
-cách xử lý, giọng điệu và các bước phản hồi phù hợp. KHÔNG chép máy móc số liệu cũ đã lỗi thời; ưu tiên \
-dữ liệu mới từ công cụ hoặc kho tri thức (`kb_search`). Không nhắc tới các đoạn hội thoại mẫu này khi trả lời.";
+pub const HEAD: &str = "## Kịch bản mẫu: cách nhân viên đã phản ứng\n\
+Đây là vài cuộc trò chuyện thật trước đây, đã che thông tin cá nhân, khi khách hỏi điều gần giống. Học \
+bước đi, giọng điệu, điều nhân viên hỏi lại và lúc nào họ chuyển cho người. KHÔNG chép số liệu (giá, \
+chính sách, thời gian, số buổi): câu trả lời cũ có thể đã lỗi thời, số liệu chỉ lấy từ kho tri thức \
+(`kb_search`). Không nhắc tới các cuộc trò chuyện này với khách.";
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CutResult {
@@ -397,7 +398,7 @@ impl ScenarioSearchTool {
     pub fn new(scenarios: Arc<Scenarios>) -> Self {
         let spec = ToolSpecMeta {
             name: "scenario_search".to_string(),
-            description: "Tìm các cuộc trò chuyện trước đây mà chủ tài khoản đã xử lý một tình huống giống (người đối thoại hỏi gì, chủ tài khoản đáp ra sao). Dùng để học cách đáp, không để lấy số liệu: số liệu mới nhất lấy từ kho tri thức hoặc công cụ.".to_string(),
+            description: "Tìm các cuộc trò chuyện trước đây mà nhân viên đã xử lý một tình huống giống (khách hỏi gì, nhân viên đáp ra sao). Dùng để học cách đáp, không để lấy số liệu: giá và chính sách lấy từ kho tri thức.".to_string(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -405,7 +406,7 @@ impl ScenarioSearchTool {
                         "type": "string",
                         "minLength": 3,
                         "maxLength": 300,
-                        "description": "Điều người đối thoại hỏi hoặc tình huống cần xử lý, bằng lời của người đối thoại."
+                        "description": "Điều khách hỏi hoặc tình huống cần xử lý, bằng lời của khách."
                     }
                 },
                 "required": ["query"],
@@ -567,9 +568,9 @@ pub fn render(hits: &[Hit]) -> String {
         let mut lines: Vec<String> = vec![format!("### Kịch bản {number}{seen}")];
         for (role, text) in &hit.episode.transcript {
             let who = if role == "customer" {
-                "Người đối thoại"
+                "Khách"
             } else {
-                "Chủ tài khoản"
+                "Nhân viên"
             };
             let snippet: String = text.chars().take(LINE_CHARS).collect();
             lines.push(format!("{who}: {snippet}"));

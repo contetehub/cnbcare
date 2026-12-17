@@ -1,4 +1,4 @@
-/** The questions the header asks before an action that cannot be undone or that opens a source to external chat channels. */
+/** The questions the header asks before an action that cannot be undone or that opens a source to patients. */
 import { ConfirmDialog } from "../parts";
 import { ui } from "../sdk";
 import type { Source } from "../types";
@@ -61,7 +61,7 @@ export function AudienceDialog({
 }: DialogProps & { sections: readonly string[]; approved: boolean }) {
   return (
     <ConfirmDialog
-      title="Cho phép dùng nguồn này trên Kênh chat?"
+      title="Cho bệnh nhân thấy nguồn này?"
       onClose={onClose}
       actions={
         <>
@@ -69,12 +69,12 @@ export function AudienceDialog({
             Giữ nội bộ
           </ui.Button>
           <ui.Button busy={busy} onClick={onConfirm}>
-            Đổi sang Kênh chat
+            Đổi sang Bệnh nhân
           </ui.Button>
         </>
       }
     >
-      <p>Trợ lý AI sẽ được trả lời từ nguồn này{approved || !APPROVAL_STEP ? "" : " sau khi bạn duyệt"}.</p>
+      <p>Agent sẽ được trả lời bệnh nhân từ nguồn này{approved || !APPROVAL_STEP ? "" : " sau khi bạn duyệt"}.</p>
       {sections.length > 0 && (
         <div className="mt-3 space-y-1">
           <ui.Notice tone="warning">Có mục trông như nội dung nội bộ. Nên tách chúng ra trước khi đổi:</ui.Notice>

@@ -1,4 +1,4 @@
-/** "Hội thoại": one page for the whole area, with its own tabs (the same in the dashboard and the standalone agent UI). */
+/** "Hội thoại": one page for the whole area, with its own tabs (the same in the clinic web and the dashboard). */
 import { useEffect, useState } from "react";
 
 import { channelNames } from "../client";

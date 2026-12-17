@@ -1,4 +1,4 @@
-/** "Kho tri thức": one page for the whole area, with its own tabs (the same in the dashboard and the standalone agent UI). */
+/** "Kho tri thức": one page for the whole area, with its own tabs (the same in the clinic web and the dashboard). */
 import { createContext, useContext, useMemo, useState } from "react";
 
 import { Tabs } from "../parts";

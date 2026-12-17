@@ -216,7 +216,7 @@ export function refusalOf(item: PreviewItem, benchmark: boolean): string | null 
 
 const PATIENT_RISK_CODES = ["internal_script", "personal_data"];
 
-/** The warnings that matter when a file is exposed to external chat channels. */
+/** The warnings that matter when a file is shown to patients. */
 export function patientRisks(item: PreviewItem): PreviewWarning[] {
   return item.warnings.filter((warning) => PATIENT_RISK_CODES.includes(warning.code));
 }

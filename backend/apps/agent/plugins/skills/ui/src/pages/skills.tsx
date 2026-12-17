@@ -1,4 +1,4 @@
-/** "Kỹ năng": one page for the whole area, with its own tabs (the same in the dashboard and the standalone agent UI). */
+/** "Kỹ năng": one page for the whole area, with its own tabs (the same in the clinic web and the dashboard). */
 import { useEffect, useState } from "react";
 
 import { choices as readChoices } from "../client";

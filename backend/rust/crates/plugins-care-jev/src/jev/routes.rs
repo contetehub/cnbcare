@@ -16,7 +16,7 @@ use super::plugin::{JevRuntime, SaveError, MAX_DAILY_TOKENS, USD_PER_INPUT_TOKEN
 
 const NO_SEALING_KEY: &str = "Agent chưa có khóa bí mật để mã hóa (chạy bằng agent serve).";
 const TEST_TIMEOUT_S: f64 = 15.0;
-const TEST_TEXT: &str = "Kế hoạch tuần: tổng hợp báo cáo tiến độ dự án trước 17h thứ Sáu.";
+const TEST_TEXT: &str = "Bảng giá: điều trị nám bằng laser 1.500.000đ một buổi.";
 
 type ApiError = (StatusCode, Json<Value>);
 type ApiResult = Result<Json<Value>, ApiError>;

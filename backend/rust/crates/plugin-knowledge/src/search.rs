@@ -112,6 +112,7 @@ impl Searcher {
         vector: Option<VectorPlan>,
         variants: &[String],
         judge: Option<JudgePlan>,
+        include_staff: bool,
     ) -> anyhow::Result<SearchResult> {
         let started = Instant::now();
         let asked = distinct_queries(question, variants);
@@ -148,14 +149,18 @@ impl Searcher {
                 },
             }]
         } else if asked.len() == 1 {
-            vec![self.run_branch(&asked[0], as_of, vector.as_ref()).await?]
+            vec![
+                self.run_branch(&asked[0], as_of, vector.as_ref(), include_staff)
+                    .await?,
+            ]
         } else {
             let mut handles = Vec::with_capacity(asked.len());
             for (idx, text) in asked.iter().cloned().enumerate() {
                 let store = self.store.clone();
                 let plan = vector.clone();
                 handles.push(tokio::spawn(async move {
-                    let branch = run_branch_with(store, &text, as_of, plan.as_ref()).await?;
+                    let branch =
+                        run_branch_with(store, &text, as_of, plan.as_ref(), include_staff).await?;
                     Ok::<(usize, Branch), anyhow::Error>((idx, branch))
                 }));
             }
@@ -304,8 +309,9 @@ impl Searcher {
         text: &str,
         as_of: NaiveDate,
         plan: Option<&VectorPlan>,
+        include_staff: bool,
     ) -> anyhow::Result<Branch> {
-        run_branch_with(self.store.clone(), text, as_of, plan).await
+        run_branch_with(self.store.clone(), text, as_of, plan, include_staff).await
     }
 }
 
@@ -314,6 +320,7 @@ async fn run_branch_with(
     text: &str,
     as_of: NaiveDate,
     plan: Option<&VectorPlan>,
+    include_staff: bool,
 ) -> anyhow::Result<Branch> {
     let wanted = query_terms(text);
     let kw_store = store.clone();
@@ -321,11 +328,13 @@ async fn run_branch_with(
 
     let kw_fut = async move {
         let started = Instant::now();
-        let found = kw_store.search(&wanted, as_of, CANDIDATES).await?;
+        let found = kw_store
+            .search(&wanted, as_of, CANDIDATES, include_staff)
+            .await?;
         Ok::<(Vec<Hit>, f64), anyhow::Error>((found, started.elapsed().as_secs_f64() * 1000.0))
     };
 
-    let vec_fut = run_vector_branch(vec_store, text, as_of, plan);
+    let vec_fut = run_vector_branch(vec_store, text, as_of, plan, include_staff);
     let (kw_res, vec_outcome) = tokio::join!(kw_fut, vec_fut);
     let (keyword, keyword_ms) = kw_res?;
 
@@ -341,6 +350,7 @@ async fn run_vector_branch(
     question: &str,
     as_of: NaiveDate,
     plan: Option<&VectorPlan>,
+    include_staff: bool,
 ) -> VectorOutcome {
     let Some(plan) = plan else {
         return VectorOutcome {
@@ -387,7 +397,14 @@ async fn run_vector_branch(
     };
 
     match store
-        .vector_search(&space, &vector, as_of, CANDIDATES, plan.min_similarity)
+        .vector_search(
+            &space,
+            &vector,
+            as_of,
+            CANDIDATES,
+            plan.min_similarity,
+            include_staff,
+        )
         .await
     {
         Ok(hits) => VectorOutcome {
@@ -486,11 +503,11 @@ pub fn tool_text(result: &SearchResult) -> String {
             .as_ref()
             .is_some_and(|j| !j.verdicts.is_empty())
     {
-        return "Có đoạn tài liệu gần chủ đề nhưng chưa đủ căn cứ trực tiếp cho câu hỏi này. Đừng đoán số liệu nội bộ: thử tìm lại với từ khóa khác, hoặc báo rõ chưa thấy thông tin này trong kho tri thức."
+        return "Có đoạn tài liệu gần chủ đề nhưng không đoạn nào đủ căn cứ để trả lời câu hỏi này. Đừng đoán: thử tìm lại với từ khóa khác, hoặc nói với khách là chưa có thông tin và đề nghị chuyển nhân viên."
             .to_string();
     }
     if result.final_hits.is_empty() {
-        return "Không có đoạn tài liệu nào khớp câu hỏi này trong kho tri thức. Thử tìm lại với từ khóa khác (tên tài liệu, dự án, quy trình); nếu là thông tin riêng chưa nạp thì báo rõ chưa có trong kho tri thức, còn nếu là câu hỏi kiến thức chung thì trả lời trực tiếp bình thường."
+        return "Không có đoạn tài liệu nào khớp câu hỏi này trong kho tri thức. Đừng đoán: thử tìm lại với từ khóa khác (tên dịch vụ, chính sách) hoặc nói với khách là chưa có thông tin và đề nghị chuyển nhân viên."
             .to_string();
     }
 
@@ -714,7 +731,7 @@ fn judge_stages(outcome: Option<&JudgeOutcome>) -> Vec<Value> {
         why_parts.push(format!("{no_ev_count} không đoạn nào đủ căn cứ"));
     }
     let mut note = format!(
-        "Giữ {}/{} đoạn, xếp theo khả năng nêu đúng điều người dùng hỏi",
+        "Giữ {}/{} đoạn, xếp theo khả năng nêu đúng điều khách hỏi",
         outcome.kept.len(),
         outcome.verdicts.len()
     );
