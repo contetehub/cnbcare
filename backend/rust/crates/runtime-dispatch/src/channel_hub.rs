@@ -116,11 +116,12 @@ impl Default for DeliverySettings {
 }
 
 impl DeliverySettings {
-    /// Service default (`PACED_DELIVERY`): waits 10–20s before each part with 16 concurrent slots.
+    /// Service default (`PACED_DELIVERY`): targets ~4.5–5.0s total reply latency from message
+    /// receipt with 16 concurrent slots.
     pub fn paced() -> Self {
         Self {
-            reply_delay_min_s: 10.0,
-            reply_delay_max_s: 20.0,
+            reply_delay_min_s: 4.5,
+            reply_delay_max_s: 5.0,
             max_concurrent: 16,
             ..Self::default()
         }
@@ -659,7 +660,18 @@ impl ChannelHub {
 
         for (offset, part_text) in parts[start_index..].iter().enumerate() {
             let index = start_index + offset;
-            let pause = uniform_delay_s(settings.reply_delay_min_s, settings.reply_delay_max_s);
+            let raw_delay = uniform_delay_s(settings.reply_delay_min_s, settings.reply_delay_max_s);
+            let pause = if raw_delay <= 0.0 {
+                0.0
+            } else if index == 0 {
+                let elapsed_s = (Utc::now() - record.received_at)
+                    .num_milliseconds()
+                    .max(0) as f64
+                    / 1000.0;
+                (raw_delay - elapsed_s).max(0.0)
+            } else {
+                raw_delay.min(1.0)
+            };
             if pause > 0.0 {
                 tokio::time::sleep(Duration::from_secs_f64(pause)).await;
             }

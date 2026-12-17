@@ -32,6 +32,27 @@ const UNUSABLE: ReadonlySet<ListenerState> = new Set(["stopped", "session_dead",
 /** Số tin nhắn nhóm tối đa giữ trong bộ đệm vòng RAM cho mỗi khóa `accountId:threadId`. */
 const MAX_BUFFERED_GROUP_MESSAGES = 300;
 
+/** Số sự kiện realtime tối đa giữ trong bộ đệm vòng RAM cho mỗi tài khoản. */
+const MAX_BUFFERED_EVENTS = 200;
+
+/** Nhóm sự kiện realtime quan trọng được đẩy tiếp qua webhook `realtime_event`. */
+const PUBLISHED_REALTIME_EVENT_KINDS: ReadonlySet<string> = new Set([
+  "reaction",
+  "undo",
+  "group_event",
+]);
+
+/** Sự kiện realtime đã chuẩn hóa sơ bộ để lưu bộ đệm vòng RAM theo từng tài khoản. */
+export type BufferedRealtimeEvent = {
+  seq: number;
+  kind: string;
+  ts_ms: number;
+  thread_id: string;
+  is_group: boolean;
+  sender_id: string;
+  data: unknown;
+};
+
 /** Tin nhắn nhóm đã chuẩn hóa để lưu bộ đệm vòng và trả về qua `/group-history`. */
 export type BufferedGroupMessage = {
   msg_id: string;
@@ -47,6 +68,31 @@ export type BufferedGroupMessage = {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function pickFirstString(...values: unknown[]): string {
+  for (const value of values) {
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      if (trimmed.length > 0) return trimmed;
+    } else if (typeof value === "number" && Number.isFinite(value)) {
+      return String(value);
+    }
+  }
+  return "";
+}
+
+function pickPositiveTimestamp(fallback: number, ...values: unknown[]): number {
+  for (const value of values) {
+    if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+      return value;
+    }
+    if (typeof value === "string" && value.trim().length > 0) {
+      const parsed = Number(value);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+  }
+  return fallback;
 }
 
 /**
@@ -166,6 +212,8 @@ export class AccountManager {
   private readonly accounts = new Map<string, ManagedAccount>();
   private readonly locks = new Map<string, Promise<unknown>>();
   private readonly groupMessageBuffers = new Map<string, BufferedGroupMessage[]>();
+  private readonly eventBuffers = new Map<string, BufferedRealtimeEvent[]>();
+  private eventSeq = 0;
   private readonly now: () => number;
   private readonly stableMs: number;
 
@@ -188,6 +236,107 @@ export class AccountManager {
   getBufferedGroupMessages(accountId: string, threadId: string): BufferedGroupMessage[] {
     const buffer = this.groupMessageBuffers.get(`${accountId}:${threadId}`);
     return buffer ? [...buffer] : [];
+  }
+
+  /**
+   * Trả danh sách sự kiện realtime gần nhất trong bộ đệm vòng RAM của một tài khoản,
+   * sắp xếp mới nhất trước theo `seq` giảm dần.
+   */
+  getBufferedEvents(accountId: string, kind?: string, limit = 50): BufferedRealtimeEvent[] {
+    const buffer = this.eventBuffers.get(accountId);
+    if (!buffer || buffer.length === 0) return [];
+    const trimmedKind = kind?.trim() ?? "";
+    const filtered =
+      trimmedKind.length > 0 ? buffer.filter((event) => event.kind === trimmedKind) : [...buffer];
+    const safeLimit = Number.isFinite(limit) ? Math.floor(limit) : 50;
+    const capped = Math.min(Math.max(safeLimit, 1), MAX_BUFFERED_EVENTS);
+    filtered.sort((a, b) => b.seq - a.seq);
+    return filtered.slice(0, capped);
+  }
+
+  private recordRealtimeEvent(
+    accountId: string,
+    kind: string,
+    payload: unknown,
+  ): BufferedRealtimeEvent {
+    const sample = Array.isArray(payload)
+      ? isRecord(payload[0])
+        ? payload[0]
+        : undefined
+      : isRecord(payload)
+        ? payload
+        : undefined;
+    const inner = sample && isRecord(sample.data) ? sample.data : undefined;
+    const firstReaction =
+      sample && Array.isArray(sample.reactions) && isRecord(sample.reactions[0])
+        ? sample.reactions[0]
+        : undefined;
+    const firstReactionData =
+      firstReaction && isRecord(firstReaction.data) ? firstReaction.data : undefined;
+
+    const thread_id = pickFirstString(
+      sample?.threadId,
+      sample?.thread_id,
+      sample?.idTo,
+      sample?.groupId,
+      sample?.group_id,
+      inner?.threadId,
+      inner?.idTo,
+      inner?.groupId,
+      inner?.group_id,
+      firstReaction?.threadId,
+      firstReactionData?.idTo,
+    );
+    const is_group =
+      kind === "group_event" ||
+      sample?.isGroup === true ||
+      sample?.is_group === true ||
+      sample?.type === ThreadType.Group ||
+      sample?.type === 1 ||
+      firstReaction?.isGroup === true;
+    const sender_id = pickFirstString(
+      sample?.uidFrom,
+      sample?.actorId,
+      sample?.fromUid,
+      sample?.sourceId,
+      inner?.uidFrom,
+      inner?.actorId,
+      inner?.fromUid,
+      inner?.sourceId,
+      inner?.creatorId,
+      firstReactionData?.uidFrom,
+    );
+    const ts_ms = pickPositiveTimestamp(
+      this.now(),
+      sample?.ts,
+      sample?.time,
+      inner?.ts,
+      inner?.time,
+      inner?.mSTs,
+      firstReactionData?.ts,
+    );
+
+    this.eventSeq += 1;
+    const entry: BufferedRealtimeEvent = {
+      seq: this.eventSeq,
+      kind,
+      ts_ms,
+      thread_id,
+      is_group,
+      sender_id,
+      data: payload,
+    };
+
+    let buffer = this.eventBuffers.get(accountId);
+    if (!buffer) {
+      buffer = [];
+      this.eventBuffers.set(accountId, buffer);
+    }
+    buffer.push(entry);
+    if (buffer.length > MAX_BUFFERED_EVENTS) {
+      buffer.splice(0, buffer.length - MAX_BUFFERED_EVENTS);
+    }
+    return entry;
   }
 
   private recordGroupMessage(accountId: string, raw: unknown): void {
@@ -332,9 +481,11 @@ export class AccountManager {
         },
         (event) => {
           if (!current()) return;
+          const normalized = normalizeFriendEvent(event);
+          this.recordRealtimeEvent(account.id, "friend_event", normalized);
           this.deps.publisher.publish(target, {
             type: "friend_event",
-            event: normalizeFriendEvent(event),
+            event: normalized,
           });
         },
         {
@@ -357,6 +508,21 @@ export class AccountManager {
                 self_id: session.ownId,
                 message,
                 catchup: true,
+              });
+            }
+          },
+          onRealtimeEvent: (kind, payload) => {
+            if (!current()) return;
+            const recorded = this.recordRealtimeEvent(account.id, kind, payload);
+            if (PUBLISHED_REALTIME_EVENT_KINDS.has(kind)) {
+              this.deps.publisher.publish(target, {
+                type: "realtime_event",
+                event_kind: kind,
+                thread_id: recorded.thread_id,
+                is_group: recorded.is_group,
+                sender_id: recorded.sender_id,
+                ts_ms: recorded.ts_ms,
+                data: recorded.data,
               });
             }
           },

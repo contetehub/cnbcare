@@ -22,6 +22,7 @@ use tracing::{info, warn};
 use zalo_bot_api::{tao_zalo_bot_client, unwrap_webhook_payload};
 use zalo_bridge_api::{
     verify_bridge_signature, BridgeAccountApi, BridgeClient, BridgeQrStatus, BridgeStatus,
+    ZaloBridgeError,
 };
 use zalo_crypto_store::AgentLogins;
 use zalo_domain::{
@@ -99,6 +100,17 @@ impl ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         (self.status, Json(json!({ "detail": self.detail }))).into_response()
+    }
+}
+
+fn bridge_err_to_api(err: ZaloBridgeError) -> ApiError {
+    match err.kind.as_str() {
+        "not_running" | "kill_switch" | "blocked" => ApiError::conflict(err.message),
+        "rate_limited" => ApiError::new(StatusCode::TOO_MANY_REQUESTS, err.message),
+        "bridge_disabled" => ApiError::service_unavailable(err.message),
+        "zalo_rejected" | "transport" => ApiError::bad_gateway(err.message),
+        "bad_request" => ApiError::unprocessable(err.message),
+        _ => ApiError::unprocessable(err.message),
     }
 }
 
@@ -812,9 +824,94 @@ async fn delete_media(
     Ok(StatusCode::NO_CONTENT)
 }
 
+// --- Actions & Events handlers ---
+
+#[derive(Debug, Deserialize)]
+struct AdminActionBody {
+    action: String,
+    #[serde(default)]
+    args: Vec<Value>,
+    #[serde(default)]
+    proactive: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+struct EventsQuery {
+    #[serde(default)]
+    account_id: Option<String>,
+    #[serde(default)]
+    kind: Option<String>,
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
+async fn get_action_catalog(State(service): State<ZaloService>) -> Result<Json<Value>, ApiError> {
+    let payload = service.action_catalog().await.map_err(bridge_err_to_api)?;
+    Ok(Json(payload))
+}
+
+async fn post_account_action(
+    State(service): State<ZaloService>,
+    Path(account_id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    validate_account_id_param(&account_id)?;
+    let body: AdminActionBody = parse_json(&body)?;
+    let action = body.action.trim();
+    if action.is_empty() || action.chars().count() > 80 {
+        return Err(ApiError::unprocessable("Tên hành động không hợp lệ"));
+    }
+    if body.args.len() > 20 {
+        return Err(ApiError::unprocessable(
+            "Quá nhiều tham số hành động (tối đa 20)",
+        ));
+    }
+    let payload = service
+        .execute_action(
+            Some(&account_id),
+            action,
+            &body.args,
+            body.proactive.unwrap_or(false),
+        )
+        .await
+        .map_err(bridge_err_to_api)?;
+    Ok(Json(payload))
+}
+
+async fn get_events(
+    State(service): State<ZaloService>,
+    query: Result<Query<EventsQuery>, QueryRejection>,
+) -> Result<Json<Value>, ApiError> {
+    let query = parse_query(query)?;
+    let account_id = query
+        .account_id
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    if let Some(ref acc) = account_id {
+        validate_account_id_param(acc)?;
+    }
+    let kind = query
+        .kind
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    if let Some(ref k) = kind {
+        if k.chars().count() > 64 {
+            return Err(ApiError::unprocessable("Loại sự kiện không hợp lệ"));
+        }
+    }
+    let limit = query.limit.unwrap_or(50).clamp(1, 200);
+    let payload = service
+        .recent_events(account_id.as_deref(), kind.as_deref(), limit)
+        .await
+        .map_err(bridge_err_to_api)?;
+    Ok(Json(payload))
+}
+
 pub fn account_routes(service: ZaloService) -> Router {
     Router::new()
         // Static paths placed before `:account_id` / `:media_id` routes.
+        .route("/actions/catalog", get(get_action_catalog))
+        .route("/events", get(get_events))
         .route("/accounts/reaction-icons", get(list_reaction_icons))
         .route("/accounts", get(list_accounts).post(create_account))
         .route(
@@ -825,6 +922,7 @@ pub fn account_routes(service: ZaloService) -> Router {
         .route("/accounts/:account_id/oa-keys", put(set_oa_keys))
         .route("/accounts/:account_id/login", post(start_qr_login))
         .route("/accounts/:account_id/login/status", get(qr_login_status))
+        .route("/accounts/:account_id/actions", post(post_account_action))
         .route("/bridge", get(bridge_status).delete(uninstall_bridge))
         .route("/bridge/install", post(install_bridge))
         .route("/friends/:account_id/requests", get(list_friend_requests))

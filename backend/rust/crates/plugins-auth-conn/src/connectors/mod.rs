@@ -6,6 +6,9 @@ pub mod plugin;
 pub mod routes;
 pub mod signing;
 pub mod tools;
+pub mod zalo_actions_admin;
+pub mod zalo_actions_core;
+pub mod zalo_actions_social;
 
 use std::sync::Arc;
 

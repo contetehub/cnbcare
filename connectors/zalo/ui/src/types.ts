@@ -139,3 +139,67 @@ export interface MediaStats {
   unique_files: number;
   total_bytes: number;
 }
+
+export type ZcaActionCategory =
+  | "messaging"
+  | "reminders_notes_polls"
+  | "friends_contacts"
+  | "groups"
+  | "conversations_labels"
+  | "business_autoreply"
+  | "profile_settings"
+  | "stickers";
+
+export type ZcaActionKind = "read" | "write" | "send";
+
+export interface ZcaActionSpec {
+  action: string;
+  category: ZcaActionCategory;
+  kind: ZcaActionKind;
+  summary: string;
+  args_hint: string;
+  sample_args: unknown[];
+}
+
+export interface ZcaRunningAccount {
+  account_id: string;
+  channel: string;
+  label: string;
+  own_id: string;
+}
+
+export interface ZcaActionCatalogResponse {
+  ok: boolean;
+  total: number;
+  categories: ZcaActionCategory[];
+  actions: ZcaActionSpec[];
+  running_accounts: ZcaRunningAccount[];
+}
+
+export interface ZcaActionRunResponse {
+  ok: boolean;
+  account_id: string;
+  channel: string;
+  action: string;
+  category: ZcaActionCategory | null;
+  kind: ZcaActionKind | null;
+  data: unknown;
+}
+
+export interface ZcaRealtimeEvent {
+  seq?: number;
+  kind: string;
+  ts_ms: number;
+  thread_id?: string;
+  is_group?: boolean;
+  sender_id?: string;
+  data?: unknown;
+}
+
+export interface ZcaEventsResponse {
+  ok: boolean;
+  account_id: string;
+  channel: string;
+  total: number;
+  events: ZcaRealtimeEvent[];
+}

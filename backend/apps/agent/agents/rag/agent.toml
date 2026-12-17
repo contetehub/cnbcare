@@ -42,6 +42,7 @@ provider = "openai-compatible"
 model = ""
 base_url = ""
 timeout_s = 120
+reasoning = "off"
 
 [loop]
 # room for a few searches of the knowledge store, a read and the answer
@@ -56,11 +57,11 @@ queue_mode = "steer"
 queue_debounce_s = 0.8
 queue_max_wait_s = 3.0
 queue_max_batch = 20
-# Zalo chat contacts often send a thought in pieces, a few seconds apart: wait for the rest before answering, and longer
-# while the user is heard typing (personal accounts report it). The test console keeps the short wait.
-queue_wait_by_prefix = { "zalo-" = { debounce_s = 5.0, max_wait_s = 20.0 } }
-queue_typing_hold_s = 6.0
-queue_typing_max_wait_s = 30.0
+# Zalo chat contacts may send a thought in quick pieces: wait briefly (1s debounce / 3s cap, up to 5s while typing)
+# before answering so replies stay fast. The test console keeps the short wait.
+queue_wait_by_prefix = { "zalo-" = { debounce_s = 1.0, max_wait_s = 3.0 } }
+queue_typing_hold_s = 1.5
+queue_typing_max_wait_s = 5.0
 
 [plugins]
 # web: the dashboard's sign-in (one admin account, login tokens, API keys for the chat API);

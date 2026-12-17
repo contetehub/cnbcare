@@ -728,6 +728,9 @@ pub struct TurnInfo {
     pub now: DateTime<Utc>,
     pub channel: Option<String>,
     pub trusted: Option<TrustedContext>,
+    pub is_group: bool,
+    pub sender_name: Option<String>,
+    pub account_owner_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1652,6 +1655,8 @@ pub struct RunTurnInput {
     pub channel: Option<String>,
     pub conversation_id: Option<String>,
     pub is_group: bool,
+    pub sender_name: Option<String>,
+    pub account_owner_name: Option<String>,
     pub message_id: Option<String>,
     pub user_text: String,
     pub now: DateTime<Utc>,

@@ -6,7 +6,23 @@
  * network, so the code depends on these small types and only `zalo-client.ts` touches the real library.
  * Types come from zca-js (`import type`), so a fake that satisfies them stays honest to the real API.
  */
-import type { API, FriendEvent, Message, Typing } from "zca-js";
+import type {
+  API,
+  DeliveredMessage,
+  FriendEvent,
+  GroupEvent,
+  Message,
+  Reaction,
+  SeenMessage,
+  Typing,
+  Undo,
+} from "zca-js";
+
+/** Payload of zca-js' `upload_attachment` listener event. */
+export type UploadAttachmentEvent = {
+  fileUrl: string;
+  fileId: string;
+};
 
 /** The slice of zca-js' `Listener` the bridge uses (same methods the original `zalo-listener.ts` calls). */
 export type ListenerPort = {
@@ -15,6 +31,16 @@ export type ListenerPort = {
   on(event: "cipher_key", handler: (key: string) => unknown): unknown;
   on(event: "friend_event", handler: (event: FriendEvent) => unknown): unknown;
   on(event: "typing", handler: (typing: Typing) => unknown): unknown;
+  on(event: "reaction", handler: (reaction: Reaction) => unknown): unknown;
+  on(
+    event: "old_reactions",
+    handler: (reactions: Reaction[], isGroup: boolean) => unknown,
+  ): unknown;
+  on(event: "undo", handler: (undo: Undo) => unknown): unknown;
+  on(event: "group_event", handler: (event: GroupEvent) => unknown): unknown;
+  on(event: "seen_messages", handler: (messages: SeenMessage[]) => unknown): unknown;
+  on(event: "delivered_messages", handler: (messages: DeliveredMessage[]) => unknown): unknown;
+  on(event: "upload_attachment", handler: (data: UploadAttachmentEvent) => unknown): unknown;
   onConnected(cb: () => unknown): void;
   onError(cb: (error: unknown) => unknown): void;
   onClosed(cb: (code: number, reason: string) => unknown): void;
@@ -24,20 +50,9 @@ export type ListenerPort = {
 };
 
 /** The slice of zca-js' `API` the bridge uses. */
-export type ZaloApi = Pick<
+export type ZaloApi = Omit<
   API,
-  | "sendMessage"
-  | "sendTypingEvent"
-  | "sendDeliveredEvent"
-  | "sendSeenEvent"
-  | "addReaction"
-  | "getUserInfo"
-  | "getAllFriends"
-  | "acceptFriendRequest"
-  | "rejectFriendRequest"
-  | "getGroupInfo"
-  | "getAllGroups"
-  | "getGroupChatHistory"
+  "getContext" | "getCookie" | "keepAlive" | "custom" | "listener" | "zpwServiceMap"
 > & { listener: ListenerPort };
 
 /** What the API gives `start` and what `credential_updated` carries. Secret: never log, never write to disk. */

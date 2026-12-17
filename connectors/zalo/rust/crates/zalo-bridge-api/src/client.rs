@@ -330,6 +330,11 @@ impl BridgeClient {
             own_id: own_id.to_string(),
         }
     }
+
+    /// Fetch the catalog of available `zca-js` actions exposed by the bridge.
+    pub async fn list_action_catalog(&self) -> Result<Map<String, Value>, ZaloBridgeError> {
+        self.request("GET", "/v1/actions/catalog", None, None).await
+    }
 }
 
 /// Account-scoped bridge operations mirroring the `zca-js` `API` object.
@@ -574,5 +579,43 @@ impl BridgeAccountApi {
             .request("POST", &self.path("friends/reject"), Some(&body), None)
             .await?;
         Ok(())
+    }
+
+    pub async fn call_action(
+        &self,
+        action: &str,
+        args: &[Value],
+        proactive: bool,
+    ) -> Result<Map<String, Value>, ZaloBridgeError> {
+        let body = json!({
+            "action": action,
+            "args": args,
+            "proactive": proactive,
+        });
+        self.client
+            .request("POST", &self.path("actions"), Some(&body), None)
+            .await
+    }
+
+    pub async fn get_recent_events(
+        &self,
+        kind: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<Value>, ZaloBridgeError> {
+        let limit_str = limit.clamp(1, 200).to_string();
+        let mut params: Vec<(&str, &str)> = vec![("limit", &limit_str)];
+        if let Some(k) = kind.map(str::trim).filter(|s| !s.is_empty()) {
+            params.push(("kind", k));
+        }
+        let payload = self
+            .client
+            .request("GET", &self.path("events"), None, Some(&params))
+            .await?;
+        let events = payload
+            .get("events")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        Ok(events)
     }
 }

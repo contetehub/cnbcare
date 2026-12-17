@@ -18,6 +18,9 @@ import type {
   ReactionIcon,
   SkillEffective,
   SkillItem,
+  ZcaActionCatalogResponse,
+  ZcaActionRunResponse,
+  ZcaEventsResponse,
 } from "./types";
 
 const BASE = "/v1/plugins/zalo";
@@ -64,6 +67,11 @@ export const zalo = {
     api.get<MediaItem[]>(`${BASE}/media${query(params)}`),
   mediaContent: (mediaId: string) => api.get<MediaContent>(`${BASE}/media/${id(mediaId)}/content`),
   deleteMedia: (mediaId: string) => api.del<void>(`${BASE}/media/${id(mediaId)}`),
+  actionCatalog: () => api.get<ZcaActionCatalogResponse>(`${BASE}/actions/catalog`),
+  runAction: (account: string, body: { action: string; args?: unknown[]; proactive?: boolean }) =>
+    api.post<ZcaActionRunResponse>(`${BASE}/accounts/${id(account)}/actions`, body),
+  events: (params: { account_id?: string; kind?: string; limit?: number }) =>
+    api.get<ZcaEventsResponse>(`${BASE}/events${query(params)}`),
 };
 
 const SKILLS = "/v1/plugins/skills";

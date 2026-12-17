@@ -1,5 +1,6 @@
 //! Agent-to-connector callback routes (`GET /health`, `POST /send`, `POST /typing`,
-//! `POST /groups`, `POST /group-messages`, `POST /send-attachment`) and background reply sender queue.
+//! `POST /groups`, `POST /group-messages`, `POST /send-attachment`, `POST /actions/catalog`,
+//! `POST /actions/execute`, `POST /events`) and background reply sender queue.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -16,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use tokio::sync::Notify;
 use tracing::{debug, error, warn};
+use zalo_bridge_api::ZaloBridgeError;
 use zalo_crypto_store::{verify_connector, Config, Store, MAX_LIST};
 use zalo_domain::{split_reply, OutboundMessage, PROACTIVE, THREAD_GROUP};
 
@@ -169,6 +171,49 @@ impl SendAttachmentBody {
     }
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct ExecuteActionBody {
+    #[serde(default)]
+    pub account_id: Option<String>,
+    pub action: String,
+    #[serde(default)]
+    pub args: Vec<Value>,
+    #[serde(default = "default_true")]
+    pub proactive: bool,
+}
+
+impl ExecuteActionBody {
+    fn validate(&self) -> bool {
+        let action = self.action.trim();
+        !action.is_empty()
+            && action.chars().count() <= 80
+            && self.args.len() <= 20
+            && self
+                .account_id
+                .as_ref()
+                .is_none_or(|id| id.chars().count() <= 64)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct EventsQueryBody {
+    #[serde(default)]
+    pub account_id: Option<String>,
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default = "default_history_limit")]
+    pub limit: usize,
+}
+
+impl EventsQueryBody {
+    fn validate(&self) -> bool {
+        self.account_id
+            .as_ref()
+            .is_none_or(|id| id.chars().count() <= 64)
+            && self.kind.as_ref().is_none_or(|k| k.chars().count() <= 64)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct SendJob {
     delivery_id: String,
@@ -204,6 +249,23 @@ pub fn failure(
         })),
     )
         .into_response()
+}
+
+fn bridge_error_response(err: &ZaloBridgeError) -> Response {
+    let (status, retryable) = match err.kind.as_str() {
+        "not_running" | "transport" | "rate_limited" | "bridge_disabled" => {
+            (StatusCode::SERVICE_UNAVAILABLE, true)
+        }
+        "kill_switch" | "blocked" => (StatusCode::CONFLICT, false),
+        "zalo_rejected" => (StatusCode::BAD_GATEWAY, false),
+        _ => (StatusCode::UNPROCESSABLE_ENTITY, false),
+    };
+    let message = if err.message.is_empty() {
+        err.kind.as_str()
+    } else {
+        err.message.as_str()
+    };
+    failure(status, message, retryable, None)
 }
 
 struct SenderInner {
@@ -758,6 +820,54 @@ impl Sender {
         response
     }
 
+    pub async fn action_catalog(&self) -> Response {
+        match self.inner.service.action_catalog().await {
+            Ok(payload) => (StatusCode::OK, Json(payload)).into_response(),
+            Err(err) => bridge_error_response(&err),
+        }
+    }
+
+    pub async fn execute_action(&self, body: ExecuteActionBody) -> Response {
+        let account_id = body
+            .account_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let action = body.action.trim();
+        match self
+            .inner
+            .service
+            .execute_action(account_id, action, &body.args, body.proactive)
+            .await
+        {
+            Ok(payload) => (StatusCode::OK, Json(payload)).into_response(),
+            Err(err) => bridge_error_response(&err),
+        }
+    }
+
+    pub async fn recent_events(&self, body: EventsQueryBody) -> Response {
+        let account_id = body
+            .account_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let kind = body
+            .kind
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let limit = body.limit.clamp(1, 200);
+        match self
+            .inner
+            .service
+            .recent_events(account_id, kind, limit)
+            .await
+        {
+            Ok(payload) => (StatusCode::OK, Json(payload)).into_response(),
+            Err(err) => bridge_error_response(&err),
+        }
+    }
+
     pub async fn prune(&self) -> usize {
         let mut gone = 0usize;
         let cutoff = now_secs_f64() - KEEP_DELIVERY_S;
@@ -976,6 +1086,88 @@ async fn handle_send_attachment(
     state.sender.send_attachment(parsed).await
 }
 
+async fn handle_action_catalog(
+    State(state): State<CallbackState>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(resp) = check_signature(&state, &method, &uri, &headers, &body) {
+        return resp;
+    }
+    state.sender.action_catalog().await
+}
+
+async fn handle_execute_action(
+    State(state): State<CallbackState>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(resp) = check_signature(&state, &method, &uri, &headers, &body) {
+        return resp;
+    }
+    let parsed: ExecuteActionBody = match serde_json::from_slice(&body) {
+        Ok(val) => val,
+        Err(_) => {
+            return failure(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid execute action request",
+                false,
+                None,
+            );
+        }
+    };
+    if !parsed.validate() {
+        return failure(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid execute action request",
+            false,
+            None,
+        );
+    }
+    state.sender.execute_action(parsed).await
+}
+
+async fn handle_events(
+    State(state): State<CallbackState>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(resp) = check_signature(&state, &method, &uri, &headers, &body) {
+        return resp;
+    }
+    let slice = if body.is_empty() {
+        b"{}".as_slice()
+    } else {
+        body.as_ref()
+    };
+    let parsed: EventsQueryBody = match serde_json::from_slice(slice) {
+        Ok(val) => val,
+        Err(_) => {
+            return failure(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid events query",
+                false,
+                None,
+            );
+        }
+    };
+    if !parsed.validate() {
+        return failure(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid events query",
+            false,
+            None,
+        );
+    }
+    state.sender.recent_events(parsed).await
+}
+
 pub fn callback_router(config: Config, sender: Sender) -> Router {
     let state = CallbackState { config, sender };
     Router::new()
@@ -985,5 +1177,8 @@ pub fn callback_router(config: Config, sender: Sender) -> Router {
         .route("/groups", post(handle_groups))
         .route("/group-messages", post(handle_group_messages))
         .route("/send-attachment", post(handle_send_attachment))
+        .route("/actions/catalog", post(handle_action_catalog))
+        .route("/actions/execute", post(handle_execute_action))
+        .route("/events", post(handle_events))
         .with_state(state)
 }

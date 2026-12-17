@@ -1,7 +1,7 @@
 //! Runtime service coordinating Zalo Bot & Personal channels, Bun bridge supervisor,
 //! contact/group/friend stores, and local media archive.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use std::time::{Duration, Instant};
@@ -13,8 +13,8 @@ use sha2::{Digest, Sha256};
 use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
 use zalo_bridge_api::{
-    parse_personal_message, BridgeAccountApi, BridgeSupervisor, ParsedPersonalInbound,
-    ZaloBridgeError,
+    parse_personal_message, BridgeAccountApi, BridgeClient, BridgeSupervisor,
+    ParsedPersonalInbound, ZaloBridgeError,
 };
 use zalo_channels::{
     channel_name, ArchiveFn, BridgeGetterFn, Channel, HeardFn, ObserveFn, ReceiveFn,
@@ -38,6 +38,7 @@ pub const HOOK_PREFIX: &str = "/v1/hooks/zalo";
 pub const LOCKED_OUT: &[&str] = &["logged_out", "session_dead", "blocked"];
 pub const GROUP_HIST_PREFIX: &str = "group_hist:";
 pub const GROUP_HIST_MAX: usize = 200;
+pub const RECENT_EVENTS_MAX: usize = 200;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct GroupHistoryEntry {
@@ -320,6 +321,7 @@ struct ZaloServiceInner {
     jobs: Mutex<Vec<JoinHandle<()>>>,
     install: Mutex<Option<JoinHandle<()>>>,
     groups_asked: Mutex<HashSet<(String, String)>>,
+    recent_events: Mutex<HashMap<String, VecDeque<Value>>>,
 }
 
 #[derive(Clone)]
@@ -381,6 +383,7 @@ impl ZaloService {
             jobs: Mutex::new(Vec::new()),
             install: Mutex::new(None),
             groups_asked: Mutex::new(HashSet::new()),
+            recent_events: Mutex::new(HashMap::new()),
         });
 
         let _ = weak_holder.set(Arc::downgrade(&inner));
@@ -614,6 +617,212 @@ impl ZaloService {
 
     pub fn personal_api(&self, account_id: &str) -> Option<BridgeAccountApi> {
         self.personal_channel(account_id).and_then(|ch| ch.api())
+    }
+
+    fn resolve_bridge_client(&self) -> Result<BridgeClient, ZaloBridgeError> {
+        self.inner.bridge.client().ok_or_else(|| {
+            ZaloBridgeError::new("bridge_disabled", "Cầu nối Zalo cá nhân chưa sẵn sàng", None)
+        })
+    }
+
+    fn resolve_personal_api(
+        &self,
+        account_id: Option<&str>,
+    ) -> Result<(String, BridgeAccountApi), ZaloBridgeError> {
+        let normalized = account_id
+            .map(str::trim)
+            .map(|raw| raw.strip_prefix("zalo-").unwrap_or(raw).trim())
+            .filter(|s| !s.is_empty());
+
+        if let Some(acc_id) = normalized {
+            let api = self.personal_api(acc_id).ok_or_else(|| {
+                ZaloBridgeError::new(
+                    "not_running",
+                    format!("Tài khoản Zalo '{acc_id}' chưa chạy hoặc không phải nick cá nhân"),
+                    None,
+                )
+            })?;
+            return Ok((acc_id.to_string(), api));
+        }
+
+        let mut candidates: Vec<(String, BridgeAccountApi)> = {
+            let guard = self.inner.channels.read().unwrap_or_else(|e| e.into_inner());
+            guard
+                .iter()
+                .filter_map(|(id, run)| {
+                    let personal = run.channel.as_personal()?;
+                    if personal.account().channel != ChannelKind::ZaloPersonal {
+                        return None;
+                    }
+                    let api = personal.api()?;
+                    Some((id.clone(), api))
+                })
+                .collect()
+        };
+        candidates.sort_by(|a, b| a.0.cmp(&b.0));
+        candidates.into_iter().next().ok_or_else(|| {
+            ZaloBridgeError::new(
+                "not_running",
+                "Chưa có tài khoản Zalo cá nhân nào đang chạy",
+                None,
+            )
+        })
+    }
+
+    fn push_recent_event(&self, account_id: &str, event: Value) {
+        let sanitized = sanitize_json_value(&event);
+        let mut guard = self
+            .inner
+            .recent_events
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let queue = guard.entry(account_id.to_string()).or_default();
+        queue.push_front(sanitized);
+        while queue.len() > RECENT_EVENTS_MAX {
+            queue.pop_back();
+        }
+    }
+
+    pub async fn action_catalog(&self) -> Result<Value, ZaloBridgeError> {
+        let bridge = self.resolve_bridge_client()?;
+        let catalog = bridge.list_action_catalog().await?;
+
+        let mut personal_apis: Vec<(String, BridgeAccountApi)> = {
+            let guard = self.inner.channels.read().unwrap_or_else(|e| e.into_inner());
+            guard
+                .iter()
+                .filter_map(|(id, run)| {
+                    let personal = run.channel.as_personal()?;
+                    if personal.account().channel != ChannelKind::ZaloPersonal {
+                        return None;
+                    }
+                    let api = personal.api()?;
+                    Some((id.clone(), api))
+                })
+                .collect()
+        };
+        personal_apis.sort_by(|a, b| a.0.cmp(&b.0));
+
+        let running_accounts: Vec<Value> = {
+            let accounts_guard = self.inner.accounts.read().unwrap_or_else(|e| e.into_inner());
+            personal_apis
+                .into_iter()
+                .map(|(acc_id, api)| {
+                    let ch = format!("zalo-{acc_id}");
+                    let label = accounts_guard
+                        .get(&ch)
+                        .map(|a| a.label.clone())
+                        .unwrap_or_else(|| acc_id.clone());
+                    json!({
+                        "account_id": acc_id,
+                        "channel": ch,
+                        "label": label,
+                        "own_id": api.own_id(),
+                    })
+                })
+                .collect()
+        };
+
+        let actions = catalog
+            .get("actions")
+            .cloned()
+            .unwrap_or_else(|| Value::Array(Vec::new()));
+        let categories = catalog
+            .get("categories")
+            .cloned()
+            .unwrap_or_else(|| Value::Array(Vec::new()));
+        let total = catalog
+            .get("total")
+            .and_then(Value::as_u64)
+            .unwrap_or_else(|| actions.as_array().map(|arr| arr.len() as u64).unwrap_or(0));
+
+        Ok(json!({
+            "ok": true,
+            "total": total,
+            "categories": categories,
+            "actions": actions,
+            "running_accounts": running_accounts,
+        }))
+    }
+
+    pub async fn execute_action(
+        &self,
+        account_id: Option<&str>,
+        action: &str,
+        args: &[Value],
+        proactive: bool,
+    ) -> Result<Value, ZaloBridgeError> {
+        let action_name = action.trim();
+        if action_name.is_empty() {
+            return Err(ZaloBridgeError::new(
+                "bad_request",
+                "Tên action không được để trống",
+                None,
+            ));
+        }
+        let (acc_id, api) = self.resolve_personal_api(account_id)?;
+        let res = api.call_action(action_name, args, proactive).await?;
+        Ok(json!({
+            "ok": true,
+            "account_id": acc_id,
+            "channel": format!("zalo-{acc_id}"),
+            "action": res.get("action").cloned().unwrap_or_else(|| json!(action_name)),
+            "category": res.get("category").cloned().unwrap_or(Value::Null),
+            "kind": res.get("kind").cloned().unwrap_or(Value::Null),
+            "data": res.get("data").cloned().unwrap_or(Value::Null),
+        }))
+    }
+
+    pub async fn recent_events(
+        &self,
+        account_id: Option<&str>,
+        kind: Option<&str>,
+        limit: usize,
+    ) -> Result<Value, ZaloBridgeError> {
+        let limit = limit.clamp(1, RECENT_EVENTS_MAX);
+        let kind_filter = kind.map(str::trim).filter(|s| !s.is_empty());
+        let (acc_id, api) = self.resolve_personal_api(account_id)?;
+
+        let bridge_events = match api.get_recent_events(kind_filter, limit).await {
+            Ok(items) => items,
+            Err(err) => {
+                debug!(
+                    "personal account {}: get_recent_events failed ({}: {}), falling back to local buffer",
+                    acc_id, err.kind, err.message
+                );
+                Vec::new()
+            }
+        };
+
+        let local_events: Vec<Value> = {
+            let guard = self
+                .inner
+                .recent_events
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            guard
+                .get(&acc_id)
+                .map(|queue| {
+                    queue
+                        .iter()
+                        .filter(|ev| match kind_filter {
+                            Some(expected) => event_kind(ev) == expected,
+                            None => true,
+                        })
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+
+        let events = merge_recent_events(bridge_events, local_events, kind_filter, limit);
+        Ok(json!({
+            "ok": true,
+            "account_id": acc_id,
+            "channel": format!("zalo-{acc_id}"),
+            "total": events.len(),
+            "events": events,
+        }))
     }
 
     pub fn account_meta(&self, account_id: &str) -> (String, bool) {
@@ -1392,6 +1601,24 @@ impl ZaloService {
                     .get("state")
                     .and_then(Value::as_str)
                     .unwrap_or("");
+                let ts_ms = parse_ts_ms(payload.get("ts_ms").or_else(|| payload.get("ts")))
+                    .unwrap_or_else(|| Utc::now().timestamp_millis());
+                let mut summary = Map::new();
+                summary.insert("kind".to_string(), json!("account_state"));
+                summary.insert("account_id".to_string(), json!(account_id));
+                summary.insert("ts_ms".to_string(), json!(ts_ms));
+                if let Some(seq) = payload.get("seq") {
+                    summary.insert("seq".to_string(), seq.clone());
+                }
+                summary.insert(
+                    "data".to_string(),
+                    json!({
+                        "state": state,
+                        "own_id": payload.get("own_id").cloned().unwrap_or(Value::Null),
+                        "reason": payload.get("reason").cloned().unwrap_or(Value::Null),
+                    }),
+                );
+                self.push_recent_event(account_id, Value::Object(summary));
                 if LOCKED_OUT.contains(&state) {
                     let _ = self.inner.store.set_state(account_id, Some(state)).await;
                     warn!(
@@ -1406,8 +1633,28 @@ impl ZaloService {
             }
             Some("friend_event") => {
                 if let Some(event) = payload.get("event").and_then(Value::as_object) {
+                    let ts_ms = parse_ts_ms(
+                        event
+                            .get("ts_ms")
+                            .or_else(|| event.get("ts"))
+                            .or_else(|| payload.get("ts_ms")),
+                    )
+                    .unwrap_or_else(|| Utc::now().timestamp_millis());
+                    let mut summary = Map::new();
+                    summary.insert("kind".to_string(), json!("friend_event"));
+                    summary.insert("account_id".to_string(), json!(account_id));
+                    summary.insert("ts_ms".to_string(), json!(ts_ms));
+                    if let Some(seq) = payload.get("seq").or_else(|| event.get("seq")) {
+                        summary.insert("seq".to_string(), seq.clone());
+                    }
+                    summary.insert("data".to_string(), Value::Object(event.clone()));
+                    self.push_recent_event(account_id, Value::Object(summary));
                     self.friend_event(account_id, event).await;
                 }
+            }
+            Some("realtime_event") => {
+                let normalized = normalize_realtime_event(account_id, payload);
+                self.push_recent_event(account_id, normalized);
             }
             other => {
                 debug!("bridge event {:?} for {} ignored", other, account_id);
@@ -1538,5 +1785,134 @@ fn merge_history_entries(
         let drain_count = merged.len() - GROUP_HIST_MAX;
         merged.drain(..drain_count);
     }
+    merged
+}
+
+fn normalize_realtime_event(account_id: &str, payload: &Map<String, Value>) -> Value {
+    let mut out = match payload.get("event").and_then(Value::as_object) {
+        Some(inner) => inner.clone(),
+        None => {
+            let mut map = payload.clone();
+            map.remove("type");
+            map
+        }
+    };
+    if !out.contains_key("seq") {
+        if let Some(seq) = payload.get("seq") {
+            out.insert("seq".to_string(), seq.clone());
+        }
+    }
+    let kind = first_non_empty_str(&out, &["kind", "event_kind", "event_type"]);
+    if kind.is_empty() {
+        let fallback = first_non_empty_str(payload, &["kind", "event_kind", "event_type"]);
+        out.insert(
+            "kind".to_string(),
+            Value::String(if fallback.is_empty() {
+                "realtime_event".to_string()
+            } else {
+                fallback
+            }),
+        );
+    }
+    let ts_ms = parse_ts_ms(
+        out.get("ts_ms")
+            .or_else(|| out.get("ts"))
+            .or_else(|| payload.get("ts_ms"))
+            .or_else(|| payload.get("ts")),
+    )
+    .unwrap_or_else(|| Utc::now().timestamp_millis());
+    out.insert("ts_ms".to_string(), json!(ts_ms));
+    out.entry("account_id".to_string())
+        .or_insert_with(|| Value::String(account_id.to_string()));
+    sanitize_json_value(&Value::Object(out))
+}
+
+fn event_kind(event: &Value) -> &str {
+    event
+        .as_object()
+        .and_then(|obj| {
+            obj.get("kind")
+                .or_else(|| obj.get("event_kind"))
+                .or_else(|| obj.get("type"))
+                .and_then(Value::as_str)
+        })
+        .map(str::trim)
+        .unwrap_or("")
+}
+
+fn event_ts_ms(event: &Value) -> i64 {
+    event
+        .as_object()
+        .and_then(|obj| parse_ts_ms(obj.get("ts_ms").or_else(|| obj.get("ts"))))
+        .unwrap_or(0)
+}
+
+fn event_seq_key(event: &Value) -> Option<String> {
+    let val = event.as_object()?.get("seq")?;
+    match val {
+        Value::Null => None,
+        Value::String(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        }
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn event_seq_num(event: &Value) -> i64 {
+    let Some(val) = event.as_object().and_then(|obj| obj.get("seq")) else {
+        return 0;
+    };
+    match val {
+        Value::Number(n) => n.as_i64().unwrap_or(0),
+        Value::String(s) => s.trim().parse::<i64>().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn merge_recent_events(
+    bridge_events: Vec<Value>,
+    local_events: Vec<Value>,
+    kind_filter: Option<&str>,
+    limit: usize,
+) -> Vec<Value> {
+    let mut seen_seq: HashSet<(String, String, i64)> = HashSet::new();
+    let mut seen_noseq: HashSet<(String, i64, String)> = HashSet::new();
+    let mut merged: Vec<Value> = Vec::with_capacity(bridge_events.len() + local_events.len());
+
+    for event in bridge_events.into_iter().chain(local_events.into_iter()) {
+        let ev_kind = event_kind(&event);
+        if let Some(expected) = kind_filter {
+            if ev_kind != expected {
+                continue;
+            }
+        }
+        let ts_ms = event_ts_ms(&event);
+        let is_new = if let Some(seq) = event_seq_key(&event) {
+            seen_seq.insert((seq, ev_kind.to_string(), ts_ms))
+        } else {
+            let data_sig = event
+                .as_object()
+                .and_then(|obj| obj.get("data"))
+                .map(|v| v.to_string())
+                .unwrap_or_default();
+            seen_noseq.insert((ev_kind.to_string(), ts_ms, data_sig))
+        };
+        if is_new {
+            merged.push(event);
+        }
+    }
+
+    merged.sort_by(|a, b| {
+        event_ts_ms(b)
+            .cmp(&event_ts_ms(a))
+            .then_with(|| event_seq_num(b).cmp(&event_seq_num(a)))
+    });
+    merged.truncate(limit);
     merged
 }
