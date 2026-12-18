@@ -721,10 +721,23 @@ impl PreToolHook for ChannelToolsHook {
         ctx: &HookContext,
     ) -> anyhow::Result<ToolDecision> {
         if let Some(ch_name) = ctx.channel.as_deref() {
+            if (ch_name == "zalo" || ch_name.starts_with("zalo-"))
+                && crate::connectors::zalo_actions_core::is_zalo_extended_tool(tool_name)
+            {
+                return Ok(ToolDecision::Deny {
+                    reason: format!(
+                        "the tool {tool_name} is internal-only and not permitted on external Zalo channel {ch_name}"
+                    ),
+                    hook: self.name().to_string(),
+                });
+            }
             if let Some(channel_id) = ch_name.strip_prefix(QC_CHANNEL_PREFIX) {
+                let is_extended =
+                    crate::connectors::zalo_actions_core::is_zalo_extended_tool(tool_name);
                 if tool_name == "zalo_list_groups"
                     || tool_name == "zalo_get_group_messages"
                     || tool_name == "zalo_send_group_message"
+                    || is_extended
                 {
                     let Some(store) = self.state.quick_connect() else {
                         return Ok(ToolDecision::Deny {
@@ -772,8 +785,7 @@ impl PreToolHook for ChannelToolsHook {
                                 hook: self.name().to_string(),
                             });
                         }
-                    }
-                    if tool_name == "zalo_send_group_message" {
+                    } else if tool_name == "zalo_send_group_message" {
                         let thread_id = args
                             .get("thread_id")
                             .and_then(Value::as_str)
@@ -819,6 +831,72 @@ impl PreToolHook for ChannelToolsHook {
                                 hook: self.name().to_string(),
                             });
                         }
+                    } else if tool_name == "zalo_list_capabilities"
+                        || tool_name == "zalo_recent_events"
+                    {
+                        return Ok(ToolDecision::Allow);
+                    } else if tool_name == "zalo_reminders_polls_notes" {
+                        let op = args
+                            .get("op")
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .unwrap_or_default();
+                        let thread_id = args
+                            .get("thread_id")
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .unwrap_or_default();
+                        let thread_type = args
+                            .get("thread_type")
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .unwrap_or_default()
+                            .to_ascii_lowercase();
+                        let is_group = args.get("is_group").and_then(Value::as_bool);
+                        if op == "friend_board"
+                            || is_group == Some(false)
+                            || thread_type == "user"
+                            || thread_id.is_empty()
+                        {
+                            return Ok(ToolDecision::Deny {
+                                reason: "Kênh Quick Connect chỉ được phép thao tác nhắc hẹn/bình chọn/ghi chú trên nhóm Zalo cụ thể (không hỗ trợ chat cá nhân hoặc thiếu thread_id)."
+                                    .to_string(),
+                                hook: self.name().to_string(),
+                            });
+                        }
+                        if !policy.is_group_allowed(thread_id) {
+                            store
+                                .record_event(
+                                    "zalo_action_denied",
+                                    Some(&policy.channel_id),
+                                    None,
+                                    Some(&policy.name),
+                                    None,
+                                    Some(&format!("hook denied group thread_id={thread_id}")),
+                                )
+                                .await;
+                            return Ok(ToolDecision::Deny {
+                                reason: format!(
+                                    "Kênh Quick Connect không có quyền thao tác trên nhóm Zalo '{thread_id}'."
+                                ),
+                                hook: self.name().to_string(),
+                            });
+                        }
+                    } else if is_extended
+                        || matches!(
+                            tool_name,
+                            "zalo_call_api"
+                                | "zalo_contacts_friends_labels"
+                                | "zalo_rich_messaging"
+                                | "zalo_group_admin"
+                                | "zalo_business_profile"
+                        )
+                    {
+                        return Ok(ToolDecision::Deny {
+                            reason: "Kênh Quick Connect không được phép dùng công cụ quản trị Zalo này."
+                                .to_string(),
+                            hook: self.name().to_string(),
+                        });
                     }
                 }
             } else if let Some(channel) = self.state.channel_by_name(ch_name) {

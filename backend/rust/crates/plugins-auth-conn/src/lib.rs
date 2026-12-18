@@ -1,3 +1,4 @@
+#![recursion_limit = "512"]
 //! Built-in authentication (`web`) and external connector (`connectors`) plugins
 //! for the pure-Rust CNB Agent runtime.
 

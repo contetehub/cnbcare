@@ -50,7 +50,7 @@ timeout_s = 120
 # timeout_s: longest wait for the next piece of the model's stream; a stalled stream is retried
 # reasoning: off | low | medium | high; unset keeps the provider default (DeepSeek thinks at "high", which is
 # slow). dialect: "deepseek" or "openai"; unset guesses from base_url.
-# reasoning = "off"
+reasoning = "off"
 
 [loop]
 max_steps = 6

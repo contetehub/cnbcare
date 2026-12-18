@@ -1366,6 +1366,9 @@ async fn run_chat_loop(runtime: &Arc<AppRuntime>, initial_session: Option<String
                         let turn = TurnInfo {
                             now: Utc::now(),
                             channel: Some(CLI_CHANNEL.to_string()),
+                            is_group: false,
+                            sender_name: None,
+                            account_owner_name: None,
                             trusted: None,
                         };
                         let step = StepInfo {
@@ -1564,6 +1567,8 @@ async fn run_chat_loop(runtime: &Arc<AppRuntime>, initial_session: Option<String
             channel: Some(CLI_CHANNEL.to_string()),
             conversation_id: Some(session_id.clone()),
             is_group: false,
+            sender_name: None,
+            account_owner_name: None,
             message_id: None,
             user_text: text.to_string(),
             now: Utc::now(),

@@ -1101,9 +1101,34 @@ async fn process_turn(
         texts.push(rec.text.clone());
     }
     let collected = texts.len();
-    let joined_shared = Arc::new(Mutex::new(initial_joined));
 
     let metadata_map = extract_metadata_map(&lead.metadata);
+    let (sender_name, account_owner_name) = {
+        let pick_meta = |key: &str| -> Option<String> {
+            let accept = |raw: &str| -> Option<String> {
+                let trimmed = raw.trim();
+                if trimmed.is_empty() || (key == "sender_name" && trimmed == "Người dùng") {
+                    None
+                } else {
+                    Some(trimmed.to_string())
+                }
+            };
+            if let Some(found) = metadata_map.get(key).and_then(|v| accept(v.as_str())) {
+                return Some(found);
+            }
+            for rec in &initial_joined {
+                let map = extract_metadata_map(&rec.metadata);
+                if let Some(found) = map.get(key).and_then(|v| accept(v.as_str())) {
+                    return Some(found);
+                }
+            }
+            None
+        };
+        let sender_name = pick_meta("sender_name").filter(|s| s != "Người dùng");
+        let account_owner_name = pick_meta("account_owner_name");
+        (sender_name, account_owner_name)
+    };
+    let joined_shared = Arc::new(Mutex::new(initial_joined));
     let mut reply: Option<TurnReply> = None;
     let mut error_kind = "unknown".to_string();
 
@@ -1144,6 +1169,8 @@ async fn process_turn(
             channel: Some(lead.channel.clone()),
             conversation_id: Some(lead.conversation_id.clone()),
             is_group: in_group(&metadata_map),
+            sender_name,
+            account_owner_name,
             message_id: Some(lead.external_id.clone()),
             user_text: texts.join("\n\n"),
             now: Utc::now(),

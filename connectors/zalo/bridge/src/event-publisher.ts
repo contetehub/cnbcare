@@ -28,6 +28,15 @@ export type BridgeEvent =
       type: "friend_event";
       event: { kind: FriendEventKind; thread_id: string; is_self: boolean; data: unknown };
     }
+  | {
+      type: "realtime_event";
+      event_kind: string;
+      thread_id: string;
+      is_group: boolean;
+      sender_id: string;
+      ts_ms: number;
+      data: unknown;
+    }
   | { type: "credential_updated"; credential: Credential }
   | { type: "account_state"; state: AccountStateEventState; reason: string };
 

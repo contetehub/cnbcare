@@ -53,8 +53,9 @@ pub fn to_inbound(
             THREAD_USER.to_string()
         },
     );
-    if !msg.sender_name.is_empty() {
-        metadata.insert("sender_name".to_string(), msg.sender_name.clone());
+    let trimmed_sender = msg.sender_name.trim();
+    if !trimmed_sender.is_empty() && trimmed_sender != "Người dùng" {
+        metadata.insert("sender_name".to_string(), trimmed_sender.to_string());
     }
     if let Some(first_image) = msg.image_urls.first() {
         metadata.insert("image_url".to_string(), first_image.clone());

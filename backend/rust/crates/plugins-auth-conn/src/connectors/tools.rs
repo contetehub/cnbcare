@@ -44,7 +44,7 @@ fn check_caller_allowed(ctx: &ToolContext) -> Result<(), ToolOutput> {
 }
 
 /// Picks an active channel registered under the `"zalo"` connector (preferring one that is listening).
-fn pick_zalo_channel(state: &ConnectorsState) -> Option<Arc<ConnectorChannel>> {
+pub(crate) fn pick_zalo_channel(state: &ConnectorsState) -> Option<Arc<ConnectorChannel>> {
     let channels = state.channels_for_connector(ZALO_CONNECTOR);
     channels
         .iter()
@@ -1691,9 +1691,13 @@ impl ToolHandler for ZaloGetGroupMessagesTool {
 
 /// Returns all agent tools provided by the `connectors` plugin.
 pub fn connector_tools(state: Arc<ConnectorsState>) -> Vec<Arc<dyn ToolHandler>> {
-    vec![
+    let mut out: Vec<Arc<dyn ToolHandler>> = vec![
         Arc::new(ZaloListGroupsTool::new(state.clone())),
         Arc::new(ZaloGetGroupMessagesTool::new(state.clone())),
-        Arc::new(ZaloSendGroupMessageTool::new(state)),
-    ]
+        Arc::new(ZaloSendGroupMessageTool::new(state.clone())),
+    ];
+    out.extend(super::zalo_actions_core::core_action_tools(state.clone()));
+    out.extend(super::zalo_actions_social::social_action_tools(state.clone()));
+    out.extend(super::zalo_actions_admin::admin_action_tools(state));
+    out
 }

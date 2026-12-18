@@ -15,6 +15,7 @@ import type { AppDeps } from "./deps.js";
 import { fail, type AppEnv } from "./http.js";
 import { createLogger } from "./logger.js";
 import { accountRoutes } from "./routes-accounts.js";
+import { actionRoutes } from "./routes-actions.js";
 import { directoryRoutes } from "./routes-directory.js";
 import { messagingRoutes } from "./routes-messaging.js";
 
@@ -66,5 +67,6 @@ export function createApp(
   app.route("/v1", accountRoutes(deps));
   app.route("/v1", messagingRoutes(deps));
   app.route("/v1", directoryRoutes(deps));
+  app.route("/v1", actionRoutes(deps));
   return app;
 }

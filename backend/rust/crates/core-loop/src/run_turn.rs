@@ -239,6 +239,9 @@ impl<'a> TurnExecution<'a> {
         let turn_info = TurnInfo {
             now: input.now,
             channel: input.channel.clone(),
+            is_group: input.is_group,
+            sender_name: input.sender_name.clone(),
+            account_owner_name: input.account_owner_name.clone(),
             trusted: input.trusted.clone(),
         };
 

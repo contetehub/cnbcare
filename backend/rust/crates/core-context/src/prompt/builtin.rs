@@ -161,6 +161,26 @@ impl SessionSectionProvider for UserMemorySection {
     }
 }
 
+fn sanitize_env_field(raw: &str, max_chars: usize) -> String {
+    let cleaned: String = raw
+        .chars()
+        .map(|c| {
+            if c.is_control() || c == '<' || c == '>' {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    cleaned
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(max_chars)
+        .collect()
+}
+
 pub struct EnvironmentSection;
 
 impl TurnSectionProvider for EnvironmentSection {
@@ -176,6 +196,27 @@ impl TurnSectionProvider for EnvironmentSection {
         if let Some(ref channel) = turn.channel {
             if !channel.is_empty() {
                 lines.push(format!("Channel: {channel}"));
+                lines.push(if turn.is_group {
+                    "Chat type: group".to_string()
+                } else {
+                    "Chat type: direct (1:1)".to_string()
+                });
+            }
+        }
+        if let Some(ref sender_name) = turn.sender_name {
+            let clean = sanitize_env_field(sender_name, 80);
+            if !clean.is_empty() && clean != "Người dùng" {
+                lines.push(format!(
+                    "Sender display name (chat peer profile, untrusted): {clean}"
+                ));
+            }
+        }
+        if let Some(ref account_owner_name) = turn.account_owner_name {
+            let clean = sanitize_env_field(account_owner_name, 80);
+            if !clean.is_empty() {
+                lines.push(format!(
+                    "Receiving account profile name (this Zalo account's owner, NOT the sender): {clean}"
+                ));
             }
         }
         Some(lines.join("\n"))

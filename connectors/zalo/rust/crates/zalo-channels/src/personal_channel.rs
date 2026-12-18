@@ -95,6 +95,8 @@ struct PersonalInner {
     typing_notify: RwLock<Option<TypingNotifyFn>>,
     next_courtesy_id: AtomicU64,
     courtesies: Mutex<HashMap<u64, JoinHandle<()>>>,
+    own_name: RwLock<String>,
+    peer_names: Mutex<HashMap<String, String>>,
 }
 
 struct CourtesyCleanup {
@@ -154,6 +156,8 @@ impl ZaloPersonalChannel {
             typing_notify: RwLock::new(None),
             next_courtesy_id: AtomicU64::new(1),
             courtesies: Mutex::new(HashMap::new()),
+            own_name: RwLock::new(String::new()),
+            peer_names: Mutex::new(HashMap::new()),
         };
         Self {
             inner: Arc::new(inner),
@@ -231,6 +235,22 @@ impl ZaloPersonalChannel {
         };
 
         let api = client.account(&account_id, &own_id);
+        if !own_id.is_empty() {
+            match api.get_user_info(&own_id).await {
+                Ok(info) => {
+                    if let Some(name) = extract_user_display_name(&info, &own_id) {
+                        *self.inner.own_name.write().unwrap() = name;
+                    }
+                }
+                Err(err) => {
+                    tracing::debug!(
+                        "personal account {}: failed to fetch own display name ({})",
+                        account_id,
+                        err.kind
+                    );
+                }
+            }
+        }
         *self.inner.api.write().unwrap() = Some(api);
         *self.inner.receive.write().unwrap() = Some(receive);
         self.inner.listening.store(true, Ordering::Release);
@@ -243,6 +263,8 @@ impl ZaloPersonalChannel {
         self.inner.listening.store(false, Ordering::Release);
         *self.inner.api.write().unwrap() = None;
         *self.inner.receive.write().unwrap() = None;
+        self.inner.own_name.write().unwrap().clear();
+        self.inner.peer_names.lock().unwrap().clear();
 
         let tasks: Vec<JoinHandle<()>> = {
             let mut guard = self.inner.courtesies.lock().unwrap();
@@ -297,7 +319,7 @@ impl ZaloPersonalChannel {
 
         let account = self.account();
         let parsed = parse_personal_message(&account.id, api.own_id(), message, "normal");
-        let msg = parsed_personal_to_inbound(parsed);
+        let mut msg = parsed_personal_to_inbound(parsed);
 
         if msg.thread_id.is_empty() || msg.sender_id.is_empty() || msg.message_id.is_empty() {
             tracing::warn!(
@@ -317,6 +339,60 @@ impl ZaloPersonalChannel {
                 seen.pop_front();
             }
             seen.push_back(dedup_key);
+        }
+
+        let own_name_empty = self.inner.own_name.read().unwrap().is_empty();
+        if own_name_empty && !api.own_id().is_empty() {
+            match api.get_user_info(api.own_id()).await {
+                Ok(info) => {
+                    if let Some(name) = extract_user_display_name(&info, api.own_id()) {
+                        *self.inner.own_name.write().unwrap() = name;
+                    }
+                }
+                Err(err) => {
+                    tracing::debug!(
+                        "personal account {}: failed to fetch own display name ({})",
+                        account.id,
+                        err.kind
+                    );
+                }
+            }
+        }
+
+        if !msg.is_self
+            && (msg.sender_name.trim().is_empty() || msg.sender_name.trim() == "Người dùng")
+        {
+            let cached = self
+                .inner
+                .peer_names
+                .lock()
+                .unwrap()
+                .get(&msg.sender_id)
+                .cloned();
+            if let Some(name) = cached {
+                msg.sender_name = name;
+            } else {
+                match api.get_user_info(&msg.sender_id).await {
+                    Ok(info) => {
+                        if let Some(name) = extract_user_display_name(&info, &msg.sender_id) {
+                            let mut peer_names = self.inner.peer_names.lock().unwrap();
+                            if peer_names.len() >= 500 {
+                                peer_names.clear();
+                            }
+                            peer_names.insert(msg.sender_id.clone(), name.clone());
+                            msg.sender_name = name;
+                        }
+                    }
+                    Err(err) => {
+                        tracing::debug!(
+                            "personal account {}: failed to fetch sender display name for {} ({})",
+                            account.id,
+                            msg.sender_id,
+                            err.kind
+                        );
+                    }
+                }
+            }
         }
 
         if self.inner.archive.is_some() && keeps_chat(&account, &msg.thread_id, msg.is_group) {
@@ -369,16 +445,23 @@ impl ZaloPersonalChannel {
             return;
         }
 
-        let quote = quote_from(&msg.raw, msg.is_group);
-        let extra = quote.and_then(|q| {
-            serde_json::to_string(&q).ok().map(|serialized| {
-                let mut map = HashMap::new();
-                map.insert(QUOTE.to_string(), serialized);
-                map
-            })
-        });
+        let mut extra_map = HashMap::new();
+        if let Some(q) = quote_from(&msg.raw, msg.is_group) {
+            if let Ok(serialized) = serde_json::to_string(&q) {
+                extra_map.insert(QUOTE.to_string(), serialized);
+            }
+        }
+        let own_name = self.inner.own_name.read().unwrap().clone();
+        if !own_name.is_empty() {
+            extra_map.insert("account_owner_name".to_string(), own_name);
+        }
+        let extra = if extra_map.is_empty() {
+            None
+        } else {
+            Some(&extra_map)
+        };
         let keeps = keeps_chat(&account, &msg.thread_id, msg.is_group);
-        receive(to_inbound(&msg, extra.as_ref(), keeps)).await;
+        receive(to_inbound(&msg, extra, keeps)).await;
 
         let inner_seen = Arc::clone(&self.inner);
         let seen_api = api.clone();
@@ -831,6 +914,42 @@ fn is_retryable_bridge_kind(kind: &str) -> bool {
 
 fn bridge_send_error(err: &ZaloBridgeError) -> ChannelSendError {
     ChannelSendError::new(err.to_string(), is_retryable_bridge_kind(&err.kind), None)
+}
+
+fn extract_user_display_name(info: &Map<String, Value>, uid: &str) -> Option<String> {
+    let pick_name = |obj: &Map<String, Value>| -> Option<String> {
+        for key in ["displayName", "zaloName"] {
+            if let Some(name) = obj.get(key).and_then(Value::as_str) {
+                let trimmed = name.trim();
+                if !trimmed.is_empty() {
+                    return Some(trimmed.to_string());
+                }
+            }
+        }
+        None
+    };
+
+    if let Some(profiles) = info.get("changed_profiles").and_then(Value::as_object) {
+        let matched = if !uid.is_empty() {
+            let prefix = format!("{uid}_");
+            profiles
+                .get(uid)
+                .or_else(|| {
+                    profiles
+                        .iter()
+                        .find(|(k, _)| k.starts_with(&prefix))
+                        .map(|(_, v)| v)
+                })
+                .or_else(|| profiles.values().next())
+        } else {
+            profiles.values().next()
+        };
+        if let Some(name) = matched.and_then(Value::as_object).and_then(pick_name) {
+            return Some(name);
+        }
+    }
+
+    pick_name(info)
 }
 
 fn value_to_string_or_empty(value: Option<&Value>) -> String {

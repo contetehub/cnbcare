@@ -18,6 +18,7 @@ import type { ListenerPort } from "./zalo-types.js";
 export type RawMessageHandler = (rawMessage: unknown) => Promise<void> | void;
 export type FriendEventHandler = (event: FriendEvent) => Promise<void> | void;
 export type TypingHandler = (typing: Typing) => Promise<void> | void;
+export type RealtimeEventHandler = (kind: string, payload: unknown) => Promise<void> | void;
 
 /** Trần jitter cộng vào backoff để nhiều account không reconnect đồng loạt */
 const JITTER_MS = 1_000;
@@ -40,6 +41,8 @@ export type ListenerOptions = {
   onTyping?: TypingHandler;
   /** Catch-up messages emitted by zca-js' `old_messages` event. */
   onOldMessages?: (messages: unknown[]) => Promise<void> | void;
+  /** Additional realtime events emitted by zca-js (reaction, undo, group_event, receipts, upload_attachment). */
+  onRealtimeEvent?: RealtimeEventHandler;
   keHoach?: KeHoachKetNoiLai;
   now?: () => number;
   /** In [0, 1); jitter = floor(random() * JITTER_MS). */
@@ -215,6 +218,51 @@ export function startListener(
         log.error(errorInfo(err), "Lỗi xử lý typing"),
       );
     });
+  }
+
+  const onRealtimeEvent = options.onRealtimeEvent;
+  if (onRealtimeEvent && typeof api.listener.on === "function") {
+    const dispatchRealtime = (kind: string, payload: unknown): void => {
+      Promise.resolve(onRealtimeEvent(kind, payload)).catch((err: unknown) =>
+        log.error({ kind, ...errorInfo(err) }, "Lỗi xử lý realtime event"),
+      );
+    };
+
+    const registerRealtime = (kind: string, registerFn: () => unknown): void => {
+      try {
+        registerFn();
+      } catch (err) {
+        log.warn({ kind, ...errorInfo(err) }, "Không đăng ký được listener realtime event");
+      }
+    };
+
+    registerRealtime("reaction", () =>
+      api.listener.on("reaction", (payload) => dispatchRealtime("reaction", payload)),
+    );
+    registerRealtime("old_reactions", () =>
+      api.listener.on("old_reactions", (reactions, isGroup) =>
+        dispatchRealtime("old_reactions", { reactions, isGroup }),
+      ),
+    );
+    registerRealtime("undo", () =>
+      api.listener.on("undo", (payload) => dispatchRealtime("undo", payload)),
+    );
+    registerRealtime("group_event", () =>
+      api.listener.on("group_event", (payload) => dispatchRealtime("group_event", payload)),
+    );
+    registerRealtime("seen_messages", () =>
+      api.listener.on("seen_messages", (payload) => dispatchRealtime("seen_messages", payload)),
+    );
+    registerRealtime("delivered_messages", () =>
+      api.listener.on("delivered_messages", (payload) =>
+        dispatchRealtime("delivered_messages", payload),
+      ),
+    );
+    registerRealtime("upload_attachment", () =>
+      api.listener.on("upload_attachment", (payload) =>
+        dispatchRealtime("upload_attachment", payload),
+      ),
+    );
   }
 
   api.listener.onConnected(() => {
