@@ -7,6 +7,7 @@ pub mod inbound;
 pub mod models;
 pub mod oa;
 pub mod reaction_icons;
+pub mod shared_media;
 
 pub use access::{keeps_chat, should_respond, FilterDecision};
 pub use channels::{
@@ -26,4 +27,7 @@ pub use models::{
 pub use oa::OA_NOT_AVAILABLE;
 pub use reaction_icons::{
     is_reaction_icon_key, reaction_icons_ordered, to_zalo_reaction, ReactionIcon, REACTION_ICONS,
+};
+pub use shared_media::{
+    resolve_shared_media_path, write_shared_media_bytes, ResolvedSharedFile, MAX_SHARED_MEDIA_BYTES,
 };

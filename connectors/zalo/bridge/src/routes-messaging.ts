@@ -8,6 +8,8 @@
  * breaker (blocked), per-minute ceiling, per-day proactive ceiling. Only `send` is a send; typing,
  * receipts and reactions are not gated by the ceilings.
  */
+import fs from "node:fs";
+import path from "node:path";
 import { Hono } from "hono";
 import type { AttachmentSource } from "zca-js";
 import type { AccountManager, ManagedAccount } from "./account-registry.js";
@@ -17,6 +19,7 @@ import { readImageDimensions } from "./image-dimensions.js";
 import { createLogger, errorInfo } from "./logger.js";
 import { toZaloReaction } from "./reaction-icons.js";
 import {
+  MAX_ATTACHMENT_FILE_BYTES,
   accountIdSchema,
   deliveredBodySchema,
   reactionBodySchema,
@@ -92,7 +95,7 @@ async function guardedSend(
 }
 
 export function messagingRoutes(deps: AppDeps): Hono<AppEnv> {
-  const { accounts, killSwitch } = deps;
+  const { accounts, killSwitch, config } = deps;
   const gates: Gates = { accounts, killSwitch };
   const app = new Hono<AppEnv>();
 
@@ -122,7 +125,47 @@ export function messagingRoutes(deps: AppDeps): Hono<AppEnv> {
     if (body.data.attachments && body.data.attachments.length > 0) {
       attachments = [];
       for (const att of body.data.attachments) {
-        const buf = Buffer.from(att.data_base64, "base64");
+        let buf: Buffer;
+        if (att.file_path) {
+          if (att.file_path.includes("\0")) {
+            return fail("bad_request", "invalid attachment file_path");
+          }
+          await fs.promises.mkdir(config.sharedMediaDir, { recursive: true });
+          const realRoot = await fs.promises.realpath(config.sharedMediaDir);
+          const candidate = path.isAbsolute(att.file_path)
+            ? path.resolve(att.file_path)
+            : path.resolve(realRoot, att.file_path);
+          let realTarget: string;
+          try {
+            realTarget = await fs.promises.realpath(candidate);
+          } catch {
+            return fail("bad_request", "attachment file not found");
+          }
+          const isInsideRoot =
+            realTarget !== realRoot && realTarget.startsWith(realRoot + path.sep);
+          if (!isInsideRoot) {
+            return fail("bad_request", "attachment file_path outside shared_media_dir");
+          }
+          const st = await fs.promises.stat(realTarget);
+          if (!st.isFile()) {
+            return fail("bad_request", "attachment file_path is not a file");
+          }
+          if (st.size <= 0) {
+            return fail("bad_request", "empty attachment");
+          }
+          if (st.size > MAX_ATTACHMENT_FILE_BYTES) {
+            return fail("bad_request", "attachment file exceeds 50MB limit");
+          }
+          buf = await fs.promises.readFile(realTarget);
+          if (buf.length > MAX_ATTACHMENT_FILE_BYTES) {
+            return fail("bad_request", "attachment file exceeds 50MB limit");
+          }
+        } else {
+          if (!att.data_base64) {
+            return fail("bad_request", "missing attachment data");
+          }
+          buf = Buffer.from(att.data_base64, "base64");
+        }
         if (buf.length === 0) {
           return fail("bad_request", "empty attachment");
         }

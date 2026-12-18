@@ -18,6 +18,7 @@ use serde_json::{json, Map, Value};
 use tokio::sync::Notify;
 use tracing::{debug, error, warn};
 use zalo_bridge_api::ZaloBridgeError;
+use zalo_channels::Channel;
 use zalo_crypto_store::{verify_connector, Config, Store, MAX_LIST};
 use zalo_domain::{split_reply, OutboundMessage, PROACTIVE, THREAD_GROUP};
 
@@ -137,15 +138,32 @@ impl GroupMessagesBody {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct OutboundAttachment {
+    #[serde(default)]
     pub filename: String,
-    pub data_base64: String,
+    #[serde(default)]
+    pub data_base64: Option<String>,
+    #[serde(default)]
+    pub file_path: Option<String>,
     #[serde(default)]
     pub mime_type: Option<String>,
 }
 
 impl OutboundAttachment {
     fn validate(&self) -> bool {
-        (1..=255).contains(&self.filename.chars().count()) && !self.data_base64.is_empty()
+        let filename_len = self.filename.chars().count();
+        if let Some(fp) = self
+            .file_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return fp.chars().count() <= 1024 && filename_len <= 255;
+        }
+        let has_base64 = self
+            .data_base64
+            .as_deref()
+            .is_some_and(|b64| !b64.trim().is_empty());
+        has_base64 && (1..=255).contains(&filename_len)
     }
 }
 
@@ -673,14 +691,14 @@ impl Sender {
                 None,
             );
         };
-        let Some(personal) = channel.as_personal() else {
+        if matches!(channel, Channel::Bot(_)) {
             return failure(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "bot channels cannot send attachments",
                 false,
                 None,
             );
-        };
+        }
 
         let lock_guard = self.delivery_lock(&body.delivery_id);
         let response = {
@@ -721,64 +739,114 @@ impl Sender {
                 }
             }
 
-            let payload_attachments: Vec<Value> = body
-                .attachments
-                .iter()
-                .map(|item| {
+            let mut payload_attachments = Vec::with_capacity(body.attachments.len());
+            for item in &body.attachments {
+                if let Some(fp) = item.file_path.as_deref().filter(|s| !s.trim().is_empty()) {
+                    let resolved = match zalo_domain::resolve_shared_media_path(
+                        &self.inner.config.shared_media_dir,
+                        fp.trim(),
+                        (!item.filename.trim().is_empty()).then_some(item.filename.trim()),
+                        item.mime_type.as_deref(),
+                    ) {
+                        Ok(resolved) => resolved,
+                        Err(err) => {
+                            return failure(
+                                StatusCode::UNPROCESSABLE_ENTITY,
+                                &err.to_string(),
+                                false,
+                                None,
+                            );
+                        }
+                    };
+                    payload_attachments.push(json!({
+                        "filename": resolved.filename,
+                        "file_path": resolved.rel_path,
+                        "mime_type": resolved.mime_type,
+                    }));
+                } else {
+                    let Some(data_base64) = item
+                        .data_base64
+                        .as_deref()
+                        .filter(|s| !s.trim().is_empty())
+                    else {
+                        return failure(
+                            StatusCode::UNPROCESSABLE_ENTITY,
+                            "attachment requires data_base64 or file_path",
+                            false,
+                            None,
+                        );
+                    };
                     let mut map = Map::new();
                     map.insert("filename".to_string(), Value::String(item.filename.clone()));
                     map.insert(
                         "data_base64".to_string(),
-                        Value::String(item.data_base64.clone()),
+                        Value::String(data_base64.to_string()),
                     );
                     if let Some(ref mime) = item.mime_type {
                         if !mime.is_empty() {
                             map.insert("mime_type".to_string(), Value::String(mime.clone()));
                         }
                     }
-                    Value::Object(map)
-                })
-                .collect();
+                    payload_attachments.push(Value::Object(map));
+                }
+            }
 
-            let is_group = body
-                .metadata
-                .get("thread_type")
-                .map(String::as_str)
-                == Some(THREAD_GROUP)
-                || matches!(
-                    body.metadata
-                        .get("is_group")
-                        .map(|s| s.to_ascii_lowercase())
-                        .as_deref(),
-                    Some("1" | "true")
-                );
-            let proactive = !matches!(
-                body.metadata
-                    .get(PROACTIVE)
-                    .map(|s| s.to_ascii_lowercase())
-                    .as_deref(),
-                Some("0" | "false")
-            );
-            let tag_all = matches!(
-                body.metadata
-                    .get("tag_all")
-                    .map(|s| s.to_ascii_lowercase())
-                    .as_deref(),
-                Some("1" | "true")
-            );
+            let send_result = match &channel {
+                Channel::Personal(personal) => {
+                    let is_group = body
+                        .metadata
+                        .get("thread_type")
+                        .map(String::as_str)
+                        == Some(THREAD_GROUP)
+                        || matches!(
+                            body.metadata
+                                .get("is_group")
+                                .map(|s| s.to_ascii_lowercase())
+                                .as_deref(),
+                            Some("1" | "true")
+                        );
+                    let proactive = !matches!(
+                        body.metadata
+                            .get(PROACTIVE)
+                            .map(|s| s.to_ascii_lowercase())
+                            .as_deref(),
+                        Some("0" | "false")
+                    );
+                    let tag_all = matches!(
+                        body.metadata
+                            .get("tag_all")
+                            .map(|s| s.to_ascii_lowercase())
+                            .as_deref(),
+                        Some("1" | "true")
+                    );
+                    personal
+                        .send_attachments(
+                            &body.conversation_id,
+                            &body.text,
+                            &payload_attachments,
+                            is_group,
+                            proactive,
+                            tag_all,
+                        )
+                        .await
+                        .map(|ans| ans.get("msg_id").cloned().unwrap_or(Value::Null))
+                }
+                Channel::Oa(oa) => oa
+                    .send_attachments(&body.conversation_id, &body.text, &payload_attachments)
+                    .await
+                    .map(|ans| ans.get("msg_id").cloned().unwrap_or(Value::Null)),
+                Channel::Bot(_) => {
+                    return failure(
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        "bot channels cannot send attachments",
+                        false,
+                        None,
+                    );
+                }
+            };
 
-            let answer = match personal
-                .send_attachments(
-                    &body.conversation_id,
-                    &body.text,
-                    &payload_attachments,
-                    is_group,
-                    proactive,
-                    tag_all,
-                )
-                .await
-            {
-                Ok(ans) => ans,
+            let msg_id = match send_result {
+                Ok(id) => id,
                 Err(err) => {
                     let status_code = if err.retryable {
                         StatusCode::SERVICE_UNAVAILABLE
@@ -788,8 +856,6 @@ impl Sender {
                     return failure(status_code, &err.message, err.retryable, err.retry_after_s);
                 }
             };
-
-            let msg_id = answer.get("msg_id").cloned().unwrap_or(Value::Null);
             let _ = self
                 .inner
                 .store

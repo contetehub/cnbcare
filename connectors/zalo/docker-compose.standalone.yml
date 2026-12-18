@@ -1,0 +1,28 @@
+services:
+  zalo:
+    build: .
+    ports:
+      - "127.0.0.1:${ZALO_PORT:-8089}:8089"
+    environment:
+      ZALO_HEADLESS: "${ZALO_HEADLESS:-true}"
+      ZALO_SECRET_KEY: "${ZALO_SECRET_KEY:?Set ZALO_SECRET_KEY}"
+      ZALO_INTERNAL_SECRET: "${ZALO_INTERNAL_SECRET:?Set ZALO_INTERNAL_SECRET (>=16 chars)}"
+      ZALO_DATA_DIR: "/data"
+      ZALO_SHARED_MEDIA_DIR: "/data/shared_media"
+      PUBLIC_URL: "${PUBLIC_URL:-}"
+      AGENT_URL: "${AGENT_URL:-http://127.0.0.1:8088}"
+      CALLBACK_URL: "${CALLBACK_URL:-http://127.0.0.1:8089}"
+      CONNECTOR_KEY: "${CONNECTOR_KEY:-}"
+    volumes:
+      - zalo_standalone_data:/data
+      - "${ZALO_HOST_SHARED_MEDIA:-./shared_media}:/data/shared_media"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "zalo-connector", "healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+volumes:
+  zalo_standalone_data: {}

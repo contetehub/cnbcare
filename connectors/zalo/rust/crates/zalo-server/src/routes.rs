@@ -30,7 +30,6 @@ use zalo_domain::{
     AccountConfig, AccountCreate, AccountOut, AccountUpdate, BotTokenSet, ChannelKind, ContactOut,
     FriendDecision, FriendOut, FriendRequestOut, GroupMetaUpdate, GroupOut, MediaContentOut,
     MediaItemOut, MediaStatsOut, OaKeysSet, QrLoginState, QrLoginStatus, ReactionIconOut,
-    OA_NOT_AVAILABLE,
 };
 use zalo_persistence::AccountStoreError;
 
@@ -178,8 +177,8 @@ async fn account_out(
             "Zalo đã đăng xuất hoặc khóa tài khoản này - quét lại mã QR.".to_string(),
         );
     }
-    if warning.is_none() && account.channel == ChannelKind::ZaloOa {
-        warning = Some(OA_NOT_AVAILABLE.to_string());
+    if warning.is_none() {
+        warning = service.start_error(&account.id);
     }
     let has_credentials = service
         .store()
@@ -383,13 +382,16 @@ async fn set_oa_keys(
             "Chỉ tài khoản Zalo OA mới nhận khóa OA",
         ));
     }
-    let serialized = serde_json::to_string(&normalized)
+    let creds = zalo_oa_api::OaStoredCredentials::from_oa_keys(&normalized, now_unix_secs())
+        .map_err(ApiError::unprocessable)?;
+    let serialized = serde_json::to_string(&creds)
         .map_err(|err| ApiError::internal(format!("failed to serialize OA keys: {err}")))?;
     service
         .store()
         .set_secret(&account_id, Some(&serialized))
         .await
         .map_err(ApiError::internal)?;
+    service.sync().await;
     Ok(Json(account_out(&service, account, None).await?))
 }
 
@@ -965,6 +967,31 @@ async fn bot_webhook(
     Ok(Json(json!({ "ok": true })))
 }
 
+async fn oa_webhook(
+    State(service): State<ZaloService>,
+    Path(account_id): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    let Some(channel) = service.oa_channel(&account_id) else {
+        return Err(ApiError::unauthorized(HOOK_REFUSED));
+    };
+    let payload: Value = serde_json::from_slice(&body)
+        .map_err(|_| ApiError::bad_request("Nội dung webhook không hợp lệ"))?;
+    let Some(ts) = zalo_oa_api::extract_oa_webhook_timestamp(&payload) else {
+        return Err(ApiError::unauthorized(HOOK_REFUSED));
+    };
+    if !channel.verify_webhook(&headers, &body, &ts) {
+        return Err(ApiError::unauthorized(HOOK_REFUSED));
+    }
+    service.record_oa_event(&account_id, payload.clone());
+    channel
+        .handle_webhook(&payload)
+        .await
+        .map_err(ApiError::bad_request)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
 async fn bridge_events(
     State(service): State<ZaloService>,
     Path(account_id): Path<String>,
@@ -990,6 +1017,7 @@ async fn bridge_events(
 pub fn hook_routes(service: ZaloService) -> Router {
     Router::new()
         .route("/bot/:account_id", post(bot_webhook))
+        .route("/oa/:account_id", post(oa_webhook))
         .route("/webhooks/zalo-bridge/:account_id", post(bridge_events))
         .with_state(service)
 }

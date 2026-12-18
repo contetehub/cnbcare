@@ -15,6 +15,7 @@ pub struct Config {
     pub connector_key: String,
     pub secret_key: String,
     pub data_dir: PathBuf,
+    pub shared_media_dir: PathBuf,
     pub bridge_dir: PathBuf,
     pub ui_dir: PathBuf,
     pub public_url: String,
@@ -22,6 +23,8 @@ pub struct Config {
     pub poll_timeout_s: u64,
     pub port: u16,
     pub part_pause_s: (f64, f64),
+    pub headless: bool,
+    pub internal_secret: Option<String>,
 }
 
 impl Config {
@@ -90,6 +93,32 @@ impl Config {
         let rich_raw = read("RICH_TEXT", "true").to_ascii_lowercase();
         let rich_text = !matches!(rich_raw.as_str(), "0" | "false" | "no" | "off");
 
+        let data_dir = PathBuf::from(read("ZALO_DATA_DIR", "/data"));
+        let shared_media_raw = read("ZALO_SHARED_MEDIA_DIR", "");
+        let shared_media_dir = if shared_media_raw.is_empty() {
+            data_dir.join("shared_media")
+        } else {
+            PathBuf::from(shared_media_raw)
+        };
+
+        let headless_raw = read("ZALO_HEADLESS", "false").to_ascii_lowercase();
+        let headless = match headless_raw.as_str() {
+            "1" | "true" | "yes" | "on" => true,
+            "" | "0" | "false" | "no" | "off" => false,
+            _ => return Err(ConfigError("ZALO_HEADLESS must be true or false".into())),
+        };
+
+        let internal_secret_raw = read("ZALO_INTERNAL_SECRET", "");
+        let internal_secret = if internal_secret_raw.is_empty() {
+            None
+        } else if internal_secret_raw.len() < 16 {
+            return Err(ConfigError(
+                "ZALO_INTERNAL_SECRET must be at least 16 characters when set".into(),
+            ));
+        } else {
+            Some(internal_secret_raw)
+        };
+
         Ok(Self {
             agent_url: read("AGENT_URL", "http://agent:8088")
                 .trim_end_matches('/')
@@ -100,7 +129,8 @@ impl Config {
             connector_name,
             connector_key: read("CONNECTOR_KEY", ""),
             secret_key,
-            data_dir: PathBuf::from(read("ZALO_DATA_DIR", "/data")),
+            data_dir,
+            shared_media_dir,
             bridge_dir: PathBuf::from(read("ZALO_BRIDGE_DIR", "/app/bridge")),
             ui_dir: PathBuf::from(read("ZALO_UI_DIR", "/app/ui/dist")),
             public_url: read("PUBLIC_URL", "").trim_end_matches('/').to_string(),
@@ -108,6 +138,8 @@ impl Config {
             poll_timeout_s,
             port,
             part_pause_s: (low, high),
+            headless,
+            internal_secret,
         })
     }
 }

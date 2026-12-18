@@ -128,6 +128,7 @@ export function AccountDrawer({
   const peopleItems = personItems(people, account?.allowlist.user_ids ?? [], friends);
   const groupItemsOf = (listed: readonly string[]) => groupItems(groups, listed);
   const unknownTools = form.disabledTools.filter((t) => !tools.includes(t));
+  const oaId = account?.id ?? created ?? form.id.trim();
 
   return (
     <Drawer
@@ -204,6 +205,11 @@ export function AccountDrawer({
             </ui.Field>
           ))}
           <p className="text-label text-ink-soft">{CHANNEL_HINT.zalo_oa}</p>
+          {oaId && (
+            <p className="font-mono text-label text-ink-soft select-all break-all">
+              Webhook URL: /v1/hooks/zalo/oa/{oaId}
+            </p>
+          )}
         </Section>
       )}
 

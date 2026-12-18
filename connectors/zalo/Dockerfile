@@ -52,15 +52,16 @@ FROM debian:bookworm-slim AS runtime
 
 ENV ZALO_BRIDGE_DIR=/app/bridge \
     ZALO_UI_DIR=/app/ui/dist \
-    ZALO_DATA_DIR=/data
+    ZALO_DATA_DIR=/data \
+    ZALO_SHARED_MEDIA_DIR=/data/shared_media
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libssl3 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 zalo \
     && useradd --system --uid 10001 --gid zalo --home-dir /home/zalo --create-home --shell /usr/sbin/nologin zalo \
-    && mkdir -p /data \
-    && chown zalo:zalo /data
+    && mkdir -p /data /data/shared_media \
+    && chown -R zalo:zalo /data
 
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 COPY --from=builder /usr/local/bin/zalo-connector /usr/local/bin/zalo-connector
