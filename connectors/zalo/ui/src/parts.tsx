@@ -18,11 +18,17 @@ function useEscape(onClose: () => void) {
 
 export function Drawer({
   title,
+  subtitle,
+  tabs,
+  wide = false,
   onClose,
   footer,
   children,
 }: {
   title: string;
+  subtitle?: ReactNode;
+  tabs?: ReactNode;
+  wide?: boolean;
   onClose: () => void;
   footer: ReactNode;
   children: ReactNode;
@@ -33,13 +39,23 @@ export function Drawer({
       className="fixed inset-0 z-50 flex justify-end bg-ink/25"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div role="dialog" aria-modal="true" aria-label={title} className="flex h-full w-full max-w-md flex-col border-l border-line bg-surface">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={`flex h-full w-full flex-col border-l border-line bg-surface shadow-pop ${wide ? "max-w-2xl" : "max-w-md"}`}
+        style={wide ? { maxWidth: "42rem" } : undefined}
+      >
         <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
-          <h2 className="min-w-0 text-section font-bold break-words text-heading">{title}</h2>
+          <div className="min-w-0">
+            <h2 className="text-section font-bold break-words text-heading">{title}</h2>
+            {subtitle && <p className="mt-0.5 text-label text-ink-soft">{subtitle}</p>}
+          </div>
           <ui.Button variant="secondary" onClick={onClose}>
             Đóng
           </ui.Button>
         </div>
+        {tabs && <div className="border-b border-line bg-canvas px-5 py-2.5">{tabs}</div>}
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">{children}</div>
         <div className="border-t border-line px-5 py-4">{footer}</div>
       </div>

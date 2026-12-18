@@ -21,6 +21,7 @@ FROM oven/bun:1-alpine AS builder
 WORKDIR /app/frontend
 COPY --from=deps /app/frontend/node_modules ./node_modules
 COPY backend/apps/agent/plugins /app/backend/apps/agent/plugins
+COPY connectors/zalo/ui/src /app/connectors/zalo/ui/src
 # the OpenAPI file is the input of `bun run gen:types` (kept committed, so a build does not regenerate it)
 COPY frontend/ ./
 RUN mkdir -p public && bun run build

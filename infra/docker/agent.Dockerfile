@@ -26,6 +26,7 @@ COPY backend/apps/agent/plugins/skills/ui skills/ui
 COPY backend/apps/agent/plugins/conversations/ui conversations/ui
 COPY backend/apps/agent/plugins/jev/ui jev/ui
 COPY backend/apps/agent/plugins/connectors/ui connectors/ui
+COPY connectors/zalo/ui/src zalo-connector/ui/src
 # plugins first: the dashboard's stylesheet scans the other plugins' sources, their builds read the SDK types.
 RUN cd knowledge/ui && bun run build && cd ../../skills/ui && bun run build \
     && cd ../../conversations/ui && bun run build \

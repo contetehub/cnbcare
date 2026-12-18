@@ -21,3 +21,5 @@ backend/packages
 backend/apps/agent/agent_app
 backend/apps/agent/plugin_kit
 backend/apps/agent/scripts
+connectors
+!connectors/*/ui/src

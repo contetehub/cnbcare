@@ -7,6 +7,8 @@
 **/.env.*
 backend
 !backend/apps/agent/plugins/*/ui/src
+connectors
+!connectors/*/ui/src
 infra
 kb-samples
 evals

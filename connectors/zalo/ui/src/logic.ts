@@ -134,6 +134,39 @@ export function toggledIds(ids: readonly string[], uid: string, allowed: boolean
   return allowed ? [...rest, uid] : rest;
 }
 
+/** Keep every id not in `targetIds`; when `on` is true, append deduplicated ids from `targetIds`. */
+export function setManyIds(current: readonly string[], targetIds: readonly string[], on: boolean): string[] {
+  const targets = new Set(targetIds);
+  const rest = current.filter((id) => !targets.has(id));
+  return on ? [...rest, ...targets] : rest;
+}
+
+/** Split manually pasted ids by whitespace/comma/semicolon, keeping non-empty unique tokens <= 128 chars in order. */
+export function parseManualIds(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const token of raw.split(/[\s,;]+/)) {
+    if (token.length === 0 || token.length > 128 || seen.has(token)) continue;
+    seen.add(token);
+    out.push(token);
+  }
+  return out;
+}
+
+/** Two-letter uppercase initials for an avatar badge. */
+export function initialsOf(name: string): string {
+  const cleaned = name.replace(/[()]/g, "").trim();
+  if (!cleaned) return "?";
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  const firstPart = parts[0];
+  if (!firstPart) return "?";
+  if (parts.length === 1) return Array.from(firstPart).slice(0, 2).join("").toUpperCase();
+  const lastPart = parts[parts.length - 1] ?? "";
+  const first = Array.from(firstPart)[0] ?? "";
+  const last = Array.from(lastPart)[0] ?? "";
+  return (first + last).toUpperCase() || "?";
+}
+
 /** One line of a list on an account's form: a person or a group. */
 export interface Item {
   id: string;
@@ -173,12 +206,26 @@ export function personItems(
   );
 }
 
-/** The items whose name or id holds the search text, ignoring case; all of them for an empty search. */
+/** Strip Vietnamese diacritics, normalize đ/Đ, lowercase, and collapse spaces. */
+export function normalizeVi(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** The items whose name or id matches every accent-insensitive token in the search query; all of them for an empty search. */
 export function matching(items: readonly Item[], query: string): Item[] {
-  const needle = query.trim().toLocaleLowerCase();
-  return items.filter(
-    (item) => needle === "" || item.name.toLocaleLowerCase().includes(needle) || item.id.toLocaleLowerCase().includes(needle),
-  );
+  const norm = normalizeVi(query);
+  if (!norm) return [...items];
+  const tokens = norm.split(" ").filter(Boolean);
+  return items.filter((item) => {
+    const hay = normalizeVi(`${item.name} ${item.id}`);
+    return tokens.every((t) => hay.includes(t));
+  });
 }
 
 export const EMPTY_OA_KEYS: OaKeys = { app_id: "", app_secret: "", oa_secret_key: "", refresh_token: "" };
@@ -188,6 +235,18 @@ export function oaKeysState(keys: OaKeys): "empty" | "partial" | "complete" {
   const filled = Object.values(keys).filter((v) => v.trim() !== "").length;
   if (filled === 0) return "empty";
   return filled === Object.keys(keys).length ? "complete" : "partial";
+}
+
+/** Whether the account form has unsaved edits, a new bot token, or new OA keys. */
+export function isFormDirty(
+  initial: AccountForm,
+  current: AccountForm,
+  botToken: string,
+  oaKeys: OaKeys,
+): boolean {
+  if (botToken.trim() !== "") return true;
+  if (oaKeysState(oaKeys) !== "empty") return true;
+  return JSON.stringify(patchOf(initial)) !== JSON.stringify(patchOf(current));
 }
 
 export const QR_TEXT: Record<QrState | "starting", string> = {
