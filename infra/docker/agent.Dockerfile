@@ -1,38 +1,35 @@
 # syntax=docker/dockerfile:1
-# The general agent (apps/agent): Rust binary, dashboard (plugin web) and bundled plugins. No Bun in the
-# runtime image: chat platforms (Zalo ...) are separate connector services that plug in through the `connectors` plugin.
+# The general agent (apps/agent): Rust binary and bundled plugins. The dashboard UI runs separately in
+# the `frontend` service. No Bun in the runtime image: chat platforms (Zalo ...) are separate connector
+# services that plug in through the `connectors` plugin.
 # Build context: the repo root (see docker-compose.yml). Ignore rules: agent.Dockerfile.dockerignore.
 #
-# Stages: ui (Bun builds the plugins' browser halves) -> builder (Rust release binary) -> runtime (Debian slim, non-root).
+# Stages: ui (Bun builds the 5 plugin sub-UI bundles: knowledge, skills, conversations, jev, connectors) -> builder (Rust release binary) -> runtime (Debian slim, non-root).
 
 FROM oven/bun:1-slim AS ui
 WORKDIR /build/plugins
-COPY backend/apps/agent/plugins/web/ui/package.json backend/apps/agent/plugins/web/ui/bun.lock web/ui/
 COPY backend/apps/agent/plugins/knowledge/ui/package.json backend/apps/agent/plugins/knowledge/ui/bun.lock knowledge/ui/
 COPY backend/apps/agent/plugins/skills/ui/package.json backend/apps/agent/plugins/skills/ui/bun.lock skills/ui/
 COPY backend/apps/agent/plugins/conversations/ui/package.json backend/apps/agent/plugins/conversations/ui/bun.lock conversations/ui/
 COPY backend/apps/agent/plugins/jev/ui/package.json backend/apps/agent/plugins/jev/ui/bun.lock jev/ui/
 COPY backend/apps/agent/plugins/connectors/ui/package.json backend/apps/agent/plugins/connectors/ui/bun.lock connectors/ui/
 RUN --mount=type=cache,target=/root/.bun/install/cache \
-    cd web/ui && bun install --frozen-lockfile \
-    && cd ../../knowledge/ui && bun install --frozen-lockfile \
+    cd knowledge/ui && bun install --frozen-lockfile \
     && cd ../../skills/ui && bun install --frozen-lockfile \
     && cd ../../conversations/ui && bun install --frozen-lockfile \
     && cd ../../jev/ui && bun install --frozen-lockfile \
     && cd ../../connectors/ui && bun install --frozen-lockfile
-COPY backend/apps/agent/plugins/web/ui web/ui
+COPY backend/apps/agent/plugins/web/ui/src/sdk.ts web/ui/src/sdk.ts
 COPY backend/apps/agent/plugins/knowledge/ui knowledge/ui
 COPY backend/apps/agent/plugins/skills/ui skills/ui
 COPY backend/apps/agent/plugins/conversations/ui conversations/ui
 COPY backend/apps/agent/plugins/jev/ui jev/ui
 COPY backend/apps/agent/plugins/connectors/ui connectors/ui
-COPY connectors/zalo/ui/src zalo-connector/ui/src
-# plugins first: the dashboard's stylesheet scans the other plugins' sources, their builds read the SDK types.
+# Each plugin UI build reads shared SDK types from web/ui/src/sdk.ts.
 RUN cd knowledge/ui && bun run build && cd ../../skills/ui && bun run build \
     && cd ../../conversations/ui && bun run build \
     && cd ../../jev/ui && bun run build \
-    && cd ../../connectors/ui && bun run build \
-    && cd ../../web/ui && bun run build
+    && cd ../../connectors/ui && bun run build
 
 
 FROM rust:1-bookworm AS builder
@@ -79,7 +76,6 @@ COPY backend/apps/agent/plugins/knowledge/migrations /app/backend/apps/agent/plu
 COPY backend/apps/agent/plugins/skills/migrations /app/backend/apps/agent/plugins/skills/migrations
 COPY backend/apps/agent/plugins/conversations/migrations /app/backend/apps/agent/plugins/conversations/migrations
 
-COPY --from=ui /build/plugins/web/ui/dist /app/backend/apps/agent/plugins/web/ui/dist
 COPY --from=ui /build/plugins/knowledge/ui/dist /app/backend/apps/agent/plugins/knowledge/ui/dist
 COPY --from=ui /build/plugins/skills/ui/dist /app/backend/apps/agent/plugins/skills/ui/dist
 COPY --from=ui /build/plugins/conversations/ui/dist /app/backend/apps/agent/plugins/conversations/ui/dist

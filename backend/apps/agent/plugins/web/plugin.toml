@@ -1,12 +1,8 @@
 name = "web"
 version = "0.1.0"
-description = "The dashboard: its pages, served at / (built from ui/), and its sign-in: one admin account (email and password, created on the first visit), signed login tokens (JWT) and API keys for the chat API."
+description = "Authentication and access control for the CNB Agent dashboard: admin sign-in (created on the first visit), signed login tokens (JWT), Quick Connect pairing, and scoped API keys."
 api = 1
 runtime = "builtin"
-
-[ui]
-dir = "ui/dist"
-home = true
 
 [user_config.token_hours]
 type = "integer"
