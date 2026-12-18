@@ -285,7 +285,7 @@ function PeopleAllowlistPickerBody({
         role="list"
         aria-label="Danh sách người dùng"
         className="divide-y divide-line overflow-y-auto rounded-tile border border-line bg-surface"
-        style={{ maxHeight: "300px" }}
+        style={{ maxHeight: "min(44dvh, 360px)" }}
       >
         {visibleItems.length === 0 ? (
           <div className="space-y-2 p-4 text-center text-small text-ink-soft">
@@ -466,11 +466,11 @@ export function ToolAccessPicker({
       <div
         role="list"
         aria-label="Danh sách tool dùng được"
-        className="divide-y divide-line overflow-y-auto rounded-tile border border-line bg-surface"
-        style={{ maxHeight: "320px" }}
+        className="grid gap-2 overflow-y-auto p-1 sm:grid-cols-2"
+        style={{ maxHeight: "min(46dvh, 380px)" }}
       >
         {filteredTools.length === 0 ? (
-          <div className="space-y-2 p-4 text-center text-small text-ink-soft">
+          <div className="space-y-2 rounded-tile border border-line bg-surface p-4 text-center text-small text-ink-soft sm:col-span-2">
             <p>
               {allTools.length === 0
                 ? "Chưa có tool nào khả dụng."
@@ -491,8 +491,8 @@ export function ToolAccessPicker({
               <div
                 key={tool}
                 role="listitem"
-                className={`flex items-center justify-between gap-3 px-3 py-2 transition-colors ${
-                  isEnabled ? "bg-brand-50" : "bg-surface hover:bg-tile"
+                className={`flex items-center justify-between gap-3 rounded-tile border px-3 py-2.5 transition-colors hover:bg-tile ${
+                  isEnabled ? "border-brand-200 bg-brand-50/40" : "border-line bg-surface"
                 }`}
               >
                 <button

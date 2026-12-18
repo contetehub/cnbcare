@@ -36,17 +36,24 @@ export function Drawer({
   useEscape(onClose);
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-ink/25"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/25 p-4 sm:p-6"
+      style={{ backgroundColor: "rgba(18, 59, 92, 0.45)", padding: "1.25rem" }}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`flex h-full w-full flex-col border-l border-line bg-surface shadow-pop ${wide ? "max-w-2xl" : "max-w-md"}`}
-        style={wide ? { maxWidth: "42rem" } : undefined}
+        className={`flex w-full flex-col overflow-hidden rounded-card border border-line bg-surface shadow-pop ${
+          wide ? "max-w-4xl" : "max-w-2xl"
+        }`}
+        style={{
+          maxWidth: wide ? "56rem" : "40rem",
+          maxHeight: wide ? "min(88dvh, 48rem)" : "min(86dvh, 44rem)",
+          borderRadius: "18px",
+        }}
       >
-        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
+        <div className="flex items-center justify-between gap-3 border-b border-line bg-surface px-6 py-4">
           <div className="min-w-0">
             <h2 className="text-section font-bold break-words text-heading">{title}</h2>
             {subtitle && <p className="mt-0.5 text-label text-ink-soft">{subtitle}</p>}
@@ -55,9 +62,11 @@ export function Drawer({
             Đóng
           </ui.Button>
         </div>
-        {tabs && <div className="border-b border-line bg-canvas px-5 py-2.5">{tabs}</div>}
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">{children}</div>
-        <div className="border-t border-line px-5 py-4">{footer}</div>
+        {tabs && <div className="border-b border-line bg-canvas px-6 py-2.5">{tabs}</div>}
+        <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5" style={{ minHeight: 0 }}>
+          {children}
+        </div>
+        <div className="border-t border-line bg-surface px-6 py-4">{footer}</div>
       </div>
     </div>
   );

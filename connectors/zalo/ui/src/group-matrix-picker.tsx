@@ -226,7 +226,7 @@ export function GroupMatrixPicker({
                   key={chip.id}
                   className="inline-flex items-center gap-1.5 rounded-pill border border-brand-200 bg-surface px-2.5 py-0.5 text-label text-ink"
                 >
-                  <span className="truncate font-medium" style={{ maxWidth: "11rem" }} title={chip.name}>
+                  <span className="truncate font-medium" style={{ maxWidth: "16rem" }} title={chip.name}>
                     {chip.name}
                   </span>
                   <span className="rounded-pill bg-tile px-1.5 py-0.5 text-micro font-medium text-heading">
@@ -355,13 +355,13 @@ export function GroupMatrixPicker({
         role="region"
         aria-label="Bảng nhóm Zalo"
         className="overflow-y-auto rounded-tile border border-line bg-surface"
-        style={{ maxHeight: "320px" }}
+        style={{ maxHeight: "min(44dvh, 360px)" }}
       >
         <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-table-head px-3 py-2 text-micro font-semibold tracking-wider text-ink-soft uppercase">
           <span className="min-w-0 truncate">Nhóm Zalo ({filtered.length})</span>
-          <div className="flex shrink-0 items-center gap-4">
-            <span className="w-16 text-center">Lắng nghe</span>
-            {showReplyColumn && <span className="w-16 text-center">Trả lời</span>}
+          <div className="flex shrink-0 items-center gap-5">
+            <span className="w-20 text-center">Lắng nghe</span>
+            {showReplyColumn && <span className="w-20 text-center">Trả lời</span>}
           </div>
         </div>
 
@@ -419,8 +419,8 @@ export function GroupMatrixPicker({
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-4">
-                      <div className="flex w-16 justify-center">
+                    <div className="flex shrink-0 items-center gap-5">
+                      <div className="flex w-20 justify-center">
                         <ui.Toggle
                           checked={isListening}
                           label={`Lắng nghe nhóm ${item.name}`}
@@ -428,7 +428,7 @@ export function GroupMatrixPicker({
                         />
                       </div>
                       {showReplyColumn && (
-                        <div className="flex w-16 justify-center">
+                        <div className="flex w-20 justify-center">
                           <ui.Toggle
                             checked={isReplying}
                             label={`Cho trả lời nhóm ${item.name}`}
