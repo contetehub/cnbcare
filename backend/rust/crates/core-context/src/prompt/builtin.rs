@@ -104,6 +104,9 @@ impl SessionSectionProvider for MemorySection {
     }
 
     fn render(&self, env: &PromptEnv, data: &SessionData) -> Option<String> {
+        if data.hide_agent_memory {
+            return None;
+        }
         let can_save = env.tool_names.iter().any(|t| t == "memory");
         if data.agent_notes.is_empty() && !can_save {
             return None;
@@ -142,6 +145,9 @@ impl SessionSectionProvider for UserMemorySection {
     }
 
     fn render(&self, env: &PromptEnv, data: &SessionData) -> Option<String> {
+        if data.hide_user_memory {
+            return None;
+        }
         let can_save = env.tool_names.iter().any(|t| t == "memory");
         if data.user_notes.is_empty() && !can_save {
             return None;
@@ -201,6 +207,14 @@ impl TurnSectionProvider for EnvironmentSection {
                 } else {
                     "Chat type: direct (1:1)".to_string()
                 });
+                if !channel.eq_ignore_ascii_case("http") && !channel.eq_ignore_ascii_case("cli") {
+                    if let Some(ref conv_id) = turn.conversation_id {
+                        let clean_conv = sanitize_env_field(conv_id, 120);
+                        if !clean_conv.is_empty() {
+                            lines.push(format!("Conversation ID: {clean_conv}"));
+                        }
+                    }
+                }
             }
         }
         if let Some(ref sender_name) = turn.sender_name {

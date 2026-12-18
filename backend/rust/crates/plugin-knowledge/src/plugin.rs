@@ -700,11 +700,36 @@ impl TurnSectionProvider for KnowledgeCatalogSection {
         "knowledge_catalog"
     }
 
-    fn render(&self, env: &PromptEnv, _turn: &TurnInfo) -> Option<String> {
+    fn render(&self, env: &PromptEnv, turn: &TurnInfo) -> Option<String> {
         if !env.tool_names.iter().any(|t| t == "kb_read") {
             return None;
         }
-        let entries = self.runtime.catalog_snapshot();
+        let facet = if let Some(policy) = self.runtime.ctx.services.persona_policy() {
+            let facet = policy.resolve_turn(
+                turn.channel.as_deref(),
+                turn.conversation_id.as_deref(),
+                turn.user_id.as_deref(),
+                turn.is_group,
+            );
+            if !facet.allow_kb {
+                return None;
+            }
+            Some(facet)
+        } else {
+            None
+        };
+        let mut entries = self.runtime.catalog_snapshot();
+        if let Some(facet) = facet {
+            if !facet.kb_doc_prefixes.is_empty() {
+                entries.retain(|e| {
+                    let code = e.code.to_ascii_lowercase();
+                    facet
+                        .kb_doc_prefixes
+                        .iter()
+                        .any(|p| code.starts_with(&p.to_ascii_lowercase()))
+                });
+            }
+        }
         if entries.is_empty() {
             return None;
         }

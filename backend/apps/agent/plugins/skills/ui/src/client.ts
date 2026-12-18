@@ -3,12 +3,16 @@ import { api } from "./sdk";
 import type {
   ChatReply,
   Choices,
+  ContactPersona,
+  ContactPersonaPatch,
   Effective,
   Item,
   ItemBody,
   ItemList,
   ItemPatch,
   Kind,
+  PersonaDraft,
+  RolePolicy,
   Saved,
   Status,
   Version,
@@ -43,7 +47,34 @@ export const skills = {
       channels: known.channels,
       plugins: known.plugins,
     }),
-  effective: (channel: string) => api.get<Effective>(`${BASE}/effective${query({ channel })}`),
+  effective: (
+    params:
+      | string
+      | { channel?: string; group_role?: string; user_id?: string; conversation_id?: string } = {},
+  ) => {
+    const q = typeof params === "string" ? { channel: params } : params;
+    return api.get<Effective>(`${BASE}/effective${query({ ...q })}`);
+  },
+  personas: (params: { channel?: string; group_role?: string; q?: string } = {}) =>
+    api.get<{ total: number; personas: ContactPersona[] }>(`${BASE}/personas${query({ ...params })}`),
+  savePersona: (channel: string, peerId: string, body: ContactPersonaPatch) =>
+    api.put<{ persona: ContactPersona }>(`${BASE}/personas/${id(channel)}/${id(peerId)}`, body),
+  deletePersona: (channel: string, peerId: string) =>
+    api.del<{ deleted: boolean }>(`${BASE}/personas/${id(channel)}/${id(peerId)}`),
+  clonePersona: (body: { channel?: string; peer_id?: string; force?: boolean } = {}) =>
+    api.post<{ cloned?: number; persona?: ContactPersona | null }>(`${BASE}/personas/clone`, body),
+  policies: () => api.get<{ policies: RolePolicy[] }>(`${BASE}/policies`),
+  savePolicy: (groupRole: string, body: Partial<RolePolicy>) =>
+    api.put<{ policy: RolePolicy }>(`${BASE}/policies/${id(groupRole)}`, body),
+  drafts: (status: "pending" | "approved" | "dismissed" | "" = "pending") =>
+    api.get<{ total: number; drafts: PersonaDraft[] }>(`${BASE}/drafts${query({ status })}`),
+  approveDraft: (draftId: string, text?: string) =>
+    api.post<{ draft: PersonaDraft }>(
+      `${BASE}/drafts/${id(draftId)}/approve`,
+      text === undefined ? {} : { text },
+    ),
+  dismissDraft: (draftId: string) =>
+    api.post<{ draft: PersonaDraft }>(`${BASE}/drafts/${id(draftId)}/dismiss`, {}),
 };
 
 /** The chat channels the agent runs and the plugins that are on, for choosing where an item applies. */

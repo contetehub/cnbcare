@@ -1370,6 +1370,8 @@ async fn run_chat_loop(runtime: &Arc<AppRuntime>, initial_session: Option<String
                             sender_name: None,
                             account_owner_name: None,
                             trusted: None,
+                            user_id: None,
+                            conversation_id: None,
                         };
                         let step = StepInfo {
                             step: 1,
@@ -1619,6 +1621,8 @@ async fn load_session_memory(runtime: &AppRuntime) -> SessionData {
         Ok(snap) => SessionData {
             agent_notes: snap.agent_notes,
             user_notes: snap.user_notes,
+            hide_agent_memory: false,
+            hide_user_memory: false,
         },
         Err(_) => SessionData::default(),
     }

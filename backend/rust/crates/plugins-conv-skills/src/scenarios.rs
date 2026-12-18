@@ -428,6 +428,19 @@ impl ToolHandler for ScenarioSearchTool {
     }
 
     async fn call(&self, args: Value, ctx: &ToolContext) -> ToolOutput {
+        if let Some(policy) = self.scenarios.services.persona_policy() {
+            if !policy
+                .resolve_turn(
+                    ctx.channel.as_deref(),
+                    ctx.conversation_id.as_deref(),
+                    ctx.user_id.as_deref(),
+                    ctx.is_group,
+                )
+                .allow_scenarios
+            {
+                return ToolOutput::ok("Bản thể giao tiếp hiện tại không sử dụng kịch bản mẫu CSKH.");
+            }
+        }
         let Some(query) = args.get("query").and_then(Value::as_str) else {
             return ToolOutput::err("Thiếu tham số query.");
         };
@@ -468,6 +481,19 @@ impl PreModelHook for ScenarioExamplesHook {
     }
 
     async fn run(&self, mut request: LlmRequest, ctx: &HookContext) -> anyhow::Result<LlmRequest> {
+        if let Some(policy) = self.scenarios.services.persona_policy() {
+            if !policy
+                .resolve_turn(
+                    ctx.channel.as_deref(),
+                    ctx.conversation_id.as_deref(),
+                    ctx.user_id.as_deref(),
+                    ctx.is_group,
+                )
+                .allow_scenarios
+            {
+                return Ok(request);
+            }
+        }
         let Some(index) = question_index(&request.messages) else {
             return Ok(request);
         };

@@ -25,6 +25,7 @@ pub const THREAD_TYPE: &str = "thread_type";
 pub const GROUP: &str = "group";
 pub const EMBEDDINGS_SERVICE: &str = "embeddings";
 pub const JUDGE_SERVICE: &str = "judge";
+pub const PERSONA_POLICY_SERVICE: &str = "persona_policy";
 
 pub fn valid_channel_name(name: &str) -> bool {
     let bytes = name.as_bytes();
@@ -643,6 +644,8 @@ pub struct HookContext {
     pub user_id: Option<String>,
     pub step: usize,
     pub channel: Option<String>,
+    pub conversation_id: Option<String>,
+    pub is_group: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -721,6 +724,8 @@ pub struct PromptEnv {
 pub struct SessionData {
     pub agent_notes: Vec<String>,
     pub user_notes: Vec<String>,
+    pub hide_agent_memory: bool,
+    pub hide_user_memory: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -731,6 +736,8 @@ pub struct TurnInfo {
     pub is_group: bool,
     pub sender_name: Option<String>,
     pub account_owner_name: Option<String>,
+    pub user_id: Option<String>,
+    pub conversation_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1360,6 +1367,10 @@ pub trait ChannelHost: Send + Sync {
     async fn unregister_channel(&self, plugin: &str, channel_name: &str) -> anyhow::Result<()>;
     fn channel_plugin(&self, channel: &str) -> Option<String>;
     async fn observe(&self, message: ObservedMessage);
+
+    async fn send_outbound(&self, _channel: &str, _message: OutboundMessage) -> anyhow::Result<()> {
+        anyhow::bail!("outbound send is not supported on this channel host")
+    }
 }
 
 #[derive(Debug, Error)]
@@ -1394,6 +1405,105 @@ pub trait JudgeService: Send + Sync {
         questions: &Map<String, Value>,
         timeout_s: f64,
     ) -> Result<Vec<Value>, JudgeUnavailableError>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AutonomyMode {
+    Auto,
+    DraftSensitive,
+    DraftAll,
+}
+
+impl Default for AutonomyMode {
+    fn default() -> Self {
+        Self::Auto
+    }
+}
+
+impl AutonomyMode {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::DraftSensitive => "draft_sensitive",
+            Self::DraftAll => "draft_all",
+        }
+    }
+
+    pub fn from_str_lossy(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "draft_all" => Self::DraftAll,
+            "draft_sensitive" => Self::DraftSensitive,
+            _ => Self::Auto,
+        }
+    }
+}
+
+impl fmt::Display for AutonomyMode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonaFacetDecision {
+    pub group_role: String,
+    pub allow_agent_memory: bool,
+    pub allow_user_memory: bool,
+    pub allow_kb: bool,
+    #[serde(default)]
+    pub kb_doc_prefixes: Vec<String>,
+    pub allow_scenarios: bool,
+    pub autonomy: AutonomyMode,
+    #[serde(default)]
+    pub sensitive_keywords: Vec<String>,
+}
+
+impl Default for PersonaFacetDecision {
+    fn default() -> Self {
+        Self {
+            group_role: "owner".to_string(),
+            allow_agent_memory: true,
+            allow_user_memory: true,
+            allow_kb: true,
+            kb_doc_prefixes: Vec::new(),
+            allow_scenarios: true,
+            autonomy: AutonomyMode::Auto,
+            sensitive_keywords: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OutboundCheckInput {
+    pub ingress_id: Option<i64>,
+    pub channel: String,
+    pub conversation_id: String,
+    pub user_id: String,
+    pub sender_name: String,
+    pub is_group: bool,
+    pub inbound_text: String,
+    pub reply_text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum OutboundDecision {
+    Send,
+    Hold { draft_id: String, reason: String },
+}
+
+#[async_trait]
+pub trait PersonaPolicyPort: Send + Sync {
+    fn resolve_turn(
+        &self,
+        channel: Option<&str>,
+        conversation_id: Option<&str>,
+        user_id: Option<&str>,
+        is_group: bool,
+    ) -> PersonaFacetDecision;
+
+    async fn evaluate_outbound(&self, input: &OutboundCheckInput) -> OutboundDecision;
 }
 
 #[derive(Default)]
@@ -1441,6 +1551,15 @@ impl ServiceHub {
     pub fn judge(&self) -> Option<Arc<dyn JudgeService>> {
         self.get_raw(JUDGE_SERVICE)
             .and_then(|v| v.downcast_ref::<Arc<dyn JudgeService>>().cloned())
+    }
+
+    pub fn provide_persona_policy(&self, svc: Arc<dyn PersonaPolicyPort>) {
+        self.provide_raw(PERSONA_POLICY_SERVICE, Arc::new(svc));
+    }
+
+    pub fn persona_policy(&self) -> Option<Arc<dyn PersonaPolicyPort>> {
+        self.get_raw(PERSONA_POLICY_SERVICE)
+            .and_then(|v| v.downcast_ref::<Arc<dyn PersonaPolicyPort>>().cloned())
     }
 }
 

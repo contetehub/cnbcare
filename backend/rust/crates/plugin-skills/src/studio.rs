@@ -46,8 +46,13 @@ rồi soạn bản nháp bằng công cụ `studio_save`. Có ba loại:
 - rules: quy tắc luôn đi kèm mỗi câu hỏi của kênh; phải ngắn.
 - persona: vai trò, cách xưng hô, giọng điệu.
 
-Nơi áp dụng (scopes): "agent" là cả agent (mặc định khi để trống), "plugin:<tên>" là mọi tài khoản của
-một plugin, "channel:<tên>" là đúng một tài khoản. {known}
+Nơi áp dụng (scopes — 5 bậc từ chung đến riêng, bậc riêng hơn luôn ưu tiên khi trùng):
+- "agent": cả agent (mặc định khi để trống) — bậc 0.
+- "plugin:<tên>": mọi tài khoản của một plugin (ví dụ plugin:zalo) — bậc 1.
+- "channel:<tên>": đúng một tài khoản/kênh (ví dụ channel:zalo-123) — bậc 2.
+- "group_role:<vai_trò>": một nhóm quan hệ (ví dụ group_role:stranger, group_role:customer, group_role:partner, group_role:staff, group_role:friend, group_role:family) — bậc 3.
+- "peer:<id>": đúng một người liên hệ hoặc một hội thoại cụ thể (hỗ trợ cả `peer:<id>` hoặc `peer:<channel>/<id>`, ví dụ `peer:zalo:123456` hoặc `peer:zalo-123/123456`) — bậc 4.
+{known}
 
 Nguyên tắc:
 - Một kỹ năng chỉ chứa cách làm: cách thực hiện từng bước, định dạng kết quả, giọng điệu, câu nên hỏi lại.

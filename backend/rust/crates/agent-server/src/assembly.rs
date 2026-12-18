@@ -9,9 +9,9 @@ use std::sync::{Arc, RwLock};
 use agent_proto::{
     AssistantResult, Block, ChannelAdapter, ChannelHost, CompactedHistory, CompactionRecord,
     ContextCompactor, HookContext, HookPipelinePort, LlmRequest, MemoryBackend, Message,
-    ModelClient, ObservedMessage, PromptEngine, PromptEnv, SessionData, StepInfo, StoredPrompt,
-    ToolContext, ToolExecutionResult, ToolExecutorPort, ToolHandler, ToolSchema, ToolSpecMeta,
-    TurnInfo,
+    ModelClient, ObservedMessage, OutboundMessage, PromptEngine, PromptEnv, SessionData, StepInfo,
+    StoredPrompt, ToolContext, ToolExecutionResult, ToolExecutorPort, ToolHandler, ToolSchema,
+    ToolSpecMeta, TurnInfo,
 };
 use async_trait::async_trait;
 use core_context::{
@@ -84,6 +84,13 @@ impl ChannelHost for LateChannelHost {
         if let Some(hub) = self.hub() {
             hub.observe(message).await;
         }
+    }
+
+    async fn send_outbound(&self, channel: &str, message: OutboundMessage) -> anyhow::Result<()> {
+        let Some(hub) = self.hub() else {
+            anyhow::bail!("channel hub is not attached yet");
+        };
+        hub.send_outbound(channel, message).await
     }
 }
 

@@ -10,10 +10,10 @@ use agent_proto::{
     AssistantResult, Block, CompactionRecord, ContextCompactor, Edge, EdgeOn, EventKind,
     GuardScannerPort, HookContext, HookPipelinePort, LlmRequest, MemoryBackend, MemoryKey,
     MemoryTarget, Message, ModelClient, ModelError, ModelErrorKind, ModelOutcome, ModelRouter,
-    PromptEngine, ReasoningEffort, RunTurnInput, SessionData, SessionStore, StepInfo,
-    StoredPrompt, StreamSink, ToolContext, ToolExecutionResult, ToolExecutorPort, ToolSchema,
-    TraceEvent, TraceStop, Tracer, TurnGraphSpec, TurnInfo, TurnObserver, TurnResult,
-    TurnRunnerPort, TurnStep, TurnTrace, TurnView, Usage,
+    PersonaFacetDecision, PromptEngine, ReasoningEffort, RunTurnInput, ServiceHub, SessionData,
+    SessionStore, StepInfo, StoredPrompt, StreamSink, ToolContext, ToolExecutionResult,
+    ToolExecutorPort, ToolSchema, TraceEvent, TraceStop, Tracer, TurnGraphSpec, TurnInfo,
+    TurnObserver, TurnResult, TurnRunnerPort, TurnStep, TurnTrace, TurnView, Usage,
 };
 use async_trait::async_trait;
 use serde_json::{json, Map, Value};
@@ -72,6 +72,7 @@ pub struct TurnRunner {
     memory: Option<Arc<dyn MemoryBackend>>,
     guard_scanner: Option<Arc<dyn GuardScannerPort>>,
     tracer: Option<Arc<dyn Tracer>>,
+    services: Option<Arc<ServiceHub>>,
     compact_at: f64,
 }
 
@@ -92,6 +93,7 @@ impl TurnRunner {
             memory: None,
             guard_scanner: None,
             tracer: None,
+            services: None,
             compact_at: DEFAULT_COMPACT_AT,
         }
     }
@@ -118,6 +120,11 @@ impl TurnRunner {
 
     pub fn with_tracer(mut self, tracer: Arc<dyn Tracer>) -> Self {
         self.tracer = Some(tracer);
+        self
+    }
+
+    pub fn with_services(mut self, services: Arc<ServiceHub>) -> Self {
+        self.services = Some(services);
         self
     }
 
@@ -184,6 +191,7 @@ struct TurnExecution<'a> {
     turn_id: String,
     tool_ctx: ToolContext,
     turn_info: TurnInfo,
+    facet: PersonaFacetDecision,
     retry_policy: RetryPolicy,
     loop_guard: LoopGuard,
     max_steps: usize,
@@ -218,8 +226,36 @@ impl<'a> TurnExecution<'a> {
         let max_output_tokens = cfg.max_output_tokens.max(1);
         let retry_policy = RetryPolicy::from_loop_config(cfg);
         let loop_guard = LoopGuard::new(LoopGuardPolicy::from_loop_config(cfg));
-        let base_allowed = input.allowed_tools.clone();
-        let schemas = runner.tools.schemas(base_allowed.as_deref());
+        let facet = runner
+            .services
+            .as_ref()
+            .and_then(|s| s.persona_policy())
+            .map(|p| {
+                p.resolve_turn(
+                    input.channel.as_deref(),
+                    input.conversation_id.as_deref(),
+                    input.user_id.as_deref(),
+                    input.is_group,
+                )
+            })
+            .unwrap_or_default();
+        let tool_permitted = |name: &str| -> bool {
+            match name {
+                "kb_search" | "kb_read" => facet.allow_kb,
+                "scenario_search" => facet.allow_scenarios,
+                "memory" => facet.allow_agent_memory || facet.allow_user_memory,
+                _ => true,
+            }
+        };
+        let mut base_allowed = input.allowed_tools.clone();
+        let mut schemas = runner.tools.schemas(base_allowed.as_deref());
+        let before_len = schemas.len();
+        schemas.retain(|s| tool_permitted(&s.name));
+        if let Some(ref mut list) = base_allowed {
+            list.retain(|n| tool_permitted(n));
+        } else if schemas.len() < before_len {
+            base_allowed = Some(schemas.iter().map(|s| s.name.clone()).collect());
+        }
 
         let tool_ctx = ToolContext {
             session_id: input.session_id.clone(),
@@ -243,6 +279,8 @@ impl<'a> TurnExecution<'a> {
             sender_name: input.sender_name.clone(),
             account_owner_name: input.account_owner_name.clone(),
             trusted: input.trusted.clone(),
+            user_id: input.user_id.clone(),
+            conversation_id: input.conversation_id.clone(),
         };
 
         Self {
@@ -255,6 +293,7 @@ impl<'a> TurnExecution<'a> {
             turn_id: Uuid::new_v4().to_string(),
             tool_ctx,
             turn_info,
+            facet,
             retry_policy,
             loop_guard,
             max_steps,
@@ -360,7 +399,12 @@ impl<'a> TurnExecution<'a> {
     }
 
     async fn load_or_build_system_prompt(&self, refresh: bool) -> anyhow::Result<String> {
-        let expected_fp = self.runner.prompt.fingerprint(&self.input.env);
+        let expected_fp = format!(
+            "{}:{}{}",
+            self.runner.prompt.fingerprint(&self.input.env),
+            u8::from(self.facet.allow_agent_memory),
+            u8::from(self.facet.allow_user_memory),
+        );
         if !refresh {
             if let Some(saved) = self
                 .runner
@@ -388,9 +432,7 @@ impl<'a> TurnExecution<'a> {
             .prompt
             .build_session_prompt(&self.input.env, &session_data, &self.input.section_names)
             .await?;
-        if stored.fingerprint.is_empty() {
-            stored.fingerprint = expected_fp;
-        }
+        stored.fingerprint = expected_fp;
 
         if let Some(comp) = self
             .runner
@@ -419,33 +461,50 @@ impl<'a> TurnExecution<'a> {
     }
 
     async fn load_session_data(&self) -> anyhow::Result<SessionData> {
+        let hide_agent_memory = !self.facet.allow_agent_memory;
+        let hide_user_memory = !self.facet.allow_user_memory;
         let Some(memory) = self.runner.memory.as_deref() else {
-            return Ok(SessionData::default());
+            return Ok(SessionData {
+                agent_notes: Vec::new(),
+                user_notes: Vec::new(),
+                hide_agent_memory,
+                hide_user_memory,
+            });
         };
-        let agent_key = MemoryKey {
-            tenant_id: self.input.tenant_id.clone(),
-            agent: self.input.agent.clone(),
-            target: MemoryTarget::Agent,
-            user_id: String::new(),
+        let agent_notes = if self.facet.allow_agent_memory {
+            let agent_key = MemoryKey {
+                tenant_id: self.input.tenant_id.clone(),
+                agent: self.input.agent.clone(),
+                target: MemoryTarget::Agent,
+                user_id: String::new(),
+            };
+            parse_memory_entries(&memory.load(&agent_key).await?.text)
+        } else {
+            Vec::new()
         };
-        let agent_notes = parse_memory_entries(&memory.load(&agent_key).await?.text);
 
-        let user_notes = match self.input.user_id.as_deref().filter(|s| !s.is_empty()) {
-            Some(uid) => {
-                let user_key = MemoryKey {
-                    tenant_id: self.input.tenant_id.clone(),
-                    agent: self.input.agent.clone(),
-                    target: MemoryTarget::User,
-                    user_id: uid.to_string(),
-                };
-                parse_memory_entries(&memory.load(&user_key).await?.text)
+        let user_notes = if self.facet.allow_user_memory {
+            match self.input.user_id.as_deref().filter(|s| !s.is_empty()) {
+                Some(uid) => {
+                    let user_key = MemoryKey {
+                        tenant_id: self.input.tenant_id.clone(),
+                        agent: self.input.agent.clone(),
+                        target: MemoryTarget::User,
+                        user_id: uid.to_string(),
+                    };
+                    parse_memory_entries(&memory.load(&user_key).await?.text)
+                }
+                None => Vec::new(),
             }
-            None => Vec::new(),
+        } else {
+            Vec::new()
         };
 
         Ok(SessionData {
             agent_notes,
             user_notes,
+            hide_agent_memory,
+            hide_user_memory,
         })
     }
 
@@ -528,6 +587,7 @@ impl<'a> TurnExecution<'a> {
         };
 
         if should_consider_flush
+            && (self.facet.allow_agent_memory || self.facet.allow_user_memory)
             && self.turn_start > self.memory_flushed_up_to
             && first_kept < self.turn_start.min(self.history.len())
             && self.runner.tools.spec_meta(MEMORY_TOOL).is_some()
@@ -630,6 +690,8 @@ impl<'a> TurnExecution<'a> {
             user_id: self.input.user_id.clone(),
             step: step.step,
             channel: self.input.channel.clone(),
+            conversation_id: self.input.conversation_id.clone(),
+            is_group: self.input.is_group,
         };
 
         let mut retries = 0usize;
@@ -879,6 +941,8 @@ impl<'a> TurnExecution<'a> {
                 user_id: self.input.user_id.clone(),
                 step,
                 channel: self.input.channel.clone(),
+                conversation_id: self.input.conversation_id.clone(),
+                is_group: self.input.is_group,
             };
             let runs = self
                 .runner
@@ -1226,6 +1290,8 @@ pub async fn flush_memory(
         user_id: ctx.user_id.clone(),
         step: 0,
         channel: ctx.channel.clone(),
+        conversation_id: ctx.conversation_id.clone(),
+        is_group: ctx.is_group,
     };
 
     for _ in 0..FLUSH_STEPS {
