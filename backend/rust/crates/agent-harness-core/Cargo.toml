@@ -1,0 +1,15 @@
+[package]
+name = "agent-harness-core"
+version.workspace = true
+edition.workspace = true
+description = "100% pure-Rust, platform-neutral Agent Harness Core SDK (re-exports all 8 core layers with zero web or chat-channel plugin dependencies)"
+
+[dependencies]
+secret-cipher.workspace = true
+agent-proto.workspace = true
+core-context.workspace = true
+core-llm-tools.workspace = true
+core-loop.workspace = true
+runtime-store.workspace = true
+runtime-dispatch.workspace = true
+runtime-cases-plugins.workspace = true

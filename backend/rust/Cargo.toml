@@ -9,6 +9,7 @@ members = [
     "crates/runtime-store",
     "crates/runtime-dispatch",
     "crates/runtime-cases-plugins",
+    "crates/agent-harness-core",
     "crates/plugins-auth-conn",
     "crates/plugins-care-jev",
     "crates/plugin-skills",
@@ -66,7 +67,8 @@ core-loop = { path = "crates/core-loop" }
 runtime-store = { path = "crates/runtime-store" }
 runtime-dispatch = { path = "crates/runtime-dispatch" }
 runtime-cases-plugins = { path = "crates/runtime-cases-plugins" }
-plugins-auth-conn = { path = "crates/plugins-auth-conn" }
+agent-harness-core = { path = "crates/agent-harness-core" }
+plugins-auth-conn = { path = "crates/plugins-auth-conn", default-features = false }
 plugins-care-jev = { path = "crates/plugins-care-jev" }
 plugin-skills = { path = "crates/plugin-skills" }
 plugins-conv-skills = { path = "crates/plugins-conv-skills" }

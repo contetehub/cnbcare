@@ -49,11 +49,11 @@ pub const HOOK_WINDOW_S: f64 = 60.0;
 pub const PLUGIN_ROUTES_PREFIX: &str = "/v1/plugins";
 pub const PLUGIN_HOOKS_PREFIX: &str = "/v1/hooks";
 pub const ZIP_INSTALL_PATH: &str = "/v1/admin/plugins/install/zip";
-pub const CONNECT_ZALO_SEND_HOOK_PATH: &str = "/v1/hooks/web/connect/zalo/send";
+pub const LARGE_MEDIA_HOOK_PREFIX: &str = "/v1/hooks/web/connect/";
 pub const MIN_TOKEN_CHARS: usize = 32;
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
 pub const MAX_HOOK_BODY_BYTES: usize = 1_048_576;
-pub const MAX_CONNECT_ZALO_SEND_BYTES: usize = 32 * 1024 * 1024;
+pub const MAX_LARGE_MEDIA_HOOK_BYTES: usize = 32 * 1024 * 1024;
 pub const DEFAULT_WAIT_S: f64 = 60.0;
 pub const MAX_DELETE_SESSIONS: usize = 100;
 
@@ -469,8 +469,8 @@ fn body_limit_for(state: &GatewayState, path: &str) -> usize {
             .max_body_kb(plugin)
             .saturating_mul(1024);
     }
-    if clean == CONNECT_ZALO_SEND_HOOK_PATH {
-        return MAX_CONNECT_ZALO_SEND_BYTES;
+    if clean.starts_with(LARGE_MEDIA_HOOK_PREFIX) && clean.ends_with("/send") {
+        return MAX_LARGE_MEDIA_HOOK_BYTES;
     }
     if clean.starts_with(&format!("{PLUGIN_HOOKS_PREFIX}/")) {
         return MAX_HOOK_BODY_BYTES;

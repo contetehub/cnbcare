@@ -18,11 +18,11 @@ use serde_json::{json, Value};
 use thiserror::Error;
 use tokio::sync::Mutex;
 
+use crate::connectors::signing::{ct_eq, sha256_hex};
 use crate::connectors::ConnectorsState;
-use crate::web::users::{ct_eq, sha256_hex};
 
 pub const QUICK_CONNECT_SERVICE: &str = "cnb.quick_connect";
-pub const CONNECTORS_STATE_SERVICE: &str = "cnb.connectors_state";
+pub use crate::connectors::plugin::CONNECTORS_STATE_SERVICE;
 pub const CHANNEL_TOKEN_PREFIX: &str = "cnb_ch_";
 pub const QC_CHANNEL_PREFIX: &str = "qc-";
 pub const QC_SUBJECT_PREFIX: &str = "qconnect:";

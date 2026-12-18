@@ -1,13 +1,17 @@
-//! The `connectors` plugin: signed HTTP protocol (`docs/CONNECTOR-PROTOCOL.md`) bridging
-//! external chat connectors (Zalo, Facebook, Telegram, ...) with the agent channel hub.
+//! The `connectors` plugin: HMAC-SHA256 signed HTTP connector protocol
+//! (`docs/CONNECTOR-PROTOCOL.md`) bridging external channel adapters with the agent channel hub.
 
 pub mod channel;
 pub mod plugin;
 pub mod routes;
 pub mod signing;
+#[cfg(feature = "zalo-tools")]
 pub mod tools;
+#[cfg(feature = "zalo-tools")]
 pub mod zalo_actions_admin;
+#[cfg(feature = "zalo-tools")]
 pub mod zalo_actions_core;
+#[cfg(feature = "zalo-tools")]
 pub mod zalo_actions_social;
 
 use std::sync::Arc;
@@ -40,14 +44,12 @@ impl AgentPlugin for ConnectorsPlugin {
     async fn register(&self, ctx: PluginContext) -> anyhow::Result<PluginBundle> {
         let services = ctx.services.clone();
         let state = Arc::new(ConnectorsState::new(ctx));
-        services.provide_raw(
-            crate::quick_connect::CONNECTORS_STATE_SERVICE,
-            Arc::new(state.clone()),
-        );
+        services.provide_raw(plugin::CONNECTORS_STATE_SERVICE, Arc::new(state.clone()));
 
         let mut bundle = PluginBundle::default();
         bundle.admin_routes = Some(routes::connector_admin_routes(state.clone()));
         bundle.hook_routes = Some(routes::connector_hook_routes(state.clone()));
+        #[cfg(feature = "zalo-tools")]
         bundle.tools.extend(tools::connector_tools(state.clone()));
         bundle
             .turn_sections

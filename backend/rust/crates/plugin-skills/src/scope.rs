@@ -1,6 +1,6 @@
 //! Where an item applies. A scope has five specificity levels, from broadest to narrowest:
 //! 0. `agent` (every channel)
-//! 1. `plugin:<name>` (every channel registered by that plugin, `zalo` for each Zalo account)
+//! 1. `plugin:<name>` (every channel registered by that plugin or matching `<name>-*`)
 //! 2. `channel:<name>` (one channel, one account)
 //! 3. `group_role:<role>` (one relationship role group such as `customer`, `partner`, `staff`)
 //! 4. `peer:<id>` or `peer:<channel>/<id>` (one specific user or conversation)
@@ -179,10 +179,11 @@ pub fn reach_target(
             AGENT => true,
             PLUGIN => {
                 owner.as_deref() == Some(key)
-                    || (key == "zalo"
-                        && target
-                            .channel
-                            .is_some_and(|ch| ch.starts_with("zalo-")))
+                    || (!key.is_empty()
+                        && target.channel.is_some_and(|ch| {
+                            ch.strip_prefix(key)
+                                .is_some_and(|rest| rest.starts_with('-'))
+                        }))
             }
             CHANNEL => target.channel == Some(key),
             GROUP_ROLE => target

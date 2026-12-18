@@ -301,7 +301,7 @@ pub fn new_draft_id() -> String {
 /// Per-contact persona, pronouns, role assignment, autonomy/memory overrides, and style counters.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ContactPersona {
-    /// Channel identifier (e.g. `zalo-cnb`).
+    /// Channel identifier (e.g. `chat-main`).
     pub channel: String,
     /// Peer key (conversation or user identifier on the channel).
     pub peer_id: String,

@@ -1,7 +1,7 @@
-//! Runtime assembly: discovers bundled/agent/installed plugins, registers all
-//! 7 built-in Rust plugins alongside dynamic plugins,
-//! and wires PostgreSQL stores, model router, case engine, turn runner, dispatcher,
-//! proactive outbox, channel hub, and activity views.
+//! Runtime assembly: discovers bundled/agent/installed plugins, registers any
+//! Cargo-feature-enabled built-in Rust plugins alongside dynamic plugins (or runs
+//! pure-core with none), and wires PostgreSQL stores, model router, case engine,
+//! turn runner, dispatcher, proactive outbox, channel hub, and activity views.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -291,7 +291,24 @@ impl AppRuntime {
         let late_channels = Arc::new(LateChannelHost::new());
         let services = Arc::new(ServiceHub::new());
 
-        // PluginHost with all 7 built-in pure-Rust plugins registered.
+        // PluginHost with optional built-in pure-Rust plugins gated by Cargo features.
+        #[allow(unused_mut)]
+        let mut builtins: Vec<Arc<dyn agent_proto::AgentPlugin>> = Vec::new();
+        #[cfg(feature = "web-admin")]
+        builtins.push(Arc::new(plugins_auth_conn::WebPlugin::new()));
+        #[cfg(feature = "plugin-knowledge")]
+        builtins.push(Arc::new(plugin_knowledge_admin::FullKnowledgePlugin::new()));
+        #[cfg(feature = "plugin-care-jev")]
+        builtins.push(Arc::new(plugins_care_jev::JevPlugin::new()));
+        #[cfg(feature = "plugin-skills")]
+        builtins.push(Arc::new(plugin_skills::SkillsPlugin));
+        #[cfg(feature = "plugin-conversations")]
+        builtins.push(Arc::new(plugins_conv_skills::ConversationsPlugin::new()));
+        #[cfg(feature = "plugin-care-jev")]
+        builtins.push(Arc::new(plugins_care_jev::FollowUpPlugin::new()));
+        #[cfg(feature = "connectors")]
+        builtins.push(Arc::new(plugins_auth_conn::ConnectorsPlugin::new()));
+
         let plugin_host = Arc::new(
             PluginHost::new(
                 pool.clone(),
@@ -305,15 +322,7 @@ impl AppRuntime {
                 Arc::clone(&services),
                 Some(migrator),
             )
-            .with_builtins([
-                Arc::new(plugins_auth_conn::WebPlugin::new()) as Arc<dyn agent_proto::AgentPlugin>,
-                Arc::new(plugin_knowledge_admin::FullKnowledgePlugin::new()),
-                Arc::new(plugins_care_jev::JevPlugin::new()),
-                Arc::new(plugin_skills::SkillsPlugin),
-                Arc::new(plugins_conv_skills::ConversationsPlugin::new()),
-                Arc::new(plugins_care_jev::FollowUpPlugin::new()),
-                Arc::new(plugins_auth_conn::ConnectorsPlugin::new()),
-            ]),
+            .with_builtins(builtins),
         );
 
         // CaseEngine wired to plugin_host + settings + advisory locks.

@@ -229,7 +229,7 @@ impl TurnSectionProvider for EnvironmentSection {
             let clean = sanitize_env_field(account_owner_name, 80);
             if !clean.is_empty() {
                 lines.push(format!(
-                    "Receiving account profile name (this Zalo account's owner, NOT the sender): {clean}"
+                    "Receiving account profile name (this channel account's owner, NOT the sender): {clean}"
                 ));
             }
         }

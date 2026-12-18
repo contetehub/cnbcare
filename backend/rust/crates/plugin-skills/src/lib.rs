@@ -1,5 +1,5 @@
 //! The `skills` plugin: skills, rules, multi-scope personas, role policies and reply drafts kept
-//! in the database, written on the pages and bound to the whole agent, to a chat plugin (`zalo`),
+//! in the database, written on the pages and bound to the whole agent, to a chat connector plugin (`plugin:<name>`),
 //! to one account (a channel), to a relationship role (`group_role:<role>`) or to one contact/peer
 //! (`peer:<id>`). Every change leaves a version to go back to. Each question carries the active
 //! persona override, memory wall and autonomy policy, rules, persona and skills index of its turn

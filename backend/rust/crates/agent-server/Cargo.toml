@@ -16,12 +16,12 @@ core-loop.workspace = true
 runtime-store.workspace = true
 runtime-dispatch.workspace = true
 runtime-cases-plugins.workspace = true
-plugins-auth-conn.workspace = true
-plugins-care-jev.workspace = true
-plugin-skills.workspace = true
-plugins-conv-skills.workspace = true
-plugin-knowledge.workspace = true
-plugin-knowledge-admin.workspace = true
+plugins-auth-conn = { workspace = true, optional = true }
+plugins-care-jev = { workspace = true, optional = true }
+plugin-skills = { workspace = true, optional = true }
+plugins-conv-skills = { workspace = true, optional = true }
+plugin-knowledge = { workspace = true, optional = true }
+plugin-knowledge-admin = { workspace = true, optional = true }
 anyhow.workspace = true
 async-trait.workspace = true
 axum.workspace = true
@@ -42,3 +42,23 @@ tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
+
+[features]
+default = ["full"]
+full = [
+    "web-admin",
+    "connectors",
+    "zalo-tools",
+    "plugin-knowledge",
+    "plugin-skills",
+    "plugin-conversations",
+    "plugin-care-jev",
+]
+pure-core = []
+connectors = ["dep:plugins-auth-conn"]
+zalo-tools = ["connectors", "plugins-auth-conn/zalo-tools"]
+web-admin = ["zalo-tools", "plugins-auth-conn/web-admin"]
+plugin-knowledge = ["dep:plugin-knowledge", "dep:plugin-knowledge-admin"]
+plugin-skills = ["dep:plugin-skills"]
+plugin-conversations = ["dep:plugins-conv-skills"]
+plugin-care-jev = ["dep:plugins-care-jev"]

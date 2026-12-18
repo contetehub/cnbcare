@@ -11,14 +11,33 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::Utc;
 use hmac::{Hmac, Mac};
 use rand::RngCore;
+#[cfg(feature = "zalo-tools")]
+use sha2::Digest;
 use sha2::Sha256;
-
-use crate::web::users::ct_eq;
 
 pub const TOLERANCE_S: i64 = 300;
 pub const KEY_BYTES: usize = 32;
 
 type HmacSha256 = Hmac<Sha256>;
+
+/// Constant-time byte slice equality check.
+pub(crate) fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    std::hint::black_box(diff) == 0
+}
+
+#[cfg(feature = "zalo-tools")]
+pub(crate) fn sha256_hex(data: impl AsRef<[u8]>) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(data.as_ref());
+    hex::encode(hasher.finalize())
+}
 
 /// Generates 32 random bytes encoded as base64url without padding.
 pub fn new_key() -> String {

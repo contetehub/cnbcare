@@ -1,0 +1,94 @@
+# Pure-Rust Agent Harness Core stack (standalone Compose project, zero UI or channel services).
+# Services: postgres (pgvector), agent-migrate (one-shot DB bootstrap), agent-core (HTTP & SSE gateway).
+#
+# Quick start from repository root:
+#   docker compose -f infra/docker-compose.core.yml up -d --build
+#
+# Production note: override AGENT_CORE_PG_PASSWORD, AGENT_RT_APP_PASSWORD, AGENT_TOKEN,
+# and AGENT_ADMIN_TOKEN via environment variables or a private env file before deploying.
+
+name: agent-harness-core
+
+x-agent-core-build: &agent-core-build
+  context: ..
+  dockerfile: infra/docker/agent-core.Dockerfile
+  args:
+    CARGO_FEATURES: ${AGENT_CORE_CARGO_FEATURES:---no-default-features}
+
+services:
+  postgres:
+    image: pgvector/pgvector:${AGENT_CORE_PGVECTOR_TAG:-pg17}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: ${AGENT_CORE_PG_DB:-agent_core}
+      # Default value is for local development only; MUST be changed in production.
+      POSTGRES_PASSWORD: ${AGENT_CORE_PG_PASSWORD:-agent_core_dev_change_me}
+      POSTGRES_INITDB_ARGS: --data-checksums --auth-host=scram-sha-256
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${AGENT_CORE_PG_SHARED_BUFFERS:-256MB}
+      - -c
+      - effective_cache_size=${AGENT_CORE_PG_EFFECTIVE_CACHE_SIZE:-768MB}
+      - -c
+      - max_connections=100
+      - -c
+      - password_encryption=scram-sha-256
+    ports:
+      - "${AGENT_CORE_PG_BIND:-127.0.0.1}:${AGENT_CORE_PG_PORT:-15443}:5432"
+    volumes:
+      - pg-core-data:/var/lib/postgresql/data
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${AGENT_CORE_PG_DB:-agent_core}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # One-shot bootstrap: creates runtime role `agent_rt_app`, ensures the database and baseline schema.
+  agent-migrate:
+    build: *agent-core-build
+    image: agent-harness-core:${AGENT_CORE_IMAGE_TAG:-local}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      AGENT_MIGRATION_DATABASE_URL: postgresql://postgres:${AGENT_CORE_PG_PASSWORD:-agent_core_dev_change_me}@postgres:5432/${AGENT_CORE_PG_DB:-agent_core}
+      # Default value is for local development only; MUST be changed in production.
+      AGENT_RT_APP_PASSWORD: ${AGENT_RT_APP_PASSWORD:-agent_rt_app_dev_change_me}
+    command: ["agent", "db", "bootstrap-role"]
+
+  # Pure-Rust Agent Harness Core gateway (HTTP & SSE).
+  agent-core:
+    build: *agent-core-build
+    image: agent-harness-core:${AGENT_CORE_IMAGE_TAG:-local}
+    restart: unless-stopped
+    depends_on:
+      agent-migrate:
+        condition: service_completed_successfully
+    environment:
+      AGENT_DATABASE_URL: postgresql://agent_rt_app:${AGENT_RT_APP_PASSWORD:-agent_rt_app_dev_change_me}@postgres:5432/${AGENT_CORE_PG_DB:-agent_core}
+      AGENT_TOKEN: ${AGENT_TOKEN:-}
+      AGENT_ADMIN_TOKEN: ${AGENT_ADMIN_TOKEN:-}
+    ports:
+      - "${AGENT_CORE_BIND:-127.0.0.1}:${AGENT_CORE_PORT:-18090}:8088"
+    volumes:
+      - agent-core-home:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "agent", "healthcheck", "--url", "http://127.0.0.1:8088/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+volumes:
+  pg-core-data:
+  agent-core-home:

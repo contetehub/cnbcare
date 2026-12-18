@@ -114,6 +114,12 @@ pub struct ServeArgs {
     /// Use the echo model instead of an external LLM provider.
     #[arg(long)]
     pub fake: bool,
+    /// Fixed bearer token granting `chat` scope (>= 32 chars; headless / pure-core mode).
+    #[arg(long, env = "AGENT_TOKEN")]
+    pub token: Option<String>,
+    /// Fixed bearer token granting `chat` + `admin` scopes (>= 32 chars; headless / pure-core mode).
+    #[arg(long, env = "AGENT_ADMIN_TOKEN")]
+    pub admin_token: Option<String>,
 }
 
 #[derive(Subcommand, Debug)]
@@ -401,6 +407,17 @@ pub async fn run(cli: Cli) -> i32 {
 // ============================================================================
 
 async fn cmd_serve(args: ServeArgs) -> i32 {
+    let clean_tok = |v: Option<String>| v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let gw_settings = GatewaySettings {
+        token: clean_tok(args.token),
+        admin_token: clean_tok(args.admin_token),
+        ..GatewaySettings::default()
+    };
+    if let Err(err) = gw_settings.validate() {
+        eprintln!("error: {err:#}");
+        return EXIT_CONFIG_ERROR;
+    }
+
     let db_url = match require_env(DATABASE_URL_ENV, "the agent runtime requires PostgreSQL") {
         Ok(u) => u,
         Err(code) => return code,
@@ -433,11 +450,14 @@ async fn cmd_serve(args: ServeArgs) -> i32 {
         return 1;
     }
 
-    if runtime.plugin_host.contributions().authenticators.is_empty() {
-        eprintln!("warning: no enabled plugin signs people in: nobody can sign in to the gateway");
+    if runtime.plugin_host.contributions().authenticators.is_empty()
+        && gw_settings.token.is_none()
+        && gw_settings.admin_token.is_none()
+    {
+        eprintln!("warning: no enabled plugin signs people in and no bearer token is configured: nobody can sign in to the gateway");
     }
 
-    let app = match build_router(Arc::clone(&runtime), GatewaySettings::default()) {
+    let app = match build_router(Arc::clone(&runtime), gw_settings) {
         Ok(r) => r,
         Err(err) => {
             eprintln!("error: failed building gateway router: {err:#}");

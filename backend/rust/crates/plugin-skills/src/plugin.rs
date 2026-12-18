@@ -6,7 +6,7 @@
 //! the page if it is wrong) and, written on a channel of a chat plugin, bind to that channel only
 //! (elsewhere, the whole agent). It never changes an item administrators wrote.
 //!
-//! The prompt section is a turn section, not a frozen session one: a Zalo chat lives for months,
+//! The prompt section is a turn section, not a frozen session one: an external chat session lives for months,
 //! and a skill added on the page must reach it on the next question. It only reads memory (a
 //! section cannot wait on the database), which the job `refresh` keeps current.
 
