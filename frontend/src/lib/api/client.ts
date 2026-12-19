@@ -106,7 +106,14 @@ export async function unwrap<T>(promise: Promise<MaybeResult<T>>): Promise<T> {
 
 /** One key per user action. */
 export function newIdempotencyKey(): string {
-  return crypto.randomUUID();
+  // `randomUUID` only exists in secure contexts (https/localhost); over plain http
+  // (e.g. a Tailscale IP) only `getRandomValues` is available, so build the v4 UUID from it.
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40; // version 4
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80; // RFC 4122 variant
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 /** Readable message for a caught value in `catch (e)` blocks. */

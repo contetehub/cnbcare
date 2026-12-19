@@ -16,6 +16,7 @@ export function ApiKeysPage() {
   const [made, setMade] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -36,12 +37,24 @@ export function ApiKeysPage() {
     try {
       const created = await api.post<ApiKey & { key: string }>("/v1/plugins/web/api-keys", { name });
       setMade(created.key);
+      setCopied(false);
       setName("");
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Lỗi");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function copy(key: string) {
+    // `navigator.clipboard` is missing outside secure contexts (plain http, e.g. a Tailscale IP);
+    // the key then stays on screen, pre-selectable, to copy by hand.
+    try {
+      await navigator.clipboard.writeText(key);
+      setCopied(true);
+    } catch {
+      setCopied(false);
     }
   }
 
@@ -73,9 +86,9 @@ export function ApiKeysPage() {
           {made && (
             <div className="mt-4 space-y-2">
               <Notice tone="warning">Chép khóa này ngay: nó chỉ hiện một lần.</Notice>
-              <code className="block rounded-tile border border-line bg-tile p-3 text-small break-all">{made}</code>
-              <Button variant="secondary" onClick={() => void navigator.clipboard.writeText(made)}>
-                Chép
+              <code className="block rounded-tile border border-line bg-tile p-3 text-small break-all select-all">{made}</code>
+              <Button variant="secondary" onClick={() => void copy(made)}>
+                {copied ? "Đã chép" : "Chép"}
               </Button>
             </div>
           )}
