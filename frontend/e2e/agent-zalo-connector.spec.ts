@@ -1,5 +1,5 @@
 // Zalo is a connector, not an agent plugin: its pages are served by the connector service through the dashboard's
-// `/connectors/zalo/...` proxy and hosted in "Điều khiển agent" (Plugins > Connector > zalo > Tài khoản Zalo).
+// `/connectors/zalo/...` proxy and hosted in the agent dashboard (Plugins > Connector > zalo > Tài khoản Zalo).
 import { expect, test } from "playwright/test";
 
 import { signIn, watch } from "./session";
@@ -10,10 +10,13 @@ test("the Zalo accounts page opens from the agent menu through the connector pro
   const seen = watch(page);
   await signIn(page);
   await page.goto("/admin/agent/overview");
-  const bar = page.getByRole("navigation", { name: "Trang quản trị agent" });
+  const bar = page.getByRole("navigation", { name: "Chức năng" });
 
   await bar.getByRole("link", { name: "Plugins", exact: true }).click();
-  await page.getByRole("list", { name: "Danh sách connector" }).getByRole("link", { name: /zalo/ }).click();
+  await page
+    .getByRole("list", { name: "Danh sách connector" })
+    .getByRole("link", { name: /zalo/ })
+    .click();
   await expect(page.locator("main h1").first()).toHaveText("zalo");
 
   const tabs = page.getByRole("navigation", { name: "Trang của connector zalo" });
@@ -31,15 +34,24 @@ test("the connector proxy refuses a caller who is not signed in", async ({ reque
   }
 });
 
-test("a connector is switched off and on and removed from the Connectors page", async ({ page }) => {
+test("a connector is switched off and on and removed from the Connectors page", async ({
+  page,
+}) => {
   const name = `e2e-${Date.now().toString(36)}`;
   await signIn(page);
   await page.goto("/admin/agent/overview");
-  await page.getByRole("navigation", { name: "Trang quản trị agent" }).getByRole("link", { name: "Connectors", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Chức năng" })
+    .getByRole("link", { name: "Connectors", exact: true })
+    .click();
 
   await page.locator("main").getByRole("textbox").first().fill(name);
   await page.getByRole("button", { name: "Thêm và cấp khóa" }).click();
-  const card = page.locator("section, div").filter({ hasText: `Cấp lúc` }).filter({ has: page.getByText(name, { exact: true }) }).last();
+  const card = page
+    .locator("section, div")
+    .filter({ hasText: `Cấp lúc` })
+    .filter({ has: page.getByText(name, { exact: true }) })
+    .last();
   await expect(card.getByText("Đang dùng", { exact: true })).toBeVisible();
 
   await card.getByRole("button", { name: "Tắt", exact: true }).click();

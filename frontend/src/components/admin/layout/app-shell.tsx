@@ -1,10 +1,24 @@
-// The signed-in layout filters navigation by the permissions returned by `GET /api/v1/me`.
+// The signed-in layout filters navigation by the permissions returned by `GET /api/v1/me`. It also holds the one
+// `AgentPluginsProvider`: the sidebar lists the plugins' entries, so the plugins load for the whole frame and the pages
+// under `/admin/agent` read them from the same provider.
 import { usePathname, useRouter } from "@/lib/navigation";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { coCanHoiTruocKhiRoi, xinPhepRoiTrang } from "@/lib/admin/shared/unsaved-changes-guard";
 import { ApiError, errorMessage, http, unwrap } from "@/lib/api/client";
-import { currentNavItem, visibleSections, type NavItem, type NavSection } from "@/lib/nav";
+import {
+  AgentPluginsProvider,
+  pluginPageHref,
+  useAgentPlugins,
+} from "@/components/agent/agent-plugins";
+import { pluginHref } from "@/lib/agent/plugins";
+import {
+  agentSections,
+  currentNavItem,
+  visibleSections,
+  type NavItem,
+  type PluginNavEntry,
+} from "@/lib/nav";
 import {
   SessionProvider,
   useSession,
@@ -52,17 +66,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     setMenuOpen(false);
   }, [pathname]);
 
-  const permissions = useMemo(() => me?.permissions ?? [], [me]);
-  const allows = useCallback(
-    (needs: readonly Permission[]) => needs.some((p) => permissions.includes(p)),
-    [permissions],
-  );
-  const sections = useMemo(() => visibleSections(allows), [allows]);
-
-  const tabs = useMemo<NavItem[]>(
-    () => sections.flatMap((s) => s.items).filter((i) => i.tab && !i.planned),
-    [sections],
-  );
   const onLoggedOut = useCallback(() => router.replace("/login"), [router]);
 
   /** Đăng xuất cũng là RỜI TRANG - phải qua chốt "chưa lưu" như mọi đường rời trang khác. */
@@ -100,52 +103,65 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
-  const current = currentNavItem(pathname);
-  const forbidden = current !== undefined && !current.planned && !allows(current.needs);
-
   return (
     <SessionProvider user={me.user} permissions={me.permissions} onLoggedOut={onLoggedOut}>
-      <ShellFrame
-        sections={sections}
-        tabs={tabs}
-        online={null}
-        user={me.user}
-        pathname={pathname}
-        menuOpen={menuOpen}
-        onMenu={setMenuOpen}
-        onLogoutRequest={guardedLogout}
-        forbidden={forbidden}
-      >
-        {children}
-      </ShellFrame>
+      <AgentPluginsProvider>
+        <ShellFrame
+          online={null}
+          user={me.user}
+          pathname={pathname}
+          menuOpen={menuOpen}
+          onMenu={setMenuOpen}
+          onLogoutRequest={guardedLogout}
+        >
+          {children}
+        </ShellFrame>
+      </AgentPluginsProvider>
     </SessionProvider>
   );
 }
 
 function ShellFrame({
-  sections,
-  tabs,
   online,
   user,
   pathname,
   menuOpen,
   onMenu,
   onLogoutRequest,
-  forbidden,
   children,
 }: {
-  sections: NavSection[];
-  tabs: NavItem[];
   online: boolean | null;
   user: UserSummary;
   pathname: string;
   menuOpen: boolean;
   onMenu: (open: boolean) => void;
   onLogoutRequest: (logout: () => Promise<void>) => Promise<void>;
-  forbidden: boolean;
   children: ReactNode;
 }) {
-  const { logout } = useSession();
+  const { logout, canAny } = useSession();
+  const { registered } = useAgentPlugins();
+  const all = useMemo(() => {
+    const plugins: PluginNavEntry[] = [...registered].flatMap(([plugin, contribution]) =>
+      contribution.section
+        ? [
+            {
+              plugin,
+              title: contribution.section.title,
+              to: pluginPageHref(plugin, contribution.section.page),
+              within: pluginHref(plugin),
+            },
+          ]
+        : [],
+    );
+    return agentSections(plugins);
+  }, [registered]);
+  const sections = useMemo(() => visibleSections(all, canAny), [all, canAny]);
+  const tabs = useMemo<NavItem[]>(
+    () => sections.flatMap((s) => s.items).filter((i) => i.tab && !i.planned),
+    [sections],
+  );
+  const current = currentNavItem(all, pathname);
+  const forbidden = current !== undefined && !current.planned && !canAny(current.needs);
   const closeMenu = useCallback(() => onMenu(false), [onMenu]);
   const openMenu = useCallback(() => onMenu(true), [onMenu]);
   const doLogout = useCallback(() => void onLogoutRequest(logout), [onLogoutRequest, logout]);
@@ -163,7 +179,7 @@ function ShellFrame({
           onCloseMobile={closeMenu}
         />
       }
-      topBar={<TopBar title={currentNavItem(pathname)?.label ?? ""} onOpenMenu={openMenu} />}
+      topBar={<TopBar title={current?.label ?? ""} onOpenMenu={openMenu} />}
       tabBar={<MobileTabBar tabs={tabs} onOpenMenu={openMenu} />}
     >
       {forbidden ? (

@@ -73,9 +73,7 @@ export function OverviewPage() {
           </Notice>
         </div>
       )}
-      {usage && (usage.days.length > 0 || (usage.all_time?.turns ?? 0) > 0) && (
-        <UsageCards usage={usage} />
-      )}
+      {usage && usage.days.length > 0 && <UsageCards usage={usage} />}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Kênh chat">
           <StatusList
@@ -93,36 +91,18 @@ export function OverviewPage() {
 
 const USAGE_DAYS = 14;
 
-/** Today's turns and tokens, the totals of the fortnight and a bar per day (failed turns in red). */
+/** Today's turns, the turns of the fortnight and a bar per day (failed turns in red); tokens are on the Token page. */
 function UsageCards({ usage }: { usage: Usage }) {
   const today = usage.days[usage.days.length - 1];
   const totals = usageTotals(usage.days);
-  const allTime = usage.all_time;
   const tallest = Math.max(1, ...usage.days.map((day) => day.turns));
   return (
-    <div className="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="mb-4 grid gap-4 sm:grid-cols-2">
       <Card title="Lượt trả lời hôm nay">
         <p className="text-title font-bold text-heading">{formatCount(today?.turns ?? 0)}</p>
         <p className="text-label text-ink-soft">
           {formatCount(totals.turns)} lượt trong {USAGE_DAYS} ngày
           {totals.failed > 0 && `, ${formatCount(totals.failed)} không thành công`}
-        </p>
-      </Card>
-      <Card title="Token hôm nay">
-        <p className="text-title font-bold text-heading">
-          {formatCount((today?.input_tokens ?? 0) + (today?.output_tokens ?? 0))}
-        </p>
-        <p className="text-label text-ink-soft">
-          {formatCount(totals.tokens)} token trong {USAGE_DAYS} ngày
-        </p>
-      </Card>
-      <Card title="Tổng token">
-        <p className="text-title font-bold text-heading">
-          {formatCount((allTime?.input_tokens ?? 0) + (allTime?.output_tokens ?? 0))}
-        </p>
-        <p className="text-label text-ink-soft">
-          {formatCount(allTime?.turns ?? 0)} lượt · {formatCount(allTime?.input_tokens ?? 0)} vào /{" "}
-          {formatCount(allTime?.output_tokens ?? 0)} ra
         </p>
       </Card>
       <Card title={`${USAGE_DAYS} ngày qua`}>

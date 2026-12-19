@@ -30,8 +30,9 @@ production build answers 404). The data-bound shell that fills the slots is
 
 ## Menu
 
-`lib/nav.tsx` defines the “Điều khiển agent” entry at `/admin/agent`. The sidebar shows it to accounts
-with the `admin.agents` permission. Plugin and connector pages open inside the dashboard.
+`lib/nav.tsx` builds the sidebar group “Agent”: one entry per page of the agent (overview, chat sessions,
+trace, cases, token, quick connect, model, settings, tools, plugins) and one per plugin that declares a
+`section`. The sidebar shows them to accounts with the `admin.agents` permission. Plugin and connector pages open inside the dashboard.
 
 ## Restyle status (U1)
 
