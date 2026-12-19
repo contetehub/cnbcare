@@ -275,6 +275,11 @@ export function startListener(
     log.error(errorInfo(error), "Listener báo lỗi");
   });
 
+  // zca-js also EMITS "error" for every socket error, and an EventEmitter with no "error" listener throws:
+  // that took the whole bridge down (all accounts) when `stop()` closed a socket that was still connecting
+  // ("WebSocket was closed before the connection was established"). `onError` above already logs it.
+  api.listener.on("error", () => {});
+
   // code/reason của zca-js (CloseReason: 3000/3003 = bị web session đá hợp lệ,
   // 1006 = rớt bất thường). Chỉ LOG để có số đo; CHƯA cổng ngưỡng nghi-phiên-chết
   // theo mã vì chưa biết Zalo gửi mã nào khi THU HỒI phiên (đổi mật khẩu) - cổng

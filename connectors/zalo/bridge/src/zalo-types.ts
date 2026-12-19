@@ -41,6 +41,7 @@ export type ListenerPort = {
   on(event: "seen_messages", handler: (messages: SeenMessage[]) => unknown): unknown;
   on(event: "delivered_messages", handler: (messages: DeliveredMessage[]) => unknown): unknown;
   on(event: "upload_attachment", handler: (data: UploadAttachmentEvent) => unknown): unknown;
+  on(event: "error", handler: (error: unknown) => unknown): unknown;
   onConnected(cb: () => unknown): void;
   onError(cb: (error: unknown) => unknown): void;
   onClosed(cb: (code: number, reason: string) => unknown): void;
