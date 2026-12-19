@@ -1,0 +1,23 @@
+# Build context is the repo root. Keep it small and keep secrets out of the image.
+**/node_modules
+**/dist
+**/.local
+**/.env
+**/.env.*
+frontend
+kb-samples
+evals
+docs
+backend/**/tests
+.git
+.claude
+.agents
+.archify
+.idea
+.serena
+backend/rust/target
+**/target
+backend/packages
+backend/apps/agent/agent_app
+backend/apps/agent/plugin_kit
+backend/apps/agent/scripts

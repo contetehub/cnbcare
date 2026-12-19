@@ -1,0 +1,31 @@
+[package]
+name = "zalo-server"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "zalo-connector"
+path = "src/main.rs"
+
+[dependencies]
+zalo-format = { path = "../zalo-format" }
+zalo-crypto-store = { path = "../zalo-crypto-store" }
+zalo-domain = { path = "../zalo-domain" }
+zalo-bot-api = { path = "../zalo-bot-api" }
+zalo-bridge-api = { path = "../zalo-bridge-api" }
+zalo-persistence = { path = "../zalo-persistence" }
+zalo-channels = { path = "../zalo-channels" }
+axum = "0.7"
+tower = "0.5"
+tower-http = { version = "0.6", features = ["fs", "limit"] }
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+sha2 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+rand = "0.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

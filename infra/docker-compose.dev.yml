@@ -1,0 +1,18 @@
+# Development only: mounts the local agent profiles directory read-only and exposes the agent port on loopback
+# so `bun run dev` on the host can reach it without rebuilding for profile changes. Never use it on a server.
+#
+# From the repo root (paths below are relative to it):
+#   docker compose -f docker-compose.yml -f infra/docker-compose.dev.yml up -d
+#
+#   - agent profiles: mounted read-only at /app/backend/apps/agent/agents; `docker compose restart agent` picks up edits.
+#   - Rust code or plugin UI changes need an agent image build (`docker compose build agent`).
+#   - the Zalo connector (service `zalo`, connectors/zalo/) is not mounted: it is its own image, rebuild it
+#     (`docker compose build zalo`) after a change.
+#   - the agent listens on 127.0.0.1:18088 too, so `bun run dev` on the host can use it:
+#       CONTETE_AGENT_INTERNAL_URL=http://127.0.0.1:18088 bun run dev
+services:
+  agent:
+    volumes:
+      - ./backend/apps/agent/agents:/app/backend/apps/agent/agents:ro
+    ports: !override
+      - "${CONTETE_AGENT_BIND:-127.0.0.1}:${CONTETE_AGENT_PORT:-18088}:8088"

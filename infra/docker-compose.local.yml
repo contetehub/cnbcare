@@ -1,0 +1,26 @@
+# Override used ONLY by the root docker-compose.yml (`include`), to start the whole stack with one command.
+# infra/docker-compose.yml on its own (make up, make up-proxy) is unchanged.
+#
+#   - every service of the default stack starts (postgres, agent-migrate, agent, egress, zalo, frontend);
+#   - sign in at http://localhost:3010: the first sign-in creates the agent's admin account (plugin web);
+#   - nothing restarts by itself: a container runs only after `docker compose up`, never when Docker starts with
+#     Windows (restart: "no"); `docker compose stop` ends it for good.
+services:
+  postgres:
+    restart: "no"
+
+  agent:
+    restart: "no"
+    ports:
+      - "${CONTETE_AGENT_BIND:-127.0.0.1}:${CONTETE_AGENT_PORT:-18088}:8088"
+
+  zalo:
+    restart: "no"
+    ports:
+      - "${CONTETE_ZALO_BIND:-127.0.0.1}:${CONTETE_ZALO_PORT:-18089}:8089"
+
+  egress:
+    restart: "no"
+
+  frontend:
+    restart: "no"

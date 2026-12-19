@@ -1,0 +1,7 @@
+.output
+dist
+src/routeTree.gen.ts
+node_modules
+public
+playwright-report
+shots

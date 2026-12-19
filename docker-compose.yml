@@ -1,18 +1,19 @@
-services:
-  pema-prototype:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: pema-prototype
-    ports:
-      - "4173:4173"
-    restart: unless-stopped
+# The agent stack with ONE command, from the repo root:
+#
+#   docker compose up --build
+#
+#   http://localhost:3010   the agent dashboard; the first sign-in creates the agent's admin account (plugin web)
+#   (local loopback ports: dashboard 3010, agent 18088, zalo 18089, postgres 15442; staff reach agent/zalo through the dashboard)
+#
+# The stack (postgres, agent-migrate, agent, egress, zalo, frontend) comes from infra: its compose file plus
+# docker-compose.local.yml, with the demo values of infra/.env.local-demo (local use only, ports on 127.0.0.1).
+# Stop: `docker compose down` (add -v to also drop data).
+# Development: add `-f infra/docker-compose.dev.yml` to run the agent sources of this checkout
+# (`docker compose restart agent` after a change; no image build).
+name: contete-agent
 
-  pema-design-viewer:
-    build:
-      context: .
-      dockerfile: design-viewer/Dockerfile
-    container_name: pema-design-viewer
-    ports:
-      - "4190:80"
-    restart: unless-stopped
+include:
+  - path:
+      - infra/docker-compose.yml
+      - infra/docker-compose.local.yml
+    env_file: infra/.env.local-demo
