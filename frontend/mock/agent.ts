@@ -464,7 +464,15 @@ function pageOf<T>(items: T[], ctx: Ctx): { items: T[]; has_more: boolean } {
 
 function sessionRow(session: MockSession) {
   const { messages, summary, ...row } = session;
-  return { ...row, message_count: messages.length, compacted: summary !== null };
+  const sessionTurns = turns.filter((turn) => turn.session_id === session.session_id);
+  return {
+    ...row,
+    message_count: messages.length,
+    compacted: summary !== null,
+    turns: sessionTurns.length,
+    input_tokens: sessionTurns.reduce((sum, turn) => sum + turn.input_tokens, 0),
+    output_tokens: sessionTurns.reduce((sum, turn) => sum + turn.output_tokens, 0),
+  };
 }
 
 function usageDays(days: number) {
@@ -818,7 +826,23 @@ export function buildAgentRouter(): Router {
   });
   r.get("/v1/admin/usage", null, (ctx): Reply => {
     const days = Math.max(1, Math.min(numberOr(ctx.query.get("days"), 14), 90));
-    return { body: { today: new Date().toISOString().slice(0, 10), days: usageDays(days) } };
+    const list = usageDays(days);
+    const allTime = list.reduce(
+      (sum, day) => ({
+        turns: sum.turns + day.turns,
+        failed: sum.failed + day.failed,
+        input_tokens: sum.input_tokens + day.input_tokens,
+        output_tokens: sum.output_tokens + day.output_tokens,
+      }),
+      { turns: 120, failed: 4, input_tokens: 108000, output_tokens: 7200 },
+    );
+    return {
+      body: {
+        today: new Date().toISOString().slice(0, 10),
+        days: list,
+        all_time: allTime,
+      },
+    };
   });
   r.get("/v1/admin/channels", null, (): Reply => ({
     body: { channels: [{ name: "zalo-support-mau", running: true, error: null }] },

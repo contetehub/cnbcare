@@ -819,6 +819,9 @@ pub struct AdminSessionSummary {
     pub user_id: Option<String>,
     pub message_count: i32,
     pub compacted: bool,
+    pub turns: i64,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -837,6 +840,9 @@ pub struct AdminSessionDetail {
     pub channel: Option<String>,
     pub user_id: Option<String>,
     pub message_count: i32,
+    pub turns: i64,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub summary: Option<String>,
@@ -899,10 +905,19 @@ pub struct AdminUsageDay {
     pub output_tokens: i64,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AdminUsageTotals {
+    pub turns: i64,
+    pub failed: i64,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdminUsageReport {
     pub today: Option<String>,
     pub days: Vec<AdminUsageDay>,
+    pub all_time: AdminUsageTotals,
 }
 
 pub fn clamp_page(page: i64) -> i64 {
@@ -962,12 +977,27 @@ impl ActivityStore {
 
         let rows = retrying("list sessions", || async {
             sqlx::query(
-                "SELECT session_id, channel, user_id, message_count, (summary IS NOT NULL) AS compacted, \
-                 created_at, updated_at FROM agent_rt.agent_session \
-                 WHERE tenant_id = $1 AND agent = $2 \
-                 AND ($3::text IS NULL OR channel = $3) \
-                 AND ($4::text IS NULL OR user_id ILIKE $4 ESCAPE '\\' OR session_id ILIKE $4 ESCAPE '\\') \
-                 ORDER BY updated_at DESC, session_id LIMIT $5 OFFSET $6",
+                "SELECT s.session_id, s.channel, s.user_id, s.message_count, \
+                 (s.summary IS NOT NULL) AS compacted, s.created_at, s.updated_at, \
+                 COALESCE(t.turns, 0)::bigint AS turns, \
+                 COALESCE(t.input_tokens, 0)::bigint AS input_tokens, \
+                 COALESCE(t.output_tokens, 0)::bigint AS output_tokens \
+                 FROM ( \
+                     SELECT session_id, channel, user_id, message_count, summary, created_at, updated_at \
+                     FROM agent_rt.agent_session \
+                     WHERE tenant_id = $1 AND agent = $2 \
+                     AND ($3::text IS NULL OR channel = $3) \
+                     AND ($4::text IS NULL OR user_id ILIKE $4 ESCAPE '\\' OR session_id ILIKE $4 ESCAPE '\\') \
+                     ORDER BY updated_at DESC, session_id LIMIT $5 OFFSET $6 \
+                 ) s \
+                 LEFT JOIN LATERAL ( \
+                     SELECT COUNT(*)::bigint AS turns, \
+                     COALESCE(SUM(input_tokens::bigint), 0)::bigint AS input_tokens, \
+                     COALESCE(SUM(output_tokens::bigint), 0)::bigint AS output_tokens \
+                     FROM agent_rt.agent_turn \
+                     WHERE tenant_id = $1 AND agent = $2 AND session_id = s.session_id \
+                 ) t ON TRUE \
+                 ORDER BY s.updated_at DESC, s.session_id",
             )
             .bind(tenant_id)
             .bind(agent)
@@ -989,6 +1019,9 @@ impl ActivityStore {
                 user_id: r.try_get("user_id")?,
                 message_count: r.try_get("message_count")?,
                 compacted: r.try_get("compacted")?,
+                turns: r.try_get("turns")?,
+                input_tokens: r.try_get("input_tokens")?,
+                output_tokens: r.try_get("output_tokens")?,
                 created_at: r.try_get("created_at")?,
                 updated_at: r.try_get("updated_at")?,
             });
@@ -1003,9 +1036,20 @@ impl ActivityStore {
 
         let res = retrying("load session", || async {
             let row = sqlx::query(
-                "SELECT session_id, channel, user_id, message_count, summary, created_at, updated_at \
-                 FROM agent_rt.agent_session \
-                 WHERE tenant_id = $1 AND agent = $2 AND session_id = $3",
+                "SELECT s.session_id, s.channel, s.user_id, s.message_count, s.summary, \
+                 s.created_at, s.updated_at, \
+                 COALESCE(t.turns, 0)::bigint AS turns, \
+                 COALESCE(t.input_tokens, 0)::bigint AS input_tokens, \
+                 COALESCE(t.output_tokens, 0)::bigint AS output_tokens \
+                 FROM agent_rt.agent_session s \
+                 LEFT JOIN LATERAL ( \
+                     SELECT COUNT(*)::bigint AS turns, \
+                     COALESCE(SUM(input_tokens::bigint), 0)::bigint AS input_tokens, \
+                     COALESCE(SUM(output_tokens::bigint), 0)::bigint AS output_tokens \
+                     FROM agent_rt.agent_turn \
+                     WHERE tenant_id = $1 AND agent = $2 AND session_id = s.session_id \
+                 ) t ON TRUE \
+                 WHERE s.tenant_id = $1 AND s.agent = $2 AND s.session_id = $3",
             )
             .bind(tenant_id)
             .bind(agent)
@@ -1060,6 +1104,9 @@ impl ActivityStore {
             channel: r.try_get("channel")?,
             user_id: r.try_get("user_id")?,
             message_count: r.try_get("message_count")?,
+            turns: r.try_get("turns")?,
+            input_tokens: r.try_get("input_tokens")?,
+            output_tokens: r.try_get("output_tokens")?,
             created_at: r.try_get("created_at")?,
             updated_at: r.try_get("updated_at")?,
             summary: r.try_get("summary")?,
@@ -1256,7 +1303,7 @@ impl ActivityStore {
         let agent = &self.agent;
         let tz = &self.timezone;
 
-        let (today, rows) = retrying("load usage", || async {
+        let (today, rows, all_time) = retrying("load usage", || async {
             let today_row = sqlx::query("SELECT CAST((now() AT TIME ZONE $1) AS date) AS today")
                 .bind(tz)
                 .fetch_one(pool)
@@ -1281,7 +1328,28 @@ impl ActivityStore {
             .fetch_all(pool)
             .await?;
 
-            Ok((today, usage_rows))
+            let all_row = sqlx::query(
+                "SELECT \
+                 COUNT(*)::bigint AS turns, \
+                 COUNT(*) FILTER (WHERE stop <> 'completed')::bigint AS failed, \
+                 COALESCE(SUM(input_tokens::bigint), 0)::bigint AS input_tokens, \
+                 COALESCE(SUM(output_tokens::bigint), 0)::bigint AS output_tokens \
+                 FROM agent_rt.agent_turn \
+                 WHERE tenant_id = $1 AND agent = $2",
+            )
+            .bind(tenant_id)
+            .bind(agent)
+            .fetch_one(pool)
+            .await?;
+
+            let all_time = AdminUsageTotals {
+                turns: all_row.try_get("turns")?,
+                failed: all_row.try_get("failed")?,
+                input_tokens: all_row.try_get("input_tokens")?,
+                output_tokens: all_row.try_get("output_tokens")?,
+            };
+
+            Ok((today, usage_rows, all_time))
         })
         .await?;
 
@@ -1312,6 +1380,7 @@ impl ActivityStore {
         Ok(AdminUsageReport {
             today: Some(today.format("%Y-%m-%d").to_string()),
             days: out,
+            all_time,
         })
     }
 }

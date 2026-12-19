@@ -14,6 +14,7 @@ use sqlx::PgPool;
 
 use crate::live::{ActiveTurnInfo, LiveTurnTracker};
 
+use runtime_store::storage::AdminUsageTotals;
 pub use runtime_store::storage::{MAX_DAYS, MAX_PAGE, PAGE_SIZE, SEARCH_CHARS};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -136,6 +137,12 @@ impl Activity {
             return Ok(AdminUsageReport {
                 today: None,
                 days: Vec::new(),
+                all_time: AdminUsageTotals {
+                    turns: 0,
+                    failed: 0,
+                    input_tokens: 0,
+                    output_tokens: 0,
+                },
             });
         };
         store.usage(days.clamp(1, MAX_DAYS)).await
