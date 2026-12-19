@@ -1,15 +1,12 @@
 /** Step 2 "Thông tin": one editable block per file, and a bar that sets one thing for all of them. */
 import { useState } from "react";
 
-import { APPROVAL_STEP, AUDIENCE_HINT, AUDIENCE_LABEL, AUDIENCE_SPLIT } from "../logic";
-import { ConfirmDialog, Section } from "../parts";
+import { APPROVAL_STEP } from "../logic";
+import { Section } from "../parts";
 import { ui } from "../sdk";
-import type { Audience, PreviewItem, Service, Source } from "../types";
-import { type Draft, type Entry, approvedFromValue, audienceFromValue, patientRisks, refusalOf, replaceLabel } from "./add-logic";
+import type { PreviewItem, Service, Source } from "../types";
+import { type Draft, type Entry, approvedFromValue, refusalOf, replaceLabel } from "./add-logic";
 import type { AddFlow } from "./use-add-flow";
-
-const AUDIENCES: Audience[] = ["staff", "patient"];
-const AUDIENCE_OPTIONS = AUDIENCES.map((value) => ({ value, label: AUDIENCE_LABEL[value] }));
 
 function toggled(list: readonly string[], code: string): string[] {
   return list.includes(code) ? list.filter((item) => item !== code) : [...list, code];
@@ -45,7 +42,7 @@ function ApprovedBox({ checked, onChange }: { checked: boolean; onChange: (next:
   return (
     <label className="flex min-h-11 items-center gap-2 text-small text-ink">
       <input type="checkbox" className="h-5 w-5" checked={checked} onChange={(event) => onChange(event.target.checked)} />
-      Đã duyệt (bệnh nhân thấy được khi đối tượng là Bệnh nhân)
+      Đã duyệt (agent được dùng để trả lời)
     </label>
   );
 }
@@ -99,17 +96,6 @@ function DraftRow({ entry, flow }: { entry: Entry; flow: AddFlow }) {
           <ui.Field label="Mã tài liệu" hint="Mã dùng để trích dẫn, ví dụ DEMO-PEMA-D07">
             <ui.Input value={draft.docCode} onChange={(event) => set({ docCode: event.target.value })} />
           </ui.Field>
-          {AUDIENCE_SPLIT && (
-            <ui.Field label="Đối tượng" hint={AUDIENCE_HINT[draft.audience]}>
-              <ui.Select
-                value={draft.audience}
-                options={AUDIENCE_OPTIONS}
-                onChange={(event) => {
-                  flow.setAudience([item.key], event.target.value === "patient" ? "patient" : "staff");
-                }}
-              />
-            </ui.Field>
-          )}
           <ui.Field label="Thay thế nguồn cũ" hint="Nguồn cũ chuyển sang Đã thay thế khi nguồn mới nạp xong">
             <ui.Select value={draft.supersedes} options={replaceOptions} onChange={(event) => set({ supersedes: event.target.value })} />
           </ui.Field>
@@ -134,14 +120,13 @@ function DraftRow({ entry, flow }: { entry: Entry; flow: AddFlow }) {
 }
 
 interface Bulk {
-  audience: "" | Audience;
   approved: "" | "yes" | "no";
   services: string[];
   from: string;
   to: string;
 }
 
-const NO_BULK: Bulk = { audience: "", approved: "", services: [], from: "", to: "" };
+const NO_BULK: Bulk = { approved: "", services: [], from: "", to: "" };
 
 function patchOf(bulk: Bulk): Partial<Draft> {
   return {
@@ -155,24 +140,14 @@ function patchOf(bulk: Bulk): Partial<Draft> {
 function ApplyAll({ flow, keys }: { flow: AddFlow; keys: string[] }) {
   const [bulk, setBulk] = useState<Bulk>(NO_BULK);
   const patch = patchOf(bulk);
-  const nothing = Object.keys(patch).length === 0 && bulk.audience === "";
+  const nothing = Object.keys(patch).length === 0;
   const apply = () => {
     flow.changeDraft(keys, patch);
-    if (bulk.audience !== "") flow.setAudience(keys, bulk.audience);
     setBulk(NO_BULK);
   };
   return (
     <Section title="Áp dụng cho tất cả">
       <div className="grid gap-3 sm:grid-cols-2">
-        {AUDIENCE_SPLIT && (
-          <ui.Field label="Đối tượng">
-            <ui.Select
-              value={bulk.audience}
-              options={[{ value: "", label: "Giữ nguyên" }, ...AUDIENCE_OPTIONS]}
-              onChange={(event) => setBulk({ ...bulk, audience: audienceFromValue(event.target.value) })}
-            />
-          </ui.Field>
-        )}
         {APPROVAL_STEP && (
         <ui.Field label="Đã duyệt">
           <ui.Select
@@ -219,40 +194,6 @@ function Refused({ items, benchmark }: { items: PreviewItem[]; benchmark: boolea
   );
 }
 
-/** Asks before anything that carries internal sections or personal data becomes "Bệnh nhân". */
-function PatientDialog({ entries, onYes, onNo }: { entries: Entry[]; onYes: () => void; onNo: () => void }) {
-  return (
-    <ConfirmDialog
-      title="Cho bệnh nhân thấy tài liệu này?"
-      onClose={onNo}
-      actions={
-        <>
-          <ui.Button variant="secondary" onClick={onNo}>
-            Giữ Nội bộ
-          </ui.Button>
-          <ui.Button variant="danger" onClick={onYes}>
-            Vẫn cho bệnh nhân thấy
-          </ui.Button>
-        </>
-      }
-    >
-      <p className="mb-2">Agent sẽ được phép trả lời bệnh nhân từ nội dung dưới đây:</p>
-      <ul className="space-y-2">
-        {entries.map(({ item }) => (
-          <li key={item.key}>
-            <span className="font-semibold text-ink">{item.name}</span>
-            <ul className="list-disc pl-5">
-              {patientRisks(item).map((warning) => (
-                <li key={warning.code}>{warning.text}</li>
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ul>
-    </ConfirmDialog>
-  );
-}
-
 export function InfoStep({ flow }: { flow: AddFlow }) {
   const usable = flow.entries.filter((entry) => refusalOf(entry.item, flow.benchmark) === null);
   const refused = flow.entries.filter((entry) => refusalOf(entry.item, flow.benchmark) !== null);
@@ -267,9 +208,6 @@ export function InfoStep({ flow }: { flow: AddFlow }) {
         <DraftRow key={entry.item.key} entry={entry} flow={flow} />
       ))}
       <Refused items={refused.map((entry) => entry.item)} benchmark={flow.benchmark} />
-      {flow.patientAsk && (
-        <PatientDialog entries={flow.patientAsk.risky} onYes={() => flow.answerPatient(true)} onNo={() => flow.answerPatient(false)} />
-      )}
     </div>
   );
 }

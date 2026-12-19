@@ -1,6 +1,5 @@
 /** The small pieces of one source's row, shared by the table and the phone cards. */
 import {
-  AUDIENCE_LABEL,
   LIFECYCLE_LABEL,
   LIFECYCLE_TONE,
   PROCESSING_LABEL,
@@ -49,10 +48,6 @@ export function ServicesCell({ source, names }: { source: Source; names: Readonl
       ))}
     </div>
   );
-}
-
-export function AudienceCell({ source }: { source: Source }) {
-  return <ui.Badge tone={source.audience === "patient" ? "info" : "neutral"}>{AUDIENCE_LABEL[source.audience]}</ui.Badge>;
 }
 
 /** The state of the reading: a bar and the stage line while it runs, the sentence when it failed. */

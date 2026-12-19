@@ -19,7 +19,7 @@ use crate::ingest::{ConfirmError, IngestService, ADMIN};
 use crate::models::{
     chunk_shown, event_shown, gap_shown, service_shown, source_shown, BulkBody, ChunkPatch,
     ConfirmBody, GapPatch, ImportBody, PreviewBody, RestoreBody, ServiceBody, ServicePatch,
-    SourceFilter, SourcePatch, SplitBody, StructureBody, VALID_AUDIENCES, VALID_BULK_ACTIONS,
+    SourceFilter, SourcePatch, SplitBody, StructureBody, VALID_BULK_ACTIONS,
     VALID_GAP_STATES, VALID_LIFECYCLES, VALID_ON_SAME_CODE, VALID_PROCESSINGS,
 };
 use crate::settings::{
@@ -253,8 +253,6 @@ struct SourcesQuery {
     #[serde(default)]
     processing: Option<String>,
     #[serde(default)]
-    audience: Option<String>,
-    #[serde(default)]
     service: Option<String>,
     #[serde(default)]
     lifecycle: Option<String>,
@@ -287,12 +285,6 @@ async fn list_sources(
             return Err(ApiError::unprocessable("Trạng thái xử lý không hợp lệ."));
         }
     }
-    let audience = non_empty_opt(params.audience);
-    if let Some(ref a) = audience {
-        if !VALID_AUDIENCES.contains(&a.as_str()) {
-            return Err(ApiError::unprocessable("Đối tượng phải là patient hoặc staff."));
-        }
-    }
     let service = non_empty_opt(params.service);
     if let Some(ref svc) = service {
         if svc.chars().count() > 40 {
@@ -312,7 +304,6 @@ async fn list_sources(
     let filter = SourceFilter {
         q: params.q,
         processing,
-        audience,
         service,
         lifecycle,
         approved: params.approved,
@@ -400,11 +391,6 @@ async fn bulk_sources(
     if !VALID_BULK_ACTIONS.contains(&body.action.as_str()) {
         return Err(ApiError::unprocessable("Thao tác hàng loạt không hợp lệ."));
     }
-    if let Some(ref aud) = body.audience {
-        if !VALID_AUDIENCES.contains(&aud.as_str()) {
-            return Err(ApiError::unprocessable("Đối tượng phải là patient hoặc staff."));
-        }
-    }
 
     let mut failed: Vec<Value> = Vec::new();
     let mut done: usize = 0;
@@ -458,13 +444,7 @@ async fn bulk_one(state: &AdminState, mut source: Source, body: &BulkBody) -> an
             source.approved_at = None;
             state.store.save(&source).await?;
         }
-        _ => {
-            if let Some(ref aud) = body.audience {
-                source.audience = aud.clone();
-                source.updated_at = Some(stamp);
-                state.store.save(&source).await?;
-            }
-        }
+        _ => {}
     }
     Ok(())
 }
@@ -534,9 +514,6 @@ async fn confirm_sources(
             if code.chars().count() > 120 {
                 return Err(ApiError::unprocessable("doc_code tối đa 120 ký tự."));
             }
-        }
-        if !VALID_AUDIENCES.contains(&item.audience.as_str()) {
-            return Err(ApiError::unprocessable("Đối tượng phải là patient hoặc staff."));
         }
         if item.services.len() > 50 {
             return Err(ApiError::unprocessable("services tối đa 50 phần tử."));
@@ -609,13 +586,6 @@ async fn patch_source(
         }
         source.title = title;
         changed_fields.push("title");
-    }
-    if let Some(audience) = body.audience {
-        if !VALID_AUDIENCES.contains(&audience.as_str()) {
-            return Err(ApiError::unprocessable("Đối tượng phải là patient hoặc staff."));
-        }
-        source.audience = audience;
-        changed_fields.push("audience");
     }
     if let Some(services) = body.services {
         if services.len() > 50 {

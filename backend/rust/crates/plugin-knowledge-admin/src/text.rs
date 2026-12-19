@@ -35,7 +35,6 @@ pub struct Head {
     pub lifecycle: Option<String>,
     pub effective_from: Option<NaiveDate>,
     pub effective_to: Option<NaiveDate>,
-    pub audience: Option<String>,
     pub ingest_role: Option<String>,
 }
 
@@ -114,7 +113,8 @@ fn parse_head(block: &str) -> Head {
             continue;
         };
         let key = key.trim();
-        if key.is_empty() {
+        if key.is_empty() || key == "audience" {
+            // Silently ignore legacy `audience:` frontmatter so old docs still ingest.
             continue;
         }
         values.insert(key.to_string(), unquote(val.trim()));
@@ -122,7 +122,6 @@ fn parse_head(block: &str) -> Head {
 
     let get = |k: &str| values.get(k).map(String::as_str);
     let status = get("status").unwrap_or("");
-    let audience = get("audience").unwrap_or("");
     let role = get("ingest_role").unwrap_or("");
 
     Head {
@@ -137,10 +136,6 @@ fn parse_head(block: &str) -> Head {
         },
         effective_from: parse_date(get("effective_from")),
         effective_to: parse_date(get("effective_to")),
-        audience: match audience {
-            "patient" | "staff" => Some(audience.to_string()),
-            _ => None,
-        },
         ingest_role: match role {
             "challenge" | "kb" => Some(role.to_string()),
             _ => None,

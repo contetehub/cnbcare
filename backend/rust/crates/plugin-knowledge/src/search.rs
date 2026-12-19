@@ -112,7 +112,6 @@ impl Searcher {
         vector: Option<VectorPlan>,
         variants: &[String],
         judge: Option<JudgePlan>,
-        include_staff: bool,
     ) -> anyhow::Result<SearchResult> {
         let started = Instant::now();
         let asked = distinct_queries(question, variants);
@@ -149,18 +148,14 @@ impl Searcher {
                 },
             }]
         } else if asked.len() == 1 {
-            vec![
-                self.run_branch(&asked[0], as_of, vector.as_ref(), include_staff)
-                    .await?,
-            ]
+            vec![self.run_branch(&asked[0], as_of, vector.as_ref()).await?]
         } else {
             let mut handles = Vec::with_capacity(asked.len());
             for (idx, text) in asked.iter().cloned().enumerate() {
                 let store = self.store.clone();
                 let plan = vector.clone();
                 handles.push(tokio::spawn(async move {
-                    let branch =
-                        run_branch_with(store, &text, as_of, plan.as_ref(), include_staff).await?;
+                    let branch = run_branch_with(store, &text, as_of, plan.as_ref()).await?;
                     Ok::<(usize, Branch), anyhow::Error>((idx, branch))
                 }));
             }
@@ -309,9 +304,8 @@ impl Searcher {
         text: &str,
         as_of: NaiveDate,
         plan: Option<&VectorPlan>,
-        include_staff: bool,
     ) -> anyhow::Result<Branch> {
-        run_branch_with(self.store.clone(), text, as_of, plan, include_staff).await
+        run_branch_with(self.store.clone(), text, as_of, plan).await
     }
 }
 
@@ -320,7 +314,6 @@ async fn run_branch_with(
     text: &str,
     as_of: NaiveDate,
     plan: Option<&VectorPlan>,
-    include_staff: bool,
 ) -> anyhow::Result<Branch> {
     let wanted = query_terms(text);
     let kw_store = store.clone();
@@ -328,13 +321,11 @@ async fn run_branch_with(
 
     let kw_fut = async move {
         let started = Instant::now();
-        let found = kw_store
-            .search(&wanted, as_of, CANDIDATES, include_staff)
-            .await?;
+        let found = kw_store.search(&wanted, as_of, CANDIDATES).await?;
         Ok::<(Vec<Hit>, f64), anyhow::Error>((found, started.elapsed().as_secs_f64() * 1000.0))
     };
 
-    let vec_fut = run_vector_branch(vec_store, text, as_of, plan, include_staff);
+    let vec_fut = run_vector_branch(vec_store, text, as_of, plan);
     let (kw_res, vec_outcome) = tokio::join!(kw_fut, vec_fut);
     let (keyword, keyword_ms) = kw_res?;
 
@@ -350,7 +341,6 @@ async fn run_vector_branch(
     question: &str,
     as_of: NaiveDate,
     plan: Option<&VectorPlan>,
-    include_staff: bool,
 ) -> VectorOutcome {
     let Some(plan) = plan else {
         return VectorOutcome {
@@ -397,14 +387,7 @@ async fn run_vector_branch(
     };
 
     match store
-        .vector_search(
-            &space,
-            &vector,
-            as_of,
-            CANDIDATES,
-            plan.min_similarity,
-            include_staff,
-        )
+        .vector_search(&space, &vector, as_of, CANDIDATES, plan.min_similarity)
         .await
     {
         Ok(hits) => VectorOutcome {

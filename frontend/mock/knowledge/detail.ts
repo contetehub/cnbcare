@@ -139,7 +139,6 @@ function split(source: Source, sections: readonly number[], title: string): Repl
     title,
     doc_code: null,
     version: "1.0",
-    audience: "staff",
     approved: true,
     approved_by: null,
     approved_at: null,

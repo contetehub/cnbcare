@@ -47,7 +47,7 @@ export const knowledge = {
   updateSource: (source: string, body: SourcePatch) =>
     api.patch<Source>(`${BASE}/sources/${id(source)}`, body),
   deleteSource: (source: string) => api.del<void>(`${BASE}/sources/${id(source)}`),
-  /** Approve, unapprove, change the audience, re-read or delete several sources at once. */
+  /** Approve, unapprove, re-read or delete several sources at once. */
   bulk: (ids: readonly string[], action: BulkAction) =>
     api.post<BulkResult>(`${BASE}/sources/bulk`, { ids, ...action }),
   reindex: (source: string) => api.post<Source>(`${BASE}/sources/${id(source)}/reindex`),
@@ -64,7 +64,7 @@ export const knowledge = {
   structure: (source: string) => api.get<SourceStructure>(`${BASE}/sources/${id(source)}/structure`),
   saveStructure: (source: string, markdown: string) =>
     api.put<Source>(`${BASE}/sources/${id(source)}/structure`, { markdown }),
-  /** Moves the sections at these outline positions into a new source (staff only until someone changes it). */
+  /** Moves the sections at these outline positions into a new source. */
   split: (source: string, sections: readonly number[], title: string) =>
     api.post<Source>(`${BASE}/sources/${id(source)}/split`, { sections, title }),
   chunks: (source: string, params: { q?: string; page?: number }) =>

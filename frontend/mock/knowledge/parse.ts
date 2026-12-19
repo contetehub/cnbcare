@@ -5,7 +5,6 @@
 import { createHash } from "node:crypto";
 
 import type {
-  Audience,
   Lifecycle,
   OutlineNode,
   PreviewInput,
@@ -20,7 +19,6 @@ const TENANT = "DEMO-CNB";
 const MIN_CHUNK_CHARS = 150;
 const CHUNK_CHARS = 1500;
 const LIFECYCLES: readonly Lifecycle[] = ["active", "draft", "superseded", "adversarial"];
-const AUDIENCES: readonly Audience[] = ["patient", "staff"];
 const ROLES = ["kb", "challenge"] as const;
 
 /** Text hash -> the source added with it, to say "the same content is already there". */
@@ -65,7 +63,6 @@ export function emptyMeta(): PreviewMeta {
     lifecycle: null,
     effective_from: null,
     effective_to: null,
-    audience: null,
     ingest_role: null,
   };
 }
@@ -91,7 +88,6 @@ export function readHead(text: string): { meta: PreviewMeta; body: string } {
       lifecycle: oneOf(LIFECYCLES, field("status")),
       effective_from: dateOf(field("effective_from")),
       effective_to: dateOf(field("effective_to")),
-      audience: oneOf(AUDIENCES, field("audience")),
       ingest_role: oneOf(ROLES, field("ingest_role")),
     },
     body: lines.slice(end + 1).join("\n"),
@@ -198,24 +194,6 @@ function personalData(body: string): PreviewWarning[] {
       level: "warn",
       text: `Có ${kinds.join(", ")} trong văn bản. Kho không dành cho dữ liệu cá nhân của khách hàng.`,
       fix: "Kiểm tra lại; nếu là thông tin liên hệ chính thức của đơn vị thì giữ, nếu là của khách thì xóa khỏi tệp.",
-    },
-  ];
-}
-
-function internalScript(sections: readonly Section[], audience: Audience | null): PreviewWarning[] {
-  if (audience === "staff") return [];
-  const hits = sections.filter((section) => /kịch bản|nội bộ/i.test(section.title));
-  if (hits.length === 0) return [];
-  const names = hits
-    .slice(0, 2)
-    .map((section) => `"${section.title}"`)
-    .join(", ");
-  return [
-    {
-      code: "internal_script",
-      level: audience === "patient" ? "warn" : "info",
-      text: `Có ${hits.length} mục giống kịch bản nội bộ (${names}) mà tài liệu cho phép khách hàng thấy.`,
-      fix: "Đặt đối tượng Nội bộ, hoặc tách các mục này thành nguồn riêng.",
     },
   ];
 }
@@ -370,7 +348,6 @@ function fromText(input: PreviewInput, text: string, format: SourceFormat): Pars
         ]
       : []),
     ...personalData(body),
-    ...internalScript(sections, meta.audience),
     ...(related.sameTitle
       ? [
           {

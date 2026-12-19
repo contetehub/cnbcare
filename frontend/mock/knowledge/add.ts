@@ -64,7 +64,6 @@ function sourceFrom(entry: Parsed, item: ConfirmItem): Source {
     format: entry.item.format,
     size: entry.item.size,
     services: item.services,
-    audience: item.audience,
     processing: "queued",
     progress: { chunks: 0, labelled: 0, embedded: 0 },
     error: null,

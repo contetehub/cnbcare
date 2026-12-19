@@ -1,25 +1,11 @@
 /** Words and small functions the pages share (no screen code here). */
-import type { Audience, Lifecycle, Processing, Progress, WarningLevel } from "./types";
+import type { Lifecycle, Processing, Progress, WarningLevel } from "./types";
 
 /** The approval step ("Duyệt") is hidden for now (user, 2026-10-12): every source is used as soon as it is ready.
  * Set it back to true to show the column, filter, buttons and settings again; the data model keeps `approved`. */
 export const APPROVAL_STEP = false;
 
-/** One shared store for every channel (user, 2026-10-12): no patient/staff split while the agent's answers from the
- * documents are being tested. Hides "Đối tượng" everywhere; set it back to true to bring the split back. */
-export const AUDIENCE_SPLIT = false;
-
 export type Tone = "neutral" | "info" | "success" | "warning" | "danger";
-
-export const AUDIENCE_LABEL: Record<Audience, string> = {
-  patient: "Bệnh nhân",
-  staff: "Nội bộ",
-};
-
-export const AUDIENCE_HINT: Record<Audience, string> = {
-  patient: "Agent được trả lời bệnh nhân từ nguồn này",
-  staff: "Chỉ nhân viên thấy; kênh bệnh nhân không dùng",
-};
 
 export const LIFECYCLE_LABEL: Record<Lifecycle, string> = {
   active: "Đang dùng",

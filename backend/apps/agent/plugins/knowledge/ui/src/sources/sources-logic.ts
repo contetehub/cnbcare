@@ -8,7 +8,6 @@ export const REFRESH_MS = 2000;
 export interface Filters {
   q: string;
   processing: string;
-  audience: string;
   service: string;
   lifecycle: string;
   unapproved: boolean;
@@ -17,7 +16,6 @@ export interface Filters {
 export const NO_FILTERS: Filters = {
   q: "",
   processing: "",
-  audience: "",
   service: "",
   lifecycle: "",
   unapproved: false,
@@ -32,7 +30,6 @@ export function toQuery(filters: Filters, page: number): SourceQuery {
   return {
     q: filters.q.trim() || undefined,
     processing: (filters.processing || undefined) as SourceQuery["processing"],
-    audience: (filters.audience || undefined) as SourceQuery["audience"],
     service: filters.service || undefined,
     lifecycle: (filters.lifecycle || undefined) as SourceQuery["lifecycle"],
     approved: filters.unapproved ? false : undefined,
@@ -124,13 +121,11 @@ export function deleteText(sources: readonly Source[]): string {
   }. Không hoàn tác được.`;
 }
 
-export type BulkKind = "approve" | "unapprove" | "audience-patient" | "audience-staff" | "reindex" | "delete";
+export type BulkKind = "approve" | "unapprove" | "reindex" | "delete";
 
 const BULK_DONE: Record<BulkKind, string> = {
   approve: "Đã duyệt",
   unapprove: "Đã bỏ duyệt",
-  "audience-patient": "Đã đặt đối tượng Bệnh nhân cho",
-  "audience-staff": "Đã đặt đối tượng Nội bộ cho",
   reindex: "Đã đưa vào hàng đợi nạp lại",
   delete: "Đã xóa",
 };
@@ -138,8 +133,6 @@ const BULK_DONE: Record<BulkKind, string> = {
 const BULK_ACTION: Record<BulkKind, BulkAction> = {
   approve: { action: "approve" },
   unapprove: { action: "unapprove" },
-  "audience-patient": { action: "audience", audience: "patient" },
-  "audience-staff": { action: "audience", audience: "staff" },
   reindex: { action: "reindex" },
   delete: { action: "delete" },
 };

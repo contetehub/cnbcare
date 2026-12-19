@@ -70,7 +70,7 @@ export function AddSourceSheet({
     onClose();
   };
   const requestClose = () => {
-    if (asking || flow.patientAsk || busy) return;
+    if (asking || busy) return;
     if (result) {
       finish();
       return;

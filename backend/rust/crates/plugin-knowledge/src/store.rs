@@ -18,20 +18,20 @@ pub const BM25_K1: f64 = 1.2;
 pub const BM25_B: f64 = 0.75;
 
 const SQL_IN_FORCE: &str = "\
-SELECT id, title, doc_code, kind, format, size, services, audience, processing, progress, error, \
+SELECT id, title, doc_code, kind, format, size, services, processing, progress, error, \
        lifecycle, version, effective_from, effective_to, approved, approved_by, approved_at, chunk_count, \
        note, markdown, content_hash, supersedes, created_by, created_at, updated_at \
 FROM agent_rt.kb_source \
 WHERE tenant_id = $1 AND agent = $2 AND (doc_code = $3 OR id = $3) \
   AND processing = 'ready' AND lifecycle = 'active' \
-  AND approved = true AND ($5 OR audience = 'patient') \
+  AND approved = true \
   AND (effective_from IS NULL OR effective_from <= $4) \
   AND (effective_to IS NULL OR effective_to >= $4) \
 ORDER BY effective_from DESC NULLS LAST, created_at DESC \
 LIMIT 1";
 
 const SQL_CATALOG: &str = "\
-SELECT DISTINCT ON (COALESCE(doc_code, id)) COALESCE(doc_code, id) AS code, title, audience \
+SELECT DISTINCT ON (COALESCE(doc_code, id)) COALESCE(doc_code, id) AS code, title \
 FROM agent_rt.kb_source \
 WHERE tenant_id = $1 AND agent = $2 \
   AND processing = 'ready' AND lifecycle = 'active' \
@@ -59,7 +59,7 @@ WITH corpus AS MATERIALIZED ( \
       ON s.tenant_id = c.tenant_id AND s.agent = c.agent AND s.id = c.source_id \
     WHERE c.tenant_id = $1 AND c.agent = $2 \
       AND s.processing = 'ready' AND s.lifecycle = 'active' \
-      AND s.approved = true AND ($9 OR s.audience = 'patient') \
+      AND s.approved = true \
       AND (s.effective_from IS NULL OR s.effective_from <= $3) \
       AND (s.effective_to IS NULL OR s.effective_to >= $3) \
 ), \
@@ -71,7 +71,7 @@ rarity AS MATERIALIZED ( \
               ON s.tenant_id = c.tenant_id AND s.agent = c.agent AND s.id = c.source_id \
             WHERE c.tenant_id = $1 AND c.agent = $2 \
               AND s.processing = 'ready' AND s.lifecycle = 'active' \
-              AND s.approved = true AND ($9 OR s.audience = 'patient') \
+              AND s.approved = true \
               AND (s.effective_from IS NULL OR s.effective_from <= $3) \
               AND (s.effective_to IS NULL OR s.effective_to >= $3) \
               AND c.terms @@ to_tsquery('simple', w.term)) AS containing \
@@ -92,7 +92,7 @@ scored AS MATERIALIZED ( \
       ON s.tenant_id = c.tenant_id AND s.agent = c.agent AND s.id = c.source_id \
     WHERE c.tenant_id = $1 AND c.agent = $2 \
       AND s.processing = 'ready' AND s.lifecycle = 'active' \
-      AND s.approved = true AND ($9 OR s.audience = 'patient') \
+      AND s.approved = true \
       AND (s.effective_from IS NULL OR s.effective_from <= $3) \
       AND (s.effective_to IS NULL OR s.effective_to >= $3) \
       AND c.terms @@ to_tsquery('simple', $5) \
@@ -117,7 +117,7 @@ JOIN agent_rt.kb_embedding e ON e.tenant_id = c.tenant_id AND e.agent = c.agent 
      AND e.space = $3 AND e.text_hash = c.embed_hash \
 WHERE c.tenant_id = $1 AND c.agent = $2 \
   AND s.processing = 'ready' AND s.lifecycle = 'active' \
-  AND s.approved = true AND ($8 OR s.audience = 'patient') \
+  AND s.approved = true \
   AND (s.effective_from IS NULL OR s.effective_from <= $5) \
   AND (s.effective_to IS NULL OR s.effective_to >= $5) \
   AND (1.0::double precision - (e.vector OPERATOR(public.<=>) $4::text::public.vector)) >= $6 \
@@ -237,18 +237,12 @@ impl PostgresKnowledgeStore {
         Ok(())
     }
 
-    pub async fn in_force(
-        &self,
-        code: &str,
-        as_of: NaiveDate,
-        include_staff: bool,
-    ) -> anyhow::Result<Option<Source>> {
+    pub async fn in_force(&self, code: &str, as_of: NaiveDate) -> anyhow::Result<Option<Source>> {
         let row = sqlx::query(SQL_IN_FORCE)
             .bind(&self.tenant_id)
             .bind(&self.agent)
             .bind(code)
             .bind(as_of)
-            .bind(include_staff)
             .fetch_optional(&self.pool)
             .await?;
         row.map(row_to_source).transpose()
@@ -267,7 +261,6 @@ impl PostgresKnowledgeStore {
             out.push(CatalogEntry {
                 code: row.try_get("code")?,
                 title: row.try_get("title")?,
-                audience: row.try_get("audience")?,
             });
         }
         Ok(out)
@@ -326,7 +319,6 @@ impl PostgresKnowledgeStore {
         terms: &[String],
         as_of: NaiveDate,
         limit: i64,
-        include_staff: bool,
     ) -> anyhow::Result<Vec<Hit>> {
         if terms.is_empty() {
             return Ok(Vec::new());
@@ -352,7 +344,6 @@ impl PostgresKnowledgeStore {
             .bind(BM25_K1)
             .bind(BM25_B)
             .bind(limit)
-            .bind(include_staff)
             .fetch_all(&self.pool)
             .await?;
 
@@ -366,7 +357,6 @@ impl PostgresKnowledgeStore {
         as_of: NaiveDate,
         limit: i64,
         min_similarity: f64,
-        include_staff: bool,
     ) -> anyhow::Result<Vec<Hit>> {
         let vec_lit = vector_literal(vector);
         let rows = sqlx::query(SQL_VECTOR_SEARCH)
@@ -377,7 +367,6 @@ impl PostgresKnowledgeStore {
             .bind(as_of)
             .bind(min_similarity)
             .bind(limit)
-            .bind(include_staff)
             .fetch_all(&self.pool)
             .await?;
 
@@ -587,7 +576,6 @@ fn row_to_source(row: sqlx::postgres::PgRow) -> anyhow::Result<Source> {
         kind: row.try_get("kind")?,
         format: row.try_get("format")?,
         size: row.try_get("size")?,
-        audience: row.try_get("audience")?,
         lifecycle: row.try_get("lifecycle")?,
         content_hash: row.try_get("content_hash")?,
         created_by: row.try_get("created_by")?,

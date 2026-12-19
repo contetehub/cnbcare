@@ -1,5 +1,5 @@
 /** Reads the YAML head of a Markdown file (`---` ... `---`), the few `key: value` lines the store knows about. */
-import type { Audience, Lifecycle, PreviewMeta } from "../types";
+import type { Lifecycle, PreviewMeta } from "../types";
 
 export function emptyMeta(): PreviewMeta {
   return {
@@ -10,13 +10,11 @@ export function emptyMeta(): PreviewMeta {
     lifecycle: null,
     effective_from: null,
     effective_to: null,
-    audience: null,
     ingest_role: null,
   };
 }
 
 const LIFECYCLES: readonly Lifecycle[] = ["active", "draft", "superseded", "adversarial"];
-const AUDIENCES: readonly Audience[] = ["patient", "staff"];
 const ROLES = ["kb", "challenge"] as const;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const LINE = /^([A-Za-z_][\w-]*)\s*:\s*(.*)$/;
@@ -47,7 +45,6 @@ function metaFrom(fields: ReadonlyMap<string, string | null>): PreviewMeta {
     lifecycle: oneOf(LIFECYCLES, fields.get("status") ?? null),
     effective_from: dateOf(fields.get("effective_from") ?? null),
     effective_to: dateOf(fields.get("effective_to") ?? null),
-    audience: oneOf(AUDIENCES, fields.get("audience") ?? null),
     ingest_role: oneOf(ROLES, fields.get("ingest_role") ?? null),
   };
 }

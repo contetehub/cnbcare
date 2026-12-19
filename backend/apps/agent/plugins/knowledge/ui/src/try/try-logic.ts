@@ -1,13 +1,5 @@
-/** Pure helpers of the "Thử tìm" tab: the channel choice, the source behind a chunk, how a stage and a score read. */
-import type { SearchDebugQuery, SearchStage } from "../types";
-
-export const CHANNEL_OPTIONS: readonly { value: SearchDebugQuery["channel"]; label: string }[] = [
-  { value: "patient", label: "Bệnh nhân" },
-  { value: "staff", label: "Nhân viên" },
-];
-
-export const PATIENT_CHANNEL_HINT =
-  "Như kênh bệnh nhân: nguồn nội bộ và nguồn hết hiệu lực vào ngày hỏi bị ẩn, đúng như agent thật.";
+/** Pure helpers of the "Thử tìm" tab: the source behind a chunk, how a stage and a score read. */
+import type { SearchStage } from "../types";
 
 /** The id of the source a chunk belongs to: chunk ids look like `<sourceId>-c<n>`; null when it does not. */
 export function sourceIdOf(chunkId: string): string | null {

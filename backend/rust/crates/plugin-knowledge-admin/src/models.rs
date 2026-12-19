@@ -2,16 +2,16 @@
 //! for the `knowledge` plugin.
 
 use chrono::{DateTime, NaiveDate, Utc};
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value};
 
 use plugin_knowledge::{Chunk, Gap, Service, Source};
 
 pub const VALID_PROCESSINGS: &[&str] = &["queued", "processing", "ready", "error"];
-pub const VALID_AUDIENCES: &[&str] = &["patient", "staff"];
 pub const VALID_LIFECYCLES: &[&str] = &["active", "draft", "superseded", "expired", "adversarial"];
 pub const VALID_GAP_STATES: &[&str] = &["open", "ignored", "answered"];
-pub const VALID_BULK_ACTIONS: &[&str] = &["approve", "unapprove", "audience", "reindex", "delete"];
+pub const VALID_BULK_ACTIONS: &[&str] = &["approve", "unapprove", "reindex", "delete"];
 pub const VALID_ON_SAME_CODE: &[&str] = &["version", "skip"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,7 +28,6 @@ pub struct Event {
 pub struct SourceFilter {
     pub q: String,
     pub processing: Option<String>,
-    pub audience: Option<String>,
     pub service: Option<String>,
     pub lifecycle: Option<String>,
     pub approved: Option<bool>,
@@ -41,7 +40,6 @@ impl Default for SourceFilter {
         Self {
             q: String::new(),
             processing: None,
-            audience: None,
             service: None,
             lifecycle: None,
             approved: None,
@@ -63,7 +61,6 @@ pub fn source_shown(source: &Source) -> Value {
         "kind": source.kind,
         "format": source.format,
         "size": source.size,
-        "audience": source.audience,
         "lifecycle": source.lifecycle,
         "created_by": source.created_by,
         "services": source.services,
@@ -138,10 +135,6 @@ pub fn gap_shown(gap: &Gap) -> Value {
 // Request Bodies (strict `deny_unknown_fields`)
 // ============================================================================
 
-fn default_audience() -> String {
-    "patient".to_string()
-}
-
 fn default_true() -> bool {
     true
 }
@@ -188,8 +181,9 @@ pub struct ConfirmItem {
     pub title: String,
     #[serde(default)]
     pub doc_code: Option<String>,
-    #[serde(default = "default_audience")]
-    pub audience: String,
+    // Silently accept and discard legacy `audience` field so old callers don't get 422.
+    #[serde(default, rename = "audience")]
+    pub _ignored_audience: Option<IgnoredAny>,
     #[serde(default = "default_true")]
     pub approved: bool,
     #[serde(default)]
@@ -222,8 +216,9 @@ pub struct ConfirmBody {
 pub struct SourcePatch {
     #[serde(default)]
     pub title: Option<String>,
-    #[serde(default)]
-    pub audience: Option<String>,
+    // Silently accept and discard legacy `audience` field so old callers don't get 422.
+    #[serde(default, rename = "audience")]
+    pub _ignored_audience: Option<IgnoredAny>,
     #[serde(default)]
     pub services: Option<Vec<String>>,
     #[serde(default, deserialize_with = "deserialize_double_option")]
@@ -239,8 +234,9 @@ pub struct SourcePatch {
 pub struct BulkBody {
     pub ids: Vec<String>,
     pub action: String,
-    #[serde(default)]
-    pub audience: Option<String>,
+    // Silently accept and discard legacy `audience` field so old callers don't get 422.
+    #[serde(default, rename = "audience")]
+    pub _ignored_audience: Option<IgnoredAny>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

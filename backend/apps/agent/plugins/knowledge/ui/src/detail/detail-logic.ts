@@ -1,6 +1,6 @@
 /** Words and small functions of the source detail (no screen code here). */
 import type { Tone } from "../logic";
-import type { Audience, Chunk, OutlineNode, Source, SourceEvent } from "../types";
+import type { Chunk, Source, SourceEvent } from "../types";
 
 export const MIN_CHUNK_CHARS = 150;
 export const MAX_CHUNK_CHARS = 1500;
@@ -78,21 +78,6 @@ export function isInternalChunk(chunk: Pick<Chunk, "kind">): boolean {
   return chunk.kind === "internal_script";
 }
 
-function fold(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .replace(/đ/g, "d")
-    .toLowerCase();
-}
-
-const INTERNAL_HEADING = /kich ban|noi bo|hoa hong|chi tieu|doanh so|script|chot sale|xu ly tu choi/;
-
-/** Titles of sections that read like staff-only material (scripts, commission), for the "make it patient" question. */
-export function internalSections(outline: readonly OutlineNode[]): string[] {
-  return outline.filter((node) => INTERNAL_HEADING.test(fold(node.title))).map((node) => node.title);
-}
-
 export function toggled<T>(items: readonly T[], item: T): T[] {
   return items.includes(item) ? items.filter((other) => other !== item) : [...items, item];
 }
@@ -134,8 +119,4 @@ export function statusOf(err: unknown): number | null {
 
 export function canExpire(source: Pick<Source, "lifecycle">): boolean {
   return source.lifecycle === "active" || source.lifecycle === "draft";
-}
-
-export function audienceChangeNeedsAsk(from: Audience, to: Audience): boolean {
-  return from !== "patient" && to === "patient";
 }

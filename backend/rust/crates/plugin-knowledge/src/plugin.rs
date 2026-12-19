@@ -62,10 +62,6 @@ pub const CATALOG_HEAD: &str = "## Mục lục kho tri thức
 Các tài liệu đang có hiệu lực (mã: tiêu đề). Biết tài liệu cần là tài liệu nào thì có thể gọi `kb_read` với mã
 đó. Tài liệu vừa thêm có thể chưa có ở đây: vẫn tìm bằng `kb_search` trước khi nói không có.";
 
-pub fn is_staff_channel(channel: &str) -> bool {
-    matches!(channel.trim(), "staff" | "http" | "cli")
-}
-
 pub fn default_settings(config: &Map<String, Value>) -> Value {
     let str_cfg = |key: &str, default: &str| -> String {
         config
@@ -459,7 +455,6 @@ impl KnowledgeRuntime {
             .map(|t| truncate_chars(t, 300).to_string())
             .collect();
 
-        let include_staff = is_staff_channel(channel);
         let result = self
             .searcher
             .search(
@@ -471,7 +466,6 @@ impl KnowledgeRuntime {
                 vector,
                 &cleaned_variants,
                 judge,
-                include_staff,
             )
             .await?;
 
@@ -644,11 +638,10 @@ impl ToolHandler for KbReadTool {
             return ToolOutput::err(format!("Kho tri thức chưa sẵn sàng: {err}"));
         }
 
-        let include_staff = is_staff_channel(ctx.channel.as_deref().unwrap_or(""));
         let source = match self
             .runtime
             .store
-            .in_force(code, self.runtime.asked_on(ctx.now), include_staff)
+            .in_force(code, self.runtime.asked_on(ctx.now))
             .await
         {
             Ok(Some(s)) => s,
@@ -715,17 +708,11 @@ impl TurnSectionProvider for KnowledgeCatalogSection {
         "knowledge_catalog"
     }
 
-    fn render(&self, env: &PromptEnv, turn: &TurnInfo) -> Option<String> {
+    fn render(&self, env: &PromptEnv, _turn: &TurnInfo) -> Option<String> {
         if !env.tool_names.iter().any(|t| t == "kb_read") {
             return None;
         }
-        let include_staff = is_staff_channel(turn.channel.as_deref().unwrap_or(""));
-        let entries: Vec<CatalogEntry> = self
-            .runtime
-            .catalog_snapshot()
-            .into_iter()
-            .filter(|e| include_staff || e.audience == "patient")
-            .collect();
+        let entries: Vec<CatalogEntry> = self.runtime.catalog_snapshot();
         if entries.is_empty() {
             return None;
         }
@@ -766,13 +753,6 @@ async fn search_debug_handler(
         return (
             StatusCode::UNPROCESSABLE_ENTITY,
             Json(json!({ "detail": "Câu hỏi phải dài từ 1 đến 1000 ký tự." })),
-        )
-            .into_response();
-    }
-    if body.channel != "patient" && body.channel != "staff" {
-        return (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            Json(json!({ "detail": "Kênh phải là patient hoặc staff." })),
         )
             .into_response();
     }
@@ -841,7 +821,6 @@ async fn search_debug_handler(
         }
     };
 
-    let include_staff = is_staff_channel(&body.channel);
     match runtime
         .searcher
         .search(
@@ -853,7 +832,6 @@ async fn search_debug_handler(
             vector,
             &[],
             judge,
-            include_staff,
         )
         .await
     {

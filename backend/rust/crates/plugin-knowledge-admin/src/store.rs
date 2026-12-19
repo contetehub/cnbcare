@@ -19,18 +19,17 @@ pub const HEADING_WEIGHT: usize = 2;
 const SQL_UPSERT_SOURCE: &str = "\
 INSERT INTO agent_rt.kb_source ( \
     tenant_id, agent, id, title, doc_code, kind, format, size, services, \
-    audience, processing, progress, error, lifecycle, version, effective_from, effective_to, \
+    processing, progress, error, lifecycle, version, effective_from, effective_to, \
     approved, approved_by, approved_at, chunk_count, note, markdown, content_hash, supersedes, created_by \
 ) VALUES ( \
     $1, $2, $3, $4, $5, $6, $7, $8, $9, \
-    $10, $11, $12::jsonb, $13, $14, $15, $16, $17, \
-    $18, $19, $20, $21, $22, $23, $24, $25, $26 \
+    $10, $11::jsonb, $12, $13, $14, $15, $16, \
+    $17, $18, $19, $20, $21, $22, $23, $24, $25 \
 ) \
 ON CONFLICT (tenant_id, agent, id) DO UPDATE SET \
     title = EXCLUDED.title, \
     doc_code = EXCLUDED.doc_code, \
     services = EXCLUDED.services, \
-    audience = EXCLUDED.audience, \
     processing = EXCLUDED.processing, \
     progress = EXCLUDED.progress, \
     error = EXCLUDED.error, \
@@ -62,7 +61,7 @@ DELETE FROM agent_rt.kb_chunk \
 WHERE tenant_id = $1 AND agent = $2 AND source_id = $3";
 
 const SQL_GET_SOURCE: &str = "\
-SELECT id, title, doc_code, kind, format, size, services, audience, processing, progress, error, \
+SELECT id, title, doc_code, kind, format, size, services, processing, progress, error, \
        lifecycle, version, effective_from, effective_to, approved, approved_by, approved_at, chunk_count, \
        note, markdown, content_hash, supersedes, created_by, created_at, updated_at \
 FROM agent_rt.kb_source \
@@ -73,7 +72,7 @@ DELETE FROM agent_rt.kb_source \
 WHERE tenant_id = $1 AND agent = $2 AND id = $3";
 
 const SQL_ALL_SOURCES: &str = "\
-SELECT id, title, doc_code, kind, format, size, services, audience, processing, progress, error, \
+SELECT id, title, doc_code, kind, format, size, services, processing, progress, error, \
        lifecycle, version, effective_from, effective_to, approved, approved_by, approved_at, chunk_count, \
        note, markdown, content_hash, supersedes, created_by, created_at, updated_at \
 FROM agent_rt.kb_source \
@@ -81,7 +80,7 @@ WHERE tenant_id = $1 AND agent = $2 \
 ORDER BY updated_at DESC";
 
 const SQL_BY_CODE: &str = "\
-SELECT id, title, doc_code, kind, format, size, services, audience, processing, progress, error, \
+SELECT id, title, doc_code, kind, format, size, services, processing, progress, error, \
        lifecycle, version, effective_from, effective_to, approved, approved_by, approved_at, chunk_count, \
        note, markdown, content_hash, supersedes, created_by, created_at, updated_at \
 FROM agent_rt.kb_source \
@@ -90,7 +89,7 @@ ORDER BY created_at DESC \
 LIMIT 1";
 
 const SQL_BY_HASH: &str = "\
-SELECT id, title, doc_code, kind, format, size, services, audience, processing, progress, error, \
+SELECT id, title, doc_code, kind, format, size, services, processing, progress, error, \
        lifecycle, version, effective_from, effective_to, approved, approved_by, approved_at, chunk_count, \
        note, markdown, content_hash, supersedes, created_by, created_at, updated_at \
 FROM agent_rt.kb_source \
@@ -184,11 +183,6 @@ pub fn matches_filter(source: &Source, query: &SourceFilter) -> bool {
     }
     if let Some(ref p) = query.processing {
         if &source.processing != p {
-            return false;
-        }
-    }
-    if let Some(ref a) = query.audience {
-        if &source.audience != a {
             return false;
         }
     }
@@ -532,7 +526,6 @@ where
         .bind(&source.format)
         .bind(source.size)
         .bind(&source.services)
-        .bind(&source.audience)
         .bind(&source.processing)
         .bind(progress)
         .bind(&source.error)
@@ -623,7 +616,6 @@ fn row_to_source(row: sqlx::postgres::PgRow) -> anyhow::Result<Source> {
         kind: row.try_get("kind")?,
         format: row.try_get("format")?,
         size: row.try_get("size")?,
-        audience: row.try_get("audience")?,
         lifecycle: row.try_get("lifecycle")?,
         content_hash: row.try_get("content_hash")?,
         created_by: row.try_get("created_by")?,

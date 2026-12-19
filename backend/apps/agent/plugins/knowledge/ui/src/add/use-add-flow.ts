@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 
 import { knowledge, messageOf } from "../client";
-import type { Audience, ConfirmResult, Service, Source } from "../types";
+import type { ConfirmResult, Service, Source } from "../types";
 import {
   type Draft,
   type Entry,
@@ -13,7 +13,6 @@ import {
   hasProblems,
   ignoredText,
   mergeMeta,
-  patientRisks,
   planFolder,
   refusalOf,
   splitByPreview,
@@ -94,7 +93,6 @@ export function useAddFlow(initial?: { title: string; text: string }) {
   const [error, setError] = useState("");
   const [showProblems, setShowProblems] = useState(false);
   const [result, setResult] = useState<ConfirmResult | null>(null);
-  const [patientAsk, setPatientAsk] = useState<{ keys: string[]; risky: Entry[] } | null>(null);
 
   const signature = way === "text" ? `text\n${title}\n${text}` : [way, ...picked[way].map((item) => item.key)].join("|");
   const textProblem = validateText(title, text);
@@ -159,21 +157,6 @@ export function useAddFlow(initial?: { title: string; text: string }) {
     );
   }
 
-  /** Sets the audience; "Bệnh nhân" for entries with internal sections or personal data waits for a yes. */
-  function setAudience(keys: string[], audience: Audience) {
-    const risky = audience === "patient" ? entries.filter((entry) => keys.includes(entry.item.key) && patientRisks(entry.item).length > 0) : [];
-    if (risky.length === 0) {
-      changeDraft(keys, { audience });
-      return;
-    }
-    setPatientAsk({ keys, risky });
-  }
-
-  function answerPatient(yes: boolean) {
-    if (yes && patientAsk) changeDraft(patientAsk.keys, { audience: "patient" });
-    setPatientAsk(null);
-  }
-
   async function confirm(): Promise<ConfirmResult> {
     setError("");
     setProgress("Đang nạp…");
@@ -224,9 +207,6 @@ export function useAddFlow(initial?: { title: string; text: string }) {
     toInfo,
     toPreview,
     changeDraft,
-    patientAsk,
-    setAudience,
-    answerPatient,
     confirm,
     problemsOf: (draft: Draft) => (showProblems ? draftProblems(draft) : {}),
   };

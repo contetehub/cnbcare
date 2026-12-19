@@ -19,7 +19,6 @@ pub struct Source {
     pub kind: String,
     pub format: String,
     pub size: i32,
-    pub audience: String,
     pub lifecycle: String,
     pub content_hash: String,
     pub created_by: String,
@@ -114,19 +113,13 @@ pub struct Gap {
 pub struct CatalogEntry {
     pub code: String,
     pub title: String,
-    #[serde(default)]
-    pub audience: String,
-}
-
-fn default_channel() -> String {
-    "patient".to_string()
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SearchDebugRequest {
     pub question: String,
-    #[serde(default = "default_channel")]
+    #[serde(default)]
     pub channel: String,
     pub as_of: NaiveDate,
 }

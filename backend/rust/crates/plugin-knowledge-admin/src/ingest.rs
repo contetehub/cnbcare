@@ -347,7 +347,6 @@ impl IngestService {
             },
             format: parsed.format.clone(),
             size: parsed.size,
-            audience: item.audience.clone(),
             lifecycle: item.lifecycle.clone(),
             content_hash: parsed.hash.clone(),
             created_by: ADMIN.to_string(),
@@ -564,7 +563,6 @@ fn head_meta(head: &Head) -> Value {
         "lifecycle": head.lifecycle,
         "effective_from": head.effective_from.map(|d| d.format("%Y-%m-%d").to_string()),
         "effective_to": head.effective_to.map(|d| d.format("%Y-%m-%d").to_string()),
-        "audience": head.audience,
         "ingest_role": head.ingest_role,
     })
 }

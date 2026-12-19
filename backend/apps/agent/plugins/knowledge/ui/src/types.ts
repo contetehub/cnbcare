@@ -1,7 +1,5 @@
 /** What the knowledge store's admin routes (`/v1/plugins/knowledge`) send and take. See docs/PLAN-knowledge-ui.md. */
 
-/** Who may be answered from a source: the patient channel or staff only. */
-export type Audience = "patient" | "staff";
 /** The lifecycle of the content (not the processing state). */
 export type Lifecycle = "active" | "draft" | "superseded" | "expired" | "adversarial";
 export type Processing = "queued" | "processing" | "ready" | "error";
@@ -22,7 +20,6 @@ export interface Source {
   format: SourceFormat;
   size: number;
   services: string[];
-  audience: Audience;
   processing: Processing;
   progress: Progress;
   /** A sentence a person can read, when `processing` is `error`. */
@@ -64,7 +61,6 @@ export interface SourceList {
 export interface SourceQuery {
   q?: string;
   processing?: Processing;
-  audience?: Audience;
   service?: string;
   lifecycle?: Lifecycle;
   /** `false`: only the sources not approved yet. */
@@ -76,7 +72,6 @@ export interface SourceQuery {
 export type BulkAction =
   | { action: "approve" }
   | { action: "unapprove" }
-  | { action: "audience"; audience: Audience }
   | { action: "reindex" }
   | { action: "delete" };
 
@@ -87,7 +82,6 @@ export interface BulkResult {
 
 export interface SourcePatch {
   title?: string;
-  audience?: Audience;
   services?: string[];
   effective_from?: string | null;
   effective_to?: string | null;
@@ -114,7 +108,6 @@ export interface PreviewMeta {
   lifecycle: Lifecycle | null;
   effective_from: string | null;
   effective_to: string | null;
-  audience: Audience | null;
   ingest_role: "kb" | "challenge" | null;
 }
 
@@ -168,7 +161,6 @@ export interface ConfirmItem {
   key: string;
   title: string;
   doc_code: string | null;
-  audience: Audience;
   approved: boolean;
   /** Service codes; empty means "recognise them". */
   services: string[];
@@ -245,8 +237,6 @@ export type ServiceBody = Omit<Service, "id" | "chunk_count">;
 
 export interface SearchDebugQuery {
   question: string;
-  /** Which door the question comes in by: it filters what may be seen. */
-  channel: "patient" | "staff";
   /** ISO date the question is "asked on" (prices and rules in force that day). */
   as_of: string;
 }

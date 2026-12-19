@@ -2,17 +2,16 @@
 import { type FormEvent, type KeyboardEvent, useState } from "react";
 
 import { knowledge, messageOf } from "../client";
-import { AUDIENCE_SPLIT, todayIso } from "../logic";
+import { todayIso } from "../logic";
 import { ui } from "../sdk";
-import type { SearchDebug, SearchDebugQuery } from "../types";
+import type { SearchDebug } from "../types";
 import { ResultView } from "../try/result-view";
-import { CHANNEL_OPTIONS, PATIENT_CHANNEL_HINT, isBlankQuestion } from "../try/try-logic";
+import { isBlankQuestion } from "../try/try-logic";
 import { useStoreNav } from "./store";
 
 export function TryPage() {
   const nav = useStoreNav();
   const [question, setQuestion] = useState("");
-  const [channel, setChannel] = useState<SearchDebugQuery["channel"]>("patient");
   const [asOf, setAsOf] = useState(() => todayIso());
   const [result, setResult] = useState<SearchDebug | null>(null);
   /** Counts the runs, so a new result starts with its stages closed again. */
@@ -27,7 +26,7 @@ export function TryPage() {
     setBusy(true);
     setError("");
     try {
-      setResult(await knowledge.search({ question: question.trim(), channel, as_of: asOf }));
+      setResult(await knowledge.search({ question: question.trim(), as_of: asOf }));
       setRun((before) => before + 1);
     } catch (err) {
       setError(messageOf(err));
@@ -65,20 +64,10 @@ export function TryPage() {
               />
             </ui.Field>
             <div className="grid gap-4 sm:grid-cols-2">
-              {AUDIENCE_SPLIT && (
-                <ui.Field label="Như kênh">
-                  <ui.Select
-                    value={channel}
-                    onChange={(event) => setChannel(event.target.value === "staff" ? "staff" : "patient")}
-                    options={CHANNEL_OPTIONS}
-                  />
-                </ui.Field>
-              )}
               <ui.Field label="Ngày hỏi" hint="Giá và quy định có hiệu lực vào ngày này.">
                 <ui.Input type="date" value={asOf} onChange={(event) => setAsOf(event.target.value)} />
               </ui.Field>
             </div>
-            {AUDIENCE_SPLIT && channel === "patient" && <ui.Notice tone="info">{PATIENT_CHANNEL_HINT}</ui.Notice>}
             {error && (
               <ui.Notice tone="danger">
                 {error}

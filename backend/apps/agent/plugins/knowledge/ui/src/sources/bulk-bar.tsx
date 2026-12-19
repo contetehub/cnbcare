@@ -1,11 +1,11 @@
-/** The bar that shows when rows are picked: approve, unapprove, set the audience, re-read, delete. */
+/** The bar that shows when rows are picked: approve, unapprove, re-read, delete. */
 import { useState } from "react";
 
 import { ConfirmDialog } from "../parts";
 import { ui } from "../sdk";
 import type { Source } from "../types";
 import { type BulkKind, deleteText } from "./sources-logic";
-import { APPROVAL_STEP, AUDIENCE_SPLIT } from "../logic";
+import { APPROVAL_STEP } from "../logic";
 
 export function BulkBar({
   picked,
@@ -35,16 +35,6 @@ export function BulkBar({
           </ui.Button>
           <ui.Button variant="secondary" disabled={busy} onClick={run("unapprove")}>
             Bỏ duyệt
-          </ui.Button>
-        </>
-      )}
-      {AUDIENCE_SPLIT && (
-        <>
-          <ui.Button variant="secondary" disabled={busy} onClick={run("audience-patient")}>
-            Đặt: Bệnh nhân
-          </ui.Button>
-          <ui.Button variant="secondary" disabled={busy} onClick={run("audience-staff")}>
-            Đặt: Nội bộ
           </ui.Button>
         </>
       )}

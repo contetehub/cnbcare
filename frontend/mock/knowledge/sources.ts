@@ -86,7 +86,6 @@ function warningsOf(summary: SourceSummary): string[] {
 function filtered(query: URLSearchParams): Source[] {
   const text = fold(query.get("q") ?? "");
   const processing = query.get("processing");
-  const audience = query.get("audience");
   const service = query.get("service");
   const lifecycle = query.get("lifecycle");
   const approved = query.get("approved");
@@ -94,7 +93,6 @@ function filtered(query: URLSearchParams): Source[] {
     (item) =>
       (text === "" || fold(`${item.title} ${item.doc_code ?? ""}`).includes(text)) &&
       (!processing || item.processing === processing) &&
-      (!audience || item.audience === audience) &&
       (!service || item.services.includes(service)) &&
       (!lifecycle || item.lifecycle === lifecycle) &&
       (approved === null || item.approved === (approved === "true")),
@@ -161,13 +159,6 @@ const expire: Change = (source) => ({
   event: ["expired", ""],
 });
 
-const audienceTo =
-  (audience: "patient" | "staff"): Change =>
-  (source) => ({
-    source: { ...source, audience, updated_at: nowIso() },
-    event: ["edited", `Đối tượng: ${audience === "patient" ? "Kênh chat" : "Nội bộ"}`],
-  });
-
 /** Applies a change to one source and records its event; returns the sentence of a refusal as `error`. */
 function apply(id: string, change: Change): { source: Source } | { error: string } {
   const found = store.sources.find((item) => item.id === id);
@@ -191,7 +182,6 @@ function changeOf(action: BulkAction): Change | null {
   if (action.action === "approve") return approve;
   if (action.action === "unapprove") return unapprove;
   if (action.action === "reindex") return reindex;
-  if (action.action === "audience") return audienceTo(action.audience);
   return null;
 }
 

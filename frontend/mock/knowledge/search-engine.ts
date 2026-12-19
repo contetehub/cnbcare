@@ -1,5 +1,5 @@
 // The fake search behind "Thử tìm": believable stages built from the store's sources and services. Pure functions of
-// (store, question, channel, date); the real engine is built later (docs/PLAN-knowledge-plugin.md).
+// (store, question, date); the real engine is built later (docs/PLAN-knowledge-plugin.md).
 import type {
   Candidate,
   SearchDebug,
@@ -184,18 +184,15 @@ function chunksOf(
     }));
 }
 
-type Reason = "staff" | "outdated";
+type Reason = "outdated";
 
-const REASONS: readonly Reason[] = ["staff", "outdated"];
+const REASONS: readonly Reason[] = ["outdated"];
 const REASON_TEXT: Record<Reason, string> = {
-  staff: "đoạn nội bộ",
   outdated: "đoạn hết hiệu lực hoặc ngoài ngày hỏi",
 };
 
-/** Why a question may not see a source, or null when it may. Every channel shares one store for now (user,
- * 2026-10-12), so internal sources are not hidden; pass `split` to bring the patient/staff split back. */
-export function hiddenReason(source: Source, asOf: string, split = false): Reason | null {
-  if (split && source.audience === "staff") return "staff";
+/** Why a question may not see a source, or null when it may. Every channel shares one store. */
+export function hiddenReason(source: Source, asOf: string): Reason | null {
   const outside =
     source.lifecycle !== "active" ||
     (source.effective_from !== null && source.effective_from > asOf) ||
@@ -230,8 +227,6 @@ export function runSearch(store: Store, query: SearchDebugQuery): SearchDebug {
   const tokens = tokensOf(folded);
   const kind = wantedKind(folded);
   const { settings } = store;
-  const patient = query.channel === "patient";
-  const channelName = patient ? "kênh chat" : "nội bộ";
 
   const relevance = (source: Source): number => {
     const haystack = fold(
@@ -321,7 +316,7 @@ export function runSearch(store: Store, query: SearchDebugQuery): SearchDebug {
         recognised.length
           ? `nhận ra ${recognised.length} dịch vụ (${codes.join(", ")})`
           : "không nhận ra dịch vụ nào, tìm theo từ khóa",
-        `Kênh ${channelName}, ngày hỏi ${query.as_of}`,
+        `Ngày hỏi ${query.as_of}`,
       ),
       [],
     ),
@@ -369,7 +364,7 @@ export function runSearch(store: Store, query: SearchDebugQuery): SearchDebug {
             filterText,
           )
         : sentence(
-            `Không có đoạn nào phù hợp với câu hỏi này ở kênh ${channelName}: agent sẽ nói chưa có thông tin`,
+            `Không có đoạn nào phù hợp với câu hỏi này: agent sẽ nói chưa có thông tin`,
             filterText,
           ),
       final,

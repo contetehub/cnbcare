@@ -4,9 +4,6 @@ import { useState } from "react";
 import { knowledge } from "../client";
 import {
   APPROVAL_STEP,
-  AUDIENCE_SPLIT,
-  AUDIENCE_HINT,
-  AUDIENCE_LABEL,
   LIFECYCLE_LABEL,
   LIFECYCLE_TONE,
   PROCESSING_LABEL,
@@ -18,19 +15,14 @@ import {
 } from "../logic";
 import { ProgressBar } from "../parts";
 import { ui } from "../sdk";
-import type { Audience, Source, SourcePatch } from "../types";
-import { audienceChangeNeedsAsk, canExpire, internalSections } from "./detail-logic";
-import { ExpireDialog, AudienceDialog, DeleteDialog } from "./header-dialogs";
+import type { Source, SourcePatch } from "../types";
+import { canExpire } from "./detail-logic";
+import { ExpireDialog, DeleteDialog } from "./header-dialogs";
 import { MetaForm, ServiceChips } from "./meta-form";
 import { useAction } from "./use-action";
 import { isWorking } from "./use-source";
 
-type Asking = null | "expire" | "delete" | { audience: Audience; sections: string[] };
-
-const AUDIENCE_OPTIONS = (Object.keys(AUDIENCE_LABEL) as Audience[]).map((value) => ({
-  value,
-  label: AUDIENCE_LABEL[value],
-}));
+type Asking = null | "expire" | "delete";
 
 export function SourceHeader({
   source,
@@ -54,20 +46,6 @@ export function SourceHeader({
   async function save(patch: SourcePatch, name: string): Promise<boolean> {
     const saved = await change(name, () => knowledge.updateSource(source.id, patch));
     return saved;
-  }
-
-  async function pickAudience(audience: Audience) {
-    if (audience === source.audience) return;
-    if (!audienceChangeNeedsAsk(source.audience, audience)) {
-      await save({ audience }, "audience");
-      return;
-    }
-    // The outline is only for the warning: when it cannot be read the question is still asked.
-    const outline = await knowledge.structure(source.id).then(
-      (found) => found.outline,
-      () => [],
-    );
-    setAsking({ audience, sections: internalSections(outline) });
   }
 
   async function rename() {
@@ -97,9 +75,6 @@ export function SourceHeader({
       <div className="flex flex-wrap items-center gap-2">
         <ui.Badge tone={PROCESSING_TONE[source.processing]}>{PROCESSING_LABEL[source.processing]}</ui.Badge>
         <ui.Badge tone={LIFECYCLE_TONE[source.lifecycle]}>{LIFECYCLE_LABEL[source.lifecycle]}</ui.Badge>
-        {AUDIENCE_SPLIT && (
-          <ui.Badge tone={source.audience === "patient" ? "info" : "neutral"}>{AUDIENCE_LABEL[source.audience]}</ui.Badge>
-        )}
         {APPROVAL_STEP && (
           <ui.Badge tone={source.approved ? "success" : "warning"}>{source.approved ? "Đã duyệt" : "Chưa duyệt"}</ui.Badge>
         )}
@@ -138,18 +113,6 @@ export function SourceHeader({
         <ui.Button variant="danger" onClick={() => setAsking("delete")}>
           Xóa
         </ui.Button>
-        {AUDIENCE_SPLIT && (
-        <div className="w-full sm:ml-auto sm:w-56">
-          <ui.Field label="Đối tượng" hint={AUDIENCE_HINT[source.audience]}>
-            <ui.Select
-              value={source.audience}
-              disabled={busy === "audience"}
-              options={AUDIENCE_OPTIONS}
-              onChange={(event) => pickAudience(event.target.value === "patient" ? "patient" : "staff")}
-            />
-          </ui.Field>
-        </div>
-        )}
       </div>
       {editing && (
         <MetaForm
@@ -174,15 +137,6 @@ export function SourceHeader({
           busy={busy === "delete"}
           onClose={() => setAsking(null)}
           onConfirm={() => confirmAsking(() => run("delete", () => knowledge.deleteSource(source.id).then(onDeleted)))}
-        />
-      )}
-      {typeof asking === "object" && asking !== null && (
-        <AudienceDialog
-          sections={asking.sections}
-          approved={source.approved}
-          busy={busy === "audience"}
-          onClose={() => setAsking(null)}
-          onConfirm={() => confirmAsking(() => save({ audience: asking.audience }, "audience"))}
         />
       )}
     </div>

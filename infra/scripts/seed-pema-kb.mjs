@@ -3,8 +3,7 @@
  * Pema Demo Knowledge Base Seeder (`seed-pema-kb.mjs`)
  * Pure Node.js/Bun ESM script:
  * - Idempotently creates/updates the 7 Pema services via Knowledge Admin API.
- * - Reads D01_*.md .. D22_*.md in order (UTF-8), parses frontmatter `audience`
- *   (`patient` for D01..D18, `staff` for D19..D22), calls preview + confirm.
+ * - Reads D01_*.md .. D22_*.md in order (UTF-8), calls preview + confirm.
  * - Supports --token / --cookie / env / --email + --password, or in-RAM short-lived
  *   HS256 JWT signing from local Docker Postgres + agent sealing key.
  * - Never prints secrets, keys, cookies, or tokens to stdout/stderr.
@@ -30,7 +29,6 @@ const JWT_ISSUER = "contete-agent";
 const JWT_TTL_SECONDS = 600;
 const REQUEST_TIMEOUT_MS = 60_000;
 
-const VALID_AUDIENCES = new Set(["patient", "staff"]);
 const VALID_LIFECYCLES = new Set(["active", "draft", "superseded", "expired", "adversarial"]);
 const SERVICE_CODE_RE = /^[A-Z0-9_]{1,40}$/;
 const DOC_FILE_RE = /^D(\d{2})_.*\.md$/i;
@@ -590,7 +588,6 @@ function parseMarkdownFrontmatter(rawText) {
   const headingMatch = body.match(/^#\s+(.+?)\s*#*\s*$/m);
   const headingTitle = headingMatch ? headingMatch[1].trim() : null;
 
-  const audienceRaw = parseYamlOptionalText(fields.get("audience"));
   const statusRaw = parseYamlOptionalText(fields.get("status"));
 
   return {
@@ -601,7 +598,6 @@ function parseMarkdownFrontmatter(rawText) {
     lifecycle: statusRaw && VALID_LIFECYCLES.has(statusRaw) ? statusRaw : "active",
     effectiveFrom: parseYamlDate(fields.get("effective_from")),
     effectiveTo: parseYamlDate(fields.get("effective_to")),
-    audience: audienceRaw && VALID_AUDIENCES.has(audienceRaw) ? audienceRaw : null,
     services: parseYamlServices(fields.get("services")),
   };
 }
@@ -622,7 +618,6 @@ function loadPemaDocuments(kbDir) {
     const fullPath = path.join(kbDir, entry.name);
     const rawText = fs.readFileSync(fullPath, "utf8");
     const parsed = parseMarkdownFrontmatter(rawText);
-    const fallbackAudience = docNum >= 19 ? "staff" : "patient";
     const stem = entry.name.replace(/\.md$/i, "");
     const title = (parsed.title || stem).slice(0, 300);
 
@@ -634,7 +629,6 @@ function loadPemaDocuments(kbDir) {
       size: Buffer.byteLength(parsed.normalizedText, "utf8"),
       docCode: (parsed.docCode || `D${String(docNum).padStart(2, "0")}`).slice(0, 120),
       title,
-      audience: parsed.audience || fallbackAudience,
       lifecycle: parsed.lifecycle || "active",
       version: parsed.version ? parsed.version.slice(0, 40) : null,
       effectiveFrom: parsed.effectiveFrom,
@@ -767,10 +761,9 @@ async function seedDocuments(apiBase, token, docs, { force = false } = {}) {
     const activeMatch = sameContentId ? activeById.get(sameContentId) : null;
 
     if (!force && activeMatch) {
-      if (activeMatch.audience !== doc.audience || activeMatch.title !== doc.title) {
+      if (activeMatch.title !== doc.title) {
         await apiRequest(apiBase, token, "PATCH", `/sources/${encodeURIComponent(activeMatch.id)}`, {
           title: doc.title,
-          audience: doc.audience,
         });
         updatedInPlace += 1;
       } else {
@@ -784,7 +777,6 @@ async function seedDocuments(apiBase, token, docs, { force = false } = {}) {
       key: doc.key,
       title: String(meta.title || doc.title).slice(0, 300),
       doc_code: String(meta.doc_code || doc.docCode).slice(0, 120),
-      audience: VALID_AUDIENCES.has(meta.audience) ? meta.audience : doc.audience,
       approved: true,
       services: doc.services,
       lifecycle: VALID_LIFECYCLES.has(meta.lifecycle) ? meta.lifecycle : doc.lifecycle,
@@ -854,8 +846,6 @@ async function main() {
   ]);
 
   const activeSources = activeAfter.items;
-  const patientSources = activeSources.filter((s) => s.audience === "patient").length;
-  const staffSources = activeSources.filter((s) => s.audience === "staff").length;
   const activeChunks = activeSources.reduce(
     (sum, s) => sum + Number(s.chunk_count ?? s.progress?.chunks ?? 0),
     0,
@@ -866,8 +856,6 @@ async function main() {
     services: Array.isArray(allServices) ? allServices.length : PEMA_SERVICES.length,
     sources: activeSources.length,
     chunks: activeChunks,
-    patient_sources: patientSources,
-    staff_sources: staffSources,
     seeded_files: docs.length,
     services_created: serviceStats.created,
     services_updated: serviceStats.updated,

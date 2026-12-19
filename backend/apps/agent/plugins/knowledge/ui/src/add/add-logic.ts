@@ -9,12 +9,10 @@ import {
   todayIso,
 } from "../logic";
 import type {
-  Audience,
   ConfirmItem,
   Lifecycle,
   PreviewItem,
   PreviewMeta,
-  PreviewWarning,
 } from "../types";
 import { emptyMeta } from "./frontmatter";
 
@@ -135,7 +133,6 @@ export interface Draft {
   key: string;
   title: string;
   docCode: string;
-  audience: Audience;
   approved: boolean;
   /** Service codes; empty means "recognise them". */
   services: string[];
@@ -149,14 +146,6 @@ export interface Draft {
   action: "add" | "skip";
 }
 
-/** The YAML head decides the audience; without one the file starts internal. Every source is used once it is ready
- * while the approval step is hidden (`APPROVAL_STEP`); with it, a file without YAML would wait for approval. */
-export function audienceDefaults(audience: Audience | null): { audience: Audience; approved: boolean } {
-  if (audience === "patient") return { audience: "patient", approved: true };
-  if (audience === "staff") return { audience: "staff", approved: true };
-  return { audience: "staff", approved: !APPROVAL_STEP };
-}
-
 /** What the server read first, then what this browser read from the same head. */
 export function mergeMeta(server: PreviewMeta, local: PreviewMeta | undefined): PreviewMeta {
   const fallback = local ?? emptyMeta();
@@ -168,7 +157,6 @@ export function mergeMeta(server: PreviewMeta, local: PreviewMeta | undefined): 
     lifecycle: server.lifecycle ?? fallback.lifecycle,
     effective_from: server.effective_from ?? fallback.effective_from,
     effective_to: server.effective_to ?? fallback.effective_to,
-    audience: server.audience ?? fallback.audience,
     ingest_role: server.ingest_role ?? fallback.ingest_role,
   };
 }
@@ -179,7 +167,7 @@ export function defaultDraft(item: PreviewItem, today: string = todayIso()): Dra
     key: item.key,
     title: meta.title ?? nameWithoutExtension(item.name),
     docCode: meta.doc_code ?? "",
-    ...audienceDefaults(meta.audience),
+    approved: !APPROVAL_STEP,
     services: [],
     from: meta.effective_from ?? today,
     to: meta.effective_to ?? "",
@@ -214,13 +202,6 @@ export function refusalOf(item: PreviewItem, benchmark: boolean): string | null 
   return tenant ? tenant.text : null;
 }
 
-const PATIENT_RISK_CODES = ["internal_script", "personal_data"];
-
-/** The warnings that matter when a file is shown to patients. */
-export function patientRisks(item: PreviewItem): PreviewWarning[] {
-  return item.warnings.filter((warning) => PATIENT_RISK_CODES.includes(warning.code));
-}
-
 export interface Entry {
   item: PreviewItem;
   draft: Draft;
@@ -234,7 +215,6 @@ export function toConfirmItems(entries: readonly Entry[]): ConfirmItem[] {
       key: item.key,
       title: draft.title.trim(),
       doc_code: draft.docCode.trim() || null,
-      audience: draft.audience,
       approved: draft.approved,
       services: draft.services,
       lifecycle: draft.lifecycle,
@@ -311,11 +291,6 @@ export function splitByPreview(items: readonly ConfirmItem[], previewIds: Readon
 /** "Đang đọc 12/22 tệp" while the files go out in groups. */
 export function readingText(done: number, total: number): string {
   return `Đang đọc ${done}/${total} tệp`;
-}
-
-/** A select's value as an audience; empty (or anything else) means "leave as it is". */
-export function audienceFromValue(value: string): Audience | "" {
-  return value === "patient" || value === "staff" ? value : "";
 }
 
 export function approvedFromValue(value: string): "" | "yes" | "no" {
