@@ -105,6 +105,16 @@ export function titleOf(conversation: Conversation): string {
   return conversation.is_group ? `Nhóm ${conversation.external_id}` : `Chat ${conversation.external_id}`;
 }
 
+/** A count with Vietnamese grouping (12.345); a missing value from an older server counts as 0. */
+export function formatCount(n: number | undefined): string {
+  return (n ?? 0).toLocaleString("vi-VN");
+}
+
+/** Input plus output tokens; a missing field from an older server counts as 0. */
+export function totalTokens(c: { input_tokens?: number; output_tokens?: number }): number {
+  return (c.input_tokens ?? 0) + (c.output_tokens ?? 0);
+}
+
 export function formatTime(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString("vi-VN") : "";
 }

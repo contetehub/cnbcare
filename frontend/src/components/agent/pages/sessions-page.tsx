@@ -1,6 +1,7 @@
 // Phiên chat của agent: every conversation the agent had, whatever channel it came from (Zalo, HTTP...), newest first,
 // with a search, a channel filter and paging; a row opens the messages of the chat, where the chat can be deleted (the
-// agent then starts that conversation from nothing) or its trace opened. Ticked rows are deleted together.
+// agent then starts that conversation from nothing) or its trace opened. Ticked rows are deleted together. Each row
+// shows the tokens the chat used (total, in/out, turns); the open chat repeats them above its messages.
 import { Link } from "@/lib/link";
 import { useSearchParams } from "@/lib/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -18,6 +19,7 @@ import {
   type SessionRow,
   SESSIONS_PATH,
   sessionTitle,
+  totalTokens,
   tracesOfSessionHref,
 } from "@/lib/agent/activity";
 import { agentApi as api } from "@/lib/agent/api";
@@ -148,8 +150,11 @@ export function SessionsPage() {
           {selected.length === 0 ? "Xóa các phiên đã chọn" : `Xóa ${selected.length} phiên đã chọn`}
         </Button>
       </div>
-      <TableShell headers={["", "Người", "Kênh", "Tin nhắn", "Cập nhật", ""]} minWidth={760}>
-        {rows.length === 0 && <EmptyRow colSpan={6} text="Chưa có phiên chat nào" />}
+      <TableShell
+        headers={["", "Người", "Kênh", "Tin nhắn", "Token", "Cập nhật", ""]}
+        minWidth={860}
+      >
+        {rows.length === 0 && <EmptyRow colSpan={7} text="Chưa có phiên chat nào" />}
         {rows.map((row) => (
           <tr
             key={row.session_id}
@@ -183,6 +188,19 @@ export function SessionsPage() {
             <td className="px-4 py-3 text-ink-soft">
               {formatCount(row.message_count)}
               {row.compacted && <span className="ml-1 text-label">(đã rút gọn)</span>}
+            </td>
+            <td className="px-4 py-3 whitespace-nowrap">
+              {row.turns > 0 ? (
+                <>
+                  <div className="font-medium text-ink">{formatCount(totalTokens(row))}</div>
+                  <div className="text-label text-ink-soft">
+                    {formatCount(row.input_tokens)} vào / {formatCount(row.output_tokens)} ra ·{" "}
+                    {formatCount(row.turns)} lượt
+                  </div>
+                </>
+              ) : (
+                <span className="text-ink-soft">-</span>
+              )}
             </td>
             <td className="px-4 py-3 text-ink-soft">{formatTime(row.updated_at)}</td>
             <td className="px-4 py-3 text-right">
@@ -283,6 +301,13 @@ function SessionSheet({
     >
       {error && <Notice tone="danger">{error}</Notice>}
       {!session && !error && <p className="text-small text-ink-soft">Đang tải...</p>}
+      {session && (
+        <p className="mb-3 text-small text-ink-soft">
+          Tổng <b className="text-ink">{formatCount(totalTokens(session))}</b> token ·{" "}
+          {formatCount(session.input_tokens)} vào / {formatCount(session.output_tokens)} ra ·{" "}
+          {formatCount(session.turns)} lượt trả lời
+        </p>
+      )}
       {session?.summary && (
         <div className="mb-3">
           <Notice>

@@ -11,6 +11,10 @@ export interface Conversation {
   message_count: number;
   first_at: string;
   last_at: string;
+  /** Agent replies in the conversation, and the tokens they took in and put out (0 before the first reply). */
+  turns: number;
+  input_tokens: number;
+  output_tokens: number;
 }
 
 export interface ConversationList {

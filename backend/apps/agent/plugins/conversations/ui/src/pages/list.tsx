@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { conversations, messageOf } from "../client";
-import { formatTime, MAX_DELETE, tickedAll, tickedOne, titleOf } from "../logic";
+import { formatCount, formatTime, MAX_DELETE, tickedAll, tickedOne, titleOf, totalTokens } from "../logic";
 import { ui } from "../sdk";
 import type { Conversation } from "../types";
 import { ChatSheet } from "./chat-sheet";
@@ -18,6 +18,7 @@ interface RowProps {
 }
 
 function Row({ conversation, checked, full, onToggle, onOpen }: RowProps) {
+  const tokens = totalTokens(conversation);
   return (
     <li className="flex flex-wrap items-start gap-3 rounded-tile border border-line bg-surface p-4">
       <input
@@ -37,6 +38,14 @@ function Row({ conversation, checked, full, onToggle, onOpen }: RowProps) {
         </p>
         <p className="text-label text-ink-soft">
           {conversation.message_count} tin · mới nhất {formatTime(conversation.last_at)}
+          {tokens > 0 && (
+            <span
+              title={`${formatCount(conversation.input_tokens)} vào / ${formatCount(conversation.output_tokens)} ra · ${formatCount(conversation.turns)} lượt trả lời`}
+            >
+              {" "}
+              · {formatCount(tokens)} token
+            </span>
+          )}
         </p>
       </div>
       <ui.Button variant="secondary" onClick={onOpen}>

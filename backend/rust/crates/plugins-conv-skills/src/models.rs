@@ -177,6 +177,9 @@ pub struct Conversation {
     pub message_count: i32,
     pub first_at: DateTime<Utc>,
     pub last_at: DateTime<Utc>,
+    pub turns: i64,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
 }
 
 impl Conversation {
@@ -191,6 +194,9 @@ impl Conversation {
             "message_count": self.message_count,
             "first_at": self.first_at.to_rfc3339(),
             "last_at": self.last_at.to_rfc3339(),
+            "turns": self.turns,
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
         })
     }
 }

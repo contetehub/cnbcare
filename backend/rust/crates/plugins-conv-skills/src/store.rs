@@ -76,6 +76,32 @@ pub trait ConversationStore: Send + Sync {
     async fn mark_cut(&self, marks: &HashMap<String, i64>) -> anyhow::Result<()>;
 }
 
+const CONV_COLS: &str = "c.id, c.channel, c.external_id, c.is_group, c.title, c.excluded, \
+     c.message_count, c.first_at, c.last_at";
+
+/// For reads that never show tokens (the background cut): the same columns without the sum.
+const NO_TOKEN_COLS: &str = "0::bigint AS turns, 0::bigint AS input_tokens, 0::bigint AS output_tokens";
+
+const TOKEN_COLS: &str = "COALESCE(t.turns, 0)::bigint AS turns, \
+     COALESCE(t.input_tokens, 0)::bigint AS input_tokens, \
+     COALESCE(t.output_tokens, 0)::bigint AS output_tokens";
+
+/// Sums the agent's turns over every session of the conversation. Session ids are
+/// `<agent>:<channel>:<external_id>:<epoch>`, or `<agent>:<channel>:#<sha256(external_id)[..40]>:<epoch>`
+/// when that is over 200 chars (`agent_proto::session_id_for`). `starts_with` is not a LIKE, so `%`/`_`
+/// in an id stay literal. shortcut: agent_turn has no index for prefix search (only tenant_id first),
+/// so each row costs a scan of the tenant's turns; add an index on (tenant_id, agent, session_id) if slow.
+const TOKEN_JOIN: &str = "LEFT JOIN LATERAL ( \
+         SELECT COUNT(*)::bigint AS turns, \
+                COALESCE(SUM(x.input_tokens::bigint), 0)::bigint AS input_tokens, \
+                COALESCE(SUM(x.output_tokens::bigint), 0)::bigint AS output_tokens \
+         FROM agent_rt.agent_turn x \
+         WHERE x.tenant_id = c.tenant_id AND x.agent = c.agent \
+           AND (starts_with(x.session_id, c.agent || ':' || c.channel || ':' || c.external_id || ':') \
+             OR starts_with(x.session_id, c.agent || ':' || c.channel || ':#' \
+                  || left(encode(sha256(convert_to(c.external_id, 'UTF8')), 'hex'), 40) || ':')) \
+     ) t ON TRUE";
+
 pub fn like_pattern(query: &str) -> String {
     let escaped = query
         .replace('\\', "\\\\")
@@ -193,17 +219,21 @@ impl ConversationStore for PostgresConversationStore {
         };
 
         let rows = sqlx::query(
-            "SELECT c.id, c.channel, c.external_id, c.is_group, c.title, c.excluded, \
-                    c.message_count, c.first_at, c.last_at \
-             FROM agent_rt.cv_conversation c \
-             WHERE c.tenant_id = $1 AND c.agent = $2 \
-               AND ($3::text IS NULL OR c.channel = $3) \
-               AND ($4::text IS NULL OR c.title ILIKE $4 OR EXISTS ( \
-                   SELECT 1 FROM agent_rt.cv_message m \
-                   WHERE m.tenant_id = c.tenant_id AND m.agent = c.agent \
-                     AND m.conversation_id = c.id AND m.text ILIKE $4)) \
-             ORDER BY c.last_at DESC, c.id \
-             LIMIT $5 OFFSET $6",
+            &format!(
+                "SELECT {CONV_COLS}, {TOKEN_COLS} \
+                 FROM ( \
+                     SELECT c.* FROM agent_rt.cv_conversation c \
+                     WHERE c.tenant_id = $1 AND c.agent = $2 \
+                       AND ($3::text IS NULL OR c.channel = $3) \
+                       AND ($4::text IS NULL OR c.title ILIKE $4 OR EXISTS ( \
+                           SELECT 1 FROM agent_rt.cv_message m \
+                           WHERE m.tenant_id = c.tenant_id AND m.agent = c.agent \
+                             AND m.conversation_id = c.id AND m.text ILIKE $4)) \
+                     ORDER BY c.last_at DESC, c.id \
+                     LIMIT $5 OFFSET $6 \
+                 ) c {TOKEN_JOIN} \
+                 ORDER BY c.last_at DESC, c.id"
+            ),
         )
         .bind(&self.tenant_id)
         .bind(&self.agent)
@@ -241,10 +271,11 @@ impl ConversationStore for PostgresConversationStore {
 
     async fn get(&self, conversation_id: &str) -> anyhow::Result<Option<Conversation>> {
         let row = sqlx::query(
-            "SELECT id, channel, external_id, is_group, title, excluded, \
-                    message_count, first_at, last_at \
-             FROM agent_rt.cv_conversation \
-             WHERE tenant_id = $1 AND agent = $2 AND id = $3",
+            &format!(
+                "SELECT {CONV_COLS}, {TOKEN_COLS} \
+                 FROM agent_rt.cv_conversation c {TOKEN_JOIN} \
+                 WHERE c.tenant_id = $1 AND c.agent = $2 AND c.id = $3"
+            ),
         )
         .bind(&self.tenant_id)
         .bind(&self.agent)
@@ -447,16 +478,20 @@ impl ConversationStore for PostgresConversationStore {
         limit: i64,
     ) -> anyhow::Result<Vec<Conversation>> {
         let rows = sqlx::query(
-            "SELECT c.id, c.channel, c.external_id, c.is_group, c.title, c.excluded, \
-                    c.message_count, c.first_at, c.last_at \
-             FROM agent_rt.cv_conversation c \
-             WHERE c.tenant_id = $1 AND c.agent = $2 AND c.last_at <= $3 \
-               AND EXISTS ( \
-                   SELECT 1 FROM agent_rt.cv_message m \
-                   WHERE m.tenant_id = c.tenant_id AND m.agent = c.agent \
-                     AND m.conversation_id = c.id AND m.seq > c.cut_upto) \
-             ORDER BY c.last_at, c.id \
-             LIMIT $4",
+            &format!(
+                "SELECT {CONV_COLS}, {NO_TOKEN_COLS} \
+                 FROM ( \
+                     SELECT c.* FROM agent_rt.cv_conversation c \
+                     WHERE c.tenant_id = $1 AND c.agent = $2 AND c.last_at <= $3 \
+                       AND EXISTS ( \
+                           SELECT 1 FROM agent_rt.cv_message m \
+                           WHERE m.tenant_id = c.tenant_id AND m.agent = c.agent \
+                             AND m.conversation_id = c.id AND m.seq > c.cut_upto) \
+                     ORDER BY c.last_at, c.id \
+                     LIMIT $4 \
+                 ) c \
+                 ORDER BY c.last_at, c.id"
+            ),
         )
         .bind(&self.tenant_id)
         .bind(&self.agent)
@@ -547,6 +582,9 @@ fn parse_conversation(row: &PgRow) -> anyhow::Result<Conversation> {
         message_count: row.try_get("message_count")?,
         first_at: row.try_get("first_at")?,
         last_at: row.try_get("last_at")?,
+        turns: row.try_get("turns")?,
+        input_tokens: row.try_get("input_tokens")?,
+        output_tokens: row.try_get("output_tokens")?,
     })
 }
 

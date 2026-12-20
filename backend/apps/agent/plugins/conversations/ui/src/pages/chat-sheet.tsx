@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { conversations, messageOf } from "../client";
-import { ROLE_LABEL, ROLE_TONE, formatTime, titleOf } from "../logic";
+import { ROLE_LABEL, ROLE_TONE, formatCount, formatTime, titleOf, totalTokens } from "../logic";
 import { Sheet } from "../parts";
 import { ui } from "../sdk";
 import type { Conversation, Message, Role } from "../types";
@@ -87,6 +87,8 @@ export function ChatSheet({
     }
   }
 
+  const tokens = totalTokens(current);
+
   return (
     <Sheet
       title={titleOf(current)}
@@ -123,6 +125,17 @@ export function ChatSheet({
         <span className="text-label text-ink-soft">
           {current.message_count} tin · {formatTime(current.first_at)} đến {formatTime(current.last_at)}
         </span>
+      </p>
+      <p className="text-label text-ink-soft">
+        {tokens > 0 ? (
+          <>
+            Tổng <span className="font-bold text-heading">{formatCount(tokens)}</span> token ·{" "}
+            {formatCount(current.input_tokens)} vào / {formatCount(current.output_tokens)} ra ·{" "}
+            {formatCount(current.turns)} lượt trả lời
+          </>
+        ) : (
+          "Agent chưa trả lời lần nào trong cuộc này"
+        )}
       </p>
       {error && <ui.Notice tone="danger">{error}</ui.Notice>}
       {messages === null && <ui.Empty>Đang tải…</ui.Empty>}
