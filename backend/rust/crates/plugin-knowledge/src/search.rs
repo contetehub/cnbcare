@@ -486,11 +486,11 @@ pub fn tool_text(result: &SearchResult) -> String {
             .as_ref()
             .is_some_and(|j| !j.verdicts.is_empty())
     {
-        return "Có đoạn tài liệu gần chủ đề nhưng không đoạn nào đủ căn cứ để trả lời câu hỏi này. Đừng đoán: thử tìm lại với từ khóa khác, hoặc nói với khách là chưa có thông tin và đề nghị chuyển nhân viên."
+        return "Có đoạn gần chủ đề nhưng không đoạn nào đủ căn cứ cho câu này. Thử tìm lại bằng từ khác; thông tin riêng của cơ sở mà vẫn không có thì nói thật, không đoán."
             .to_string();
     }
     if result.final_hits.is_empty() {
-        return "Không có đoạn tài liệu nào khớp câu hỏi này trong kho tri thức. Đừng đoán: thử tìm lại với từ khóa khác (tên dịch vụ, sản phẩm, chính sách, hoặc tên vấn đề/nhu cầu khách nêu); nếu vẫn không có thì nói với khách là chưa có thông tin và đề nghị chuyển nhân viên."
+        return "Không có đoạn nào khớp câu này trong kho tri thức. Thử tìm lại bằng từ khác (tên dịch vụ, sản phẩm, chính sách hay nhu cầu khách nêu); thông tin riêng của cơ sở mà vẫn không có thì nói thật, không đoán."
             .to_string();
     }
 

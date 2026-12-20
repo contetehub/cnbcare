@@ -39,28 +39,22 @@ pub const UNSURE_REPLY: &str =
     "Dạ em chưa có thông tin chắc chắn cho câu này, em chuyển nhân viên hỗ trợ mình ạ.";
 
 const FACTS_NOTE_PREFIX: &str = "## Dữ kiện tìm được cho lượt này
-Code đã tìm trong kho tri thức cho câu hỏi này; không cần gọi `kb_search` lại cho cùng câu hỏi (chỉ gọi khi cần ý khác,
-hay `kb_read` khi cần cả tài liệu).
+Code đã tìm trong kho tri thức cho câu hỏi này; không cần gọi `kb_search` lại cho cùng câu hỏi.
 
 ";
 
 const FACTS_NOTE_SUFFIX: &str = "
 
-Quy tắc: chỉ nêu con số (giá, số lượng, thời lượng, số ngày, phần trăm, ngày tháng) có đúng trong dữ kiện trên hoặc trong kết quả
-công cụ của lượt này, không tự tính ra số mới. Câu trả lời được code kiểm từng con số trước khi gửi.";
+Chỉ nêu con số có trong dữ kiện trên hoặc kết quả công cụ của lượt này; câu trả lời được code kiểm con số trước khi gửi. Dữ kiện chỉ để mình biết: khi trả lời khách thì nói bằng lời của mình, không nhắc \"dữ kiện\" hay \"tài liệu\".";
 
 const NO_FACTS_NOTE: &str = "## Không tìm thấy dữ kiện
-Code đã tìm trong kho tri thức (cả cách hỏi khác) mà không thấy đoạn nào cho câu này.
-- Câu hỏi cần thông tin riêng của cơ sở (dịch vụ, sản phẩm, giá, chính sách, quy trình) thì nói thật là chưa có thông
-  tin, không đoán, không nêu con số nào, và đề nghị nhân viên liên hệ lại (mời khách để lại liên lạc).
-- Câu hỏi kiến thức chung thì được trả lời thận trọng, ngắn gọn, và nói rõ đó là thông tin chung chứ không phải thông
-  tin của cơ sở.
+Code đã tìm trong kho tri thức mà không thấy đoạn nào cho câu này.
+- Câu cần thông tin riêng của cơ sở thì nói thật là chưa có, không đoán, mời khách để lại liên lạc để nhân viên báo lại.
+- Câu kiến thức chung thì trả lời ngắn gọn bình thường, không cần câu miễn trừ; không nêu con số riêng của cơ sở.
 - Câu chào hay câu không cần tra thì trả lời bình thường.";
 
 const SAFE_NOTE: &str = "## Trả lời không có con số
-Hai lần trả lời trước nêu con số không có trong dữ kiện. Viết lại câu trả lời mà KHÔNG nêu bất kỳ chữ số nào (giá, số
-lượng, thời lượng, ngày, phần trăm): nói bằng lời điều chắc chắn có trong dữ kiện, và mời khách để lại liên lạc để nhân viên báo
-con số chính xác.";
+Hai lần trả lời trước nêu con số không có trong dữ kiện. Viết lại mà KHÔNG nêu chữ số nào: nói bằng lời điều chắc chắn, và mời khách để lại liên lạc để nhân viên báo con số chính xác.";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnswerState {

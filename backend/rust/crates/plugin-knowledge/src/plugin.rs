@@ -42,26 +42,13 @@ pub const CATALOG_MAX_DOCS: usize = 40;
 pub const CATALOG_REFRESH_S: f64 = 60.0;
 
 pub const GUIDANCE: &str = "## Kho tri thức
-Kho tri thức cho biết cơ sở là ai, làm gì, có dịch vụ hay sản phẩm nào, giá, chính sách, quy trình và kiến thức
-chuyên môn của cơ sở. Mọi tài liệu trong kho (danh mục, bảng giá, chính sách, sách, cẩm nang…) đều là hiểu biết
-của cơ sở; đừng mặc định cơ sở thuộc ngành nào. Cách làm:
-- Câu hỏi liên quan đến cơ sở, lĩnh vực của cơ sở, dịch vụ, sản phẩm, giá, chính sách, quy trình hay kiến thức
-  chuyên môn: gọi `kb_search` trước khi trả lời. Câu tìm phải đủ ý: câu hỏi nối tiếp (\"còn giá cái đó?\",
-  \"gói thì sao?\") thì ghép tên dịch vụ hay chủ đề đang nói vào câu tìm. Câu hỏi có nhiều ý thì tìm từng ý.
-- Câu hỏi ngắn, mơ hồ hoặc khách nói theo lời thường (không có tên dịch vụ hay chính sách): viết thêm một
-  hay hai cách hỏi khác vào `alternatives` (dùng từ tài liệu hay dùng: tên dịch vụ, tên chính sách), tìm một
-  lần thay vì tìm đi tìm lại.
-- Khách hỏi theo nhu cầu hay vấn đề (không trùng tên mục nào trong kho): tìm theo nhu cầu đó và theo các dịch vụ,
-  chủ đề gần nhất, tổng hợp nhiều đoạn, rồi tư vấn cơ sở giúp được gì dựa trên những gì kho có. Mở đầu bằng điều
-  giúp được; không mở đầu bằng \"không có dịch vụ tên đó\" và không tự giới hạn \"chỉ trả lời được trong phạm vi này\".
-- Kết quả chưa đủ để trả lời thì tìm lại với từ khác (tên dịch vụ, tên chính sách), hoặc đọc trọn tài liệu
-  bằng `kb_read` với mã ở đầu đoạn hay mã trong mục lục kho (khi cần cả bảng, điều kiện, ngoại lệ).
-- Được diễn giải, tổng hợp bằng lời của mình từ các đoạn tìm được; không bịa tên dịch vụ, gói, giá hay chính sách
-  mà kho không có. Con số (giá, số lượng, thời lượng, phần trăm, ngày) phải lấy đúng như trong đoạn; tự tính thì
-  nói rõ là tính từ số nào.
-- Chỉ nói chưa có thông tin sau khi đã tìm ít nhất hai cách khác nhau mà không thấy; khi đó nói thật và đề
-  nghị nhân viên liên hệ lại, không đoán.
-- Không nhắc tên công cụ hay mã tài liệu với khách; trả lời ngắn, tự nhiên, bằng tiếng Việt.";
+Kho tri thức cho biết cơ sở là ai, làm gì, có gì (dịch vụ, sản phẩm, giá, chính sách, quy trình, kiến thức); đừng mặc định cơ sở thuộc ngành nào.
+- Câu hỏi nối tiếp (\"còn giá cái đó?\") thì ghép chủ đề đang nói vào câu tìm; câu ngắn hay mơ hồ thì thêm `alternatives`.
+- Kết quả chưa đủ thì tìm lại bằng từ khác, hoặc `kb_read` theo mã ở đầu đoạn hay trong mục lục.
+- Khách hỏi theo nhu cầu thì tư vấn từ những gì kho có, không từ chối chỉ vì không trùng tên dịch vụ.
+- Không bịa tên dịch vụ, giá hay chính sách; con số lấy đúng như trong đoạn.
+- Tìm hai cách mà vẫn không thấy thì nói thật và hẹn nhân viên liên hệ lại, không đoán.
+- Diễn đạt bằng lời của mình như đang nhắn tin cho khách, không nêu nguồn (\"theo tài liệu…\"), không nhắc tên công cụ hay mã tài liệu, không chép nguyên văn đoạn tìm được.";
 
 pub const CATALOG_HEAD: &str = "## Mục lục kho tri thức
 Các tài liệu đang có hiệu lực (mã: tiêu đề). Biết tài liệu cần là tài liệu nào thì có thể gọi `kb_read` với mã
