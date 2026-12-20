@@ -315,8 +315,8 @@ export interface KnowledgeSettings {
   judging: { enabled: boolean; level: JudgeLevel };
   search: { results: number; min_score: number; char_budget: number };
   benchmark_mode: boolean;
-  /** "on": the customer's turns search first, then every number of the answer is checked before it goes out. */
-  answer: { graph: "off" | "on"; unsure_reply: string };
+  /** Always on: the customer's turns search first, then every number of the answer is checked before it goes out. */
+  answer: { unsure_reply: string };
 }
 
 export type SettingsPatch = {

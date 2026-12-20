@@ -137,14 +137,6 @@ fn check_judging(values: &Map<String, Value>) -> Result<(), SettingsError> {
 }
 
 fn check_answer(values: &Map<String, Value>) -> Result<(), SettingsError> {
-    if let Some(graph) = values.get("graph") {
-        let ok = graph.as_str().is_some_and(|s| s == "off" || s == "on");
-        if !ok {
-            return Err(SettingsError::Validation(
-                "Trả lời có kiểm phải là off hoặc on.".to_string(),
-            ));
-        }
-    }
     if let Some(reply) = values.get("unsure_reply").filter(|v| !v.is_null()) {
         let ok = reply
             .as_str()
@@ -211,15 +203,14 @@ pub async fn save_settings(
             continue;
         };
 
+        // `origin` from the client is dropped (DERIVED_EMBEDDING_FIELDS); the server decides it.
+        // Group `answer` only keeps `unsure_reply`: old clients still send `graph`, never stored.
         for (k, v) in given_map {
-            if !DERIVED_EMBEDDING_FIELDS.contains(&k.as_str()) {
+            let dropped = DERIVED_EMBEDDING_FIELDS.contains(&k.as_str())
+                || (group == "answer" && k == "graph");
+            if !dropped {
                 target_group.insert(k.clone(), v.clone());
             }
-        }
-
-        // `origin` from the client is dropped above (DERIVED_EMBEDDING_FIELDS); the server decides it.
-        if group == "answer" {
-            target_group.insert("origin".to_string(), Value::String("saved".to_string()));
         }
 
         if group == "embedding" {

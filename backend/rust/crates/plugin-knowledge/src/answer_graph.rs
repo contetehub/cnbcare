@@ -1,5 +1,5 @@
 //! Checked-numbers turn graph (`search -> answer -> check`) for answering from the knowledge
-//! store when `settings.answer.graph == "on"`.
+//! store. It always runs (no on/off switch).
 //!
 //! Flow:
 //! ```text
@@ -15,8 +15,8 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
 use agent_proto::{
-    CodeStepRunner, Edge, EdgeOn, ModelOutcome, Role, TurnActiveCheck, TurnGraphSpec, TurnStep,
-    TurnStepDecision, TurnView,
+    CodeStepRunner, Edge, EdgeOn, ModelOutcome, Role, TurnGraphSpec, TurnStep, TurnStepDecision,
+    TurnView,
 };
 use async_trait::async_trait;
 use chrono::{DateTime, Datelike, Timelike, Utc};
@@ -240,27 +240,6 @@ pub fn asked(view: &TurnView) -> String {
         truncate_chars(joined.trim(), 300).to_string()
     } else {
         truncate_chars(text, 300).to_string()
-    }
-}
-
-struct AnswerGraphActive {
-    runtime: Arc<KnowledgeRuntime>,
-}
-
-#[async_trait]
-impl TurnActiveCheck for AnswerGraphActive {
-    async fn is_active(&self) -> bool {
-        match self.runtime.settings().await {
-            Ok(settings) => settings
-                .get("answer")
-                .and_then(|a| a.get("graph"))
-                .and_then(Value::as_str)
-                .is_some_and(|v| v == "on"),
-            Err(err) => {
-                tracing::warn!("knowledge answer_graph active check failed: {err:#}");
-                false
-            }
-        }
     }
 }
 
@@ -631,7 +610,7 @@ pub fn answer_graph(runtime: Arc<KnowledgeRuntime>) -> TurnGraphSpec {
         edges,
         counters,
         max_nodes: MAX_NODES,
-        active: Some(Arc::new(AnswerGraphActive { runtime })),
+        active: None,
     };
 
     if let Err(err) = core_context::validate_turn_graph(&spec) {
