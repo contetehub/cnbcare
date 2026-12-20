@@ -115,7 +115,8 @@ pub fn default_settings(config: &Map<String, Value>) -> Value {
         },
         "benchmark_mode": bool_cfg("benchmark_mode", false),
         "answer": {
-            "graph": str_cfg("answer_graph", "off"),
+            "graph": str_cfg("answer_graph", "on"),
+            "origin": "profile",
             "unsure_reply": UNSURE_REPLY,
         },
     })
@@ -162,7 +163,16 @@ impl SettingsLoader {
         if let Value::Object(base_map) = base {
             for (key, base_val) in base_map {
                 let saved_val = saved_obj.and_then(|m| m.get(&key));
-                merged.insert(key, merge_value(base_val, saved_val));
+                let default_graph = base_val.get("graph").cloned();
+                let mut value = merge_value(base_val, saved_val);
+                // Nhóm `answer` chưa được người dùng chủ động lưu: bỏ `graph` đã nằm sẵn trong DB, lấy mặc định của profile.
+                if key == "answer" && value.get("origin").and_then(Value::as_str) != Some("saved") {
+                    if let (Some(map), Some(graph)) = (value.as_object_mut(), default_graph) {
+                        map.insert("graph".to_string(), graph);
+                        map.insert("origin".to_string(), Value::String("profile".to_string()));
+                    }
+                }
+                merged.insert(key, value);
             }
         }
         if let Some(Value::Object(emb)) = merged.get_mut("embedding") {

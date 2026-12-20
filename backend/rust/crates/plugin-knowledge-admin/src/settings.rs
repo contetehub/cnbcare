@@ -217,6 +217,11 @@ pub async fn save_settings(
             }
         }
 
+        // `origin` from the client is dropped above (DERIVED_EMBEDDING_FIELDS); the server decides it.
+        if group == "answer" {
+            target_group.insert("origin".to_string(), Value::String("saved".to_string()));
+        }
+
         if group == "embedding" {
             target_group.insert("origin".to_string(), Value::String("saved".to_string()));
             if let Some(raw_key) = given_map.get("api_key").and_then(Value::as_str) {
