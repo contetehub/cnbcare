@@ -1,4 +1,4 @@
-# The Pema Clinic & Spa profile of this stack: a clinic customer-service and staff assistant with an agentic RAG
+# The default profile of this stack: a customer-care and staff assistant for one business, answering from an agentic RAG
 # knowledge store on the web console and on the chat platforms its connectors bring. The owner signs in on the dashboard
 # with the account of plugin `web` (created on the first sign-in); the dashboard's server keeps that login in an
 # httpOnly cookie and calls this agent with it. Secrets never go here: the model's API key is set on the dashboard and
@@ -8,12 +8,11 @@
 name = "rag"
 tools = ["get_datetime", "web_search", "web_fetch"]
 timezone = "Asia/Ho_Chi_Minh"
-failure_reply = "Xin lỗi, hiện em chưa trả lời được. Anh/chị vui lòng thử lại sau ít phút hoặc gọi hotline 1800 0000."
+failure_reply = "Xin lỗi, hiện em chưa trả lời được. Anh/chị vui lòng nhắn lại sau ít phút ạ."
 
 [agent.variables]
 # filled into {{...}} of SOUL.md and AGENTS.md when the profile loads
-clinic_name = "Pema Clinic & Spa"
-hotline = "1800 0000"
+business_name = "Pema Clinic & Spa"
 owner_title = "anh/chị"
 
 [prompt]

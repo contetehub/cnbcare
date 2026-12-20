@@ -1,4 +1,4 @@
-//! Care plugins of the clinic agent:
+//! Care plugins of the business agent:
 //!
 //! * [`FollowUpPlugin`] (`"follow_up"`): writes once more, at the right time, to a customer whose
 //!   one-to-one chat went quiet, or leaves them alone. It declares the case `follow_up` that the

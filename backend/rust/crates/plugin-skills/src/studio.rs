@@ -37,8 +37,8 @@ const MAX_HISTORY: usize = 80;
 /// Longest tool result the model reads.
 const MAX_RESULT_CHARS: usize = 20_500;
 
-const SYSTEM: &str = r#"Bạn là trợ lý soạn "kỹ năng" cho agent chăm sóc khách của một phòng khám.
-Người nói chuyện với bạn là nhân viên phòng khám, không phải khách.
+const SYSTEM: &str = r#"Bạn là trợ lý soạn "kỹ năng" cho agent chăm sóc khách của một cơ sở kinh doanh.
+Người nói chuyện với bạn là nhân viên của cơ sở, không phải khách.
 
 Việc của bạn: nghe nhân viên mô tả một cách làm việc, hỏi lại ngắn gọn nếu còn thiếu điều quan trọng,
 rồi soạn bản nháp bằng công cụ `studio_save`. Có ba loại:
@@ -54,7 +54,7 @@ Nguyên tắc:
   Không ghi giá, chính sách hay số liệu vì chúng nằm ở kho tri thức và đổi theo thời gian.
 - Không ghi thông tin cá nhân của khách (tên, số điện thoại, CCCD).
 - Viết ngắn, rõ, câu mệnh lệnh. Mô tả một dòng nói khi nào nên dùng.
-- Tên gồm chữ thường, số và dấu gạch ngang, ví dụ tiep-nhan-dat-lich.
+- Tên gồm chữ thường, số và dấu gạch ngang, ví dụ tiep-nhan-yeu-cau.
 - Muốn sửa một mục đã có thì đọc nó trước bằng `studio_view`, rồi lưu lại bản đầy đủ đã sửa.
 - Mục mới là bản nháp: nhân viên đọc rồi bấm "Dùng" thì agent mới dùng. Sửa mục đang dùng thì có hiệu
   lực ngay và nhân viên có thể hoàn tác. Nói rõ điều này sau khi lưu.

@@ -46,17 +46,20 @@ hay `kb_read` khi cần cả tài liệu).
 
 const FACTS_NOTE_SUFFIX: &str = "
 
-Quy tắc: chỉ nêu con số (giá, số buổi, số ngày, phần trăm, ngày tháng) có đúng trong dữ kiện trên hoặc trong kết quả
+Quy tắc: chỉ nêu con số (giá, số lượng, thời lượng, số ngày, phần trăm, ngày tháng) có đúng trong dữ kiện trên hoặc trong kết quả
 công cụ của lượt này, không tự tính ra số mới. Câu trả lời được code kiểm từng con số trước khi gửi.";
 
 const NO_FACTS_NOTE: &str = "## Không tìm thấy dữ kiện
-Code đã tìm trong kho tri thức (cả cách hỏi khác) mà không thấy đoạn nào cho câu này. Câu hỏi cần thông tin của cơ sở
-(giá, dịch vụ, chính sách, quy trình) thì nói thật là chưa có thông tin, không đoán, không nêu con số nào, và mời khách
-để lại liên lạc. Câu chào hay câu không cần tra thì trả lời bình thường.";
+Code đã tìm trong kho tri thức (cả cách hỏi khác) mà không thấy đoạn nào cho câu này.
+- Câu hỏi cần thông tin riêng của cơ sở (dịch vụ, sản phẩm, giá, chính sách, quy trình) thì nói thật là chưa có thông
+  tin, không đoán, không nêu con số nào, và đề nghị nhân viên liên hệ lại (mời khách để lại liên lạc).
+- Câu hỏi kiến thức chung thì được trả lời thận trọng, ngắn gọn, và nói rõ đó là thông tin chung chứ không phải thông
+  tin của cơ sở.
+- Câu chào hay câu không cần tra thì trả lời bình thường.";
 
 const SAFE_NOTE: &str = "## Trả lời không có con số
 Hai lần trả lời trước nêu con số không có trong dữ kiện. Viết lại câu trả lời mà KHÔNG nêu bất kỳ chữ số nào (giá, số
-buổi, ngày, phần trăm): nói bằng lời điều chắc chắn có trong dữ kiện, và mời khách để lại liên lạc để nhân viên báo
+lượng, thời lượng, ngày, phần trăm): nói bằng lời điều chắc chắn có trong dữ kiện, và mời khách để lại liên lạc để nhân viên báo
 con số chính xác.";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -202,7 +205,7 @@ pub fn drafted_numbers(text: &str) -> Vec<(String, u64)> {
     found
 }
 
-/// Today's local date and time in the clinic's timezone so a reply may reference them.
+/// Today's local date and time in the business's timezone so a reply may reference them.
 pub fn day_text(now: DateTime<Utc>, zone: Tz) -> String {
     let local = now.with_timezone(&zone);
     format!(
@@ -421,7 +424,7 @@ fn parse_rewritten(_state: &Value, outcome: &ModelOutcome) -> Map<String, Value>
 fn rewrite_instruction(state: &Value) -> String {
     let query = state.get("query").and_then(Value::as_str).unwrap_or("");
     format!(
-        "## Viết lại câu tìm\nTìm trong kho tri thức với câu \"{query}\" không thấy gì. Dựa vào cuộc chat, viết lại điều khách đang hỏi cho đủ ý (ghép\ndịch vụ hay chủ đề đang nói), và tối đa hai cách hỏi khác dùng từ tài liệu hay dùng (tên dịch vụ, tên chính sách).\nChỉ trả về một dòng JSON, không gì khác: {{\"query\": \"...\", \"alternatives\": [\"...\"]}}"
+        "## Viết lại câu tìm\nTìm trong kho tri thức với câu \"{query}\" không thấy gì. Dựa vào cuộc chat, viết lại điều khách đang hỏi cho đủ ý (ghép\nchủ đề hay nhu cầu đang nói), và tối đa hai cách hỏi khác dùng từ mà tài liệu hay dùng (tên dịch vụ, sản phẩm, chính sách, hoặc tên vấn đề/nhu cầu).\nChỉ trả về một dòng JSON, không gì khác: {{\"query\": \"...\", \"alternatives\": [\"...\"]}}"
     )
 }
 

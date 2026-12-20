@@ -27,7 +27,7 @@ use crate::answer_graph::{answer_graph, UNSURE_REPLY};
 use crate::embedder::{EmbedJobRunner, Embedder, EmbeddingConfigProvider, SharedEmbeddings, IDLE_S};
 use crate::embedding::{EmbeddingClient, EmbeddingConfig};
 use crate::judging::{JudgePlan, DEFAULT_LEVEL};
-use crate::models::{new_id, CatalogEntry, Gap, SearchDebugRequest};
+use crate::models::{new_id, CatalogEntry, Gap, SearchDebugRequest, Service};
 use crate::search::{debug_view, tool_detail, tool_text, SearchResult, Searcher, VectorPlan};
 use crate::store::PostgresKnowledgeStore;
 use crate::text::{fold_collapsed, truncate_chars};
@@ -42,18 +42,23 @@ pub const CATALOG_MAX_DOCS: usize = 40;
 pub const CATALOG_REFRESH_S: f64 = 60.0;
 
 pub const GUIDANCE: &str = "## Kho tri thức
-Phòng khám có một kho tài liệu (dịch vụ, bảng giá, gói, khuyến mại, chính sách đặt/đổi/hủy lịch, thanh toán,
-chăm sóc sau điều trị, câu hỏi thường gặp). Cách làm:
-- Câu hỏi về phòng khám, dịch vụ, giá, chính sách hay quy trình: gọi `kb_search` trước khi trả lời. Câu tìm
-  phải đủ ý: câu hỏi nối tiếp (\"còn giá cái đó?\", \"gói thì sao?\") thì ghép tên dịch vụ hay chủ đề đang nói vào
-  câu tìm. Câu hỏi có nhiều ý thì tìm từng ý.
+Kho tri thức cho biết cơ sở là ai, làm gì, có dịch vụ hay sản phẩm nào, giá, chính sách, quy trình và kiến thức
+chuyên môn của cơ sở. Mọi tài liệu trong kho (danh mục, bảng giá, chính sách, sách, cẩm nang…) đều là hiểu biết
+của cơ sở; đừng mặc định cơ sở thuộc ngành nào. Cách làm:
+- Câu hỏi liên quan đến cơ sở, lĩnh vực của cơ sở, dịch vụ, sản phẩm, giá, chính sách, quy trình hay kiến thức
+  chuyên môn: gọi `kb_search` trước khi trả lời. Câu tìm phải đủ ý: câu hỏi nối tiếp (\"còn giá cái đó?\",
+  \"gói thì sao?\") thì ghép tên dịch vụ hay chủ đề đang nói vào câu tìm. Câu hỏi có nhiều ý thì tìm từng ý.
 - Câu hỏi ngắn, mơ hồ hoặc khách nói theo lời thường (không có tên dịch vụ hay chính sách): viết thêm một
   hay hai cách hỏi khác vào `alternatives` (dùng từ tài liệu hay dùng: tên dịch vụ, tên chính sách), tìm một
   lần thay vì tìm đi tìm lại.
+- Khách hỏi theo nhu cầu hay vấn đề (không trùng tên mục nào trong kho): tìm theo nhu cầu đó và theo các dịch vụ,
+  chủ đề gần nhất, tổng hợp nhiều đoạn, rồi tư vấn cơ sở giúp được gì dựa trên những gì kho có. Mở đầu bằng điều
+  giúp được; không mở đầu bằng \"không có dịch vụ tên đó\" và không tự giới hạn \"chỉ trả lời được trong phạm vi này\".
 - Kết quả chưa đủ để trả lời thì tìm lại với từ khác (tên dịch vụ, tên chính sách), hoặc đọc trọn tài liệu
   bằng `kb_read` với mã ở đầu đoạn hay mã trong mục lục kho (khi cần cả bảng, điều kiện, ngoại lệ).
-- Chỉ trả lời bằng những gì các đoạn tìm được nói. Con số (giá, số buổi, số ngày, phần trăm) phải lấy đúng như
-  trong đoạn; tự tính (ví dụ giảm 10%) thì nói rõ là tính từ giá nào.
+- Được diễn giải, tổng hợp bằng lời của mình từ các đoạn tìm được; không bịa tên dịch vụ, gói, giá hay chính sách
+  mà kho không có. Con số (giá, số lượng, thời lượng, phần trăm, ngày) phải lấy đúng như trong đoạn; tự tính thì
+  nói rõ là tính từ số nào.
 - Chỉ nói chưa có thông tin sau khi đã tìm ít nhất hai cách khác nhau mà không thấy; khi đó nói thật và đề
   nghị nhân viên liên hệ lại, không đoán.
 - Không nhắc tên công cụ hay mã tài liệu với khách; trả lời ngắn, tự nhiên, bằng tiếng Việt.";
@@ -61,6 +66,12 @@ chăm sóc sau điều trị, câu hỏi thường gặp). Cách làm:
 pub const CATALOG_HEAD: &str = "## Mục lục kho tri thức
 Các tài liệu đang có hiệu lực (mã: tiêu đề). Biết tài liệu cần là tài liệu nào thì có thể gọi `kb_read` với mã
 đó. Tài liệu vừa thêm có thể chưa có ở đây: vẫn tìm bằng `kb_search` trước khi nói không có.";
+
+const SERVICES_HEAD: &str = "## Dịch vụ đang có
+Các dịch vụ cơ sở đang khai báo trong kho tri thức. Chi tiết, giá và điều kiện phải tra bằng `kb_search`. Danh sách
+này có thể chưa đủ: dịch vụ hay kiến thức khác vẫn có thể nằm trong tài liệu.";
+const SERVICES_MAX: usize = 40;
+const SERVICE_DESC_CHARS: usize = 120;
 
 pub fn default_settings(config: &Map<String, Value>) -> Value {
     let str_cfg = |key: &str, default: &str| -> String {
@@ -212,6 +223,7 @@ pub struct KnowledgeRuntime {
     judge_timeout_s: f64,
     catalog_max: usize,
     catalog: RwLock<Vec<CatalogEntry>>,
+    services: RwLock<Vec<Service>>,
     catalog_changed: Notify,
 }
 
@@ -286,6 +298,7 @@ impl KnowledgeRuntime {
             judge_timeout_s,
             catalog_max,
             catalog: RwLock::new(Vec::new()),
+            services: RwLock::new(Vec::new()),
             catalog_changed: Notify::new(),
         }
     }
@@ -382,11 +395,33 @@ impl KnowledgeRuntime {
         Ok(())
     }
 
+    /// Keeps the old snapshot when the read fails (the caller logs the error).
+    async fn refresh_services(&self) -> anyhow::Result<()> {
+        self.store.require_ready().await?;
+        let mut found = self.store.services().await?;
+        found.retain(|s| s.enabled);
+        found.truncate(SERVICES_MAX);
+        if let Ok(mut guard) = self.services.write() {
+            *guard = found;
+        }
+        Ok(())
+    }
+
+    fn services_snapshot(&self) -> Vec<Service> {
+        self.services
+            .read()
+            .map(|g| g.clone())
+            .unwrap_or_default()
+    }
+
     pub async fn keep_catalog(&self) {
         let interval = Duration::from_secs_f64(CATALOG_REFRESH_S);
         loop {
             if let Err(err) = self.refresh_catalog().await {
                 tracing::warn!("knowledge catalog not read: {err}");
+            }
+            if let Err(err) = self.refresh_services().await {
+                tracing::warn!("knowledge services not read: {err}");
             }
             tokio::select! {
                 _ = self.catalog_changed.notified() => {}
@@ -500,7 +535,7 @@ impl KbSearchTool {
     pub fn new(runtime: Arc<KnowledgeRuntime>) -> Self {
         let spec = ToolSpecMeta {
             name: "kb_search".to_string(),
-            description: "Tìm trong kho tài liệu của phòng khám (dịch vụ, giá, gói, khuyến mại, chính sách, chăm sóc, câu hỏi thường gặp). Trả về các đoạn liên quan kèm mã tài liệu. Câu tìm phải đủ ý; chưa thấy thì tìm lại bằng từ khác.".to_string(),
+            description: "Tìm trong kho tri thức của cơ sở (mọi tài liệu: dịch vụ, sản phẩm, giá, chính sách, quy trình, kiến thức chuyên môn…). Trả về các đoạn liên quan kèm mã tài liệu. Câu tìm phải đủ ý; chưa thấy thì tìm lại bằng từ khác.".to_string(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -508,7 +543,7 @@ impl KbSearchTool {
                         "type": "string",
                         "minLength": 2,
                         "maxLength": 300,
-                        "description": "Điều cần tìm, đủ ý (câu hỏi nối tiếp thì ghép chủ đề đang nói), bằng lời của khách hoặc từ khóa: tên dịch vụ, giá, chính sách..."
+                        "description": "Điều cần tìm, đủ ý (câu hỏi nối tiếp thì ghép chủ đề đang nói), bằng lời của khách hoặc từ khóa (tên dịch vụ, sản phẩm, chủ đề, nhu cầu...)"
                     },
                     "alternatives": {
                         "type": "array",
@@ -713,15 +748,39 @@ impl TurnSectionProvider for KnowledgeCatalogSection {
             return None;
         }
         let entries: Vec<CatalogEntry> = self.runtime.catalog_snapshot();
-        if entries.is_empty() {
-            return None;
+        let services = self.runtime.services_snapshot();
+        let mut blocks: Vec<String> = Vec::new();
+        if !services.is_empty() {
+            let lines = services
+                .iter()
+                .map(|s| {
+                    let desc = truncate_chars(s.description.trim(), SERVICE_DESC_CHARS)
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    if desc.is_empty() {
+                        format!("- {}", s.name)
+                    } else {
+                        format!("- {}: {desc}", s.name)
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            blocks.push(format!("{SERVICES_HEAD}\n{lines}"));
         }
-        let lines = entries
-            .iter()
-            .map(|e| format!("- {}: {}", e.code, e.title))
-            .collect::<Vec<_>>()
-            .join("\n");
-        Some(format!("{CATALOG_HEAD}\n{lines}"))
+        if !entries.is_empty() {
+            let lines = entries
+                .iter()
+                .map(|e| format!("- {}: {}", e.code, e.title))
+                .collect::<Vec<_>>()
+                .join("\n");
+            blocks.push(format!("{CATALOG_HEAD}\n{lines}"));
+        }
+        if blocks.is_empty() {
+            None
+        } else {
+            Some(blocks.join("\n\n"))
+        }
     }
 }
 

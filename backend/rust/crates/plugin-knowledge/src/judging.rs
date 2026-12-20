@@ -32,10 +32,10 @@ pub fn default_questions() -> Map<String, Value> {
         RANK.to_string(),
         json!({
             "type": "noul",
-            "instructions": "Should this passage be ranked top for the customer's question under the clinic's policy?",
+            "instructions": "Should this passage be ranked top for the customer's question, as an answer from the business's own knowledge base?",
             "criteria": {
-                "true": "It states the specific fact the question asks for (a price, a duration, a condition, a step) for the service the question is about, as an official clinic document would",
-                "false": "It only shares words or the topic, or it is about a different service, or it is general background that does not state the fact asked, or it answers a different question"
+                "true": "It directly states what the question needs (a fact, a price, a duration, a condition, a step, or an explanation or way to handle the very problem asked about), and it is about the topic, service or product being asked about",
+                "false": "It only shares words or a general topic, or it is about a different service, product or problem, or it answers a different question"
             }
         }),
     );

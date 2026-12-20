@@ -2,7 +2,7 @@
 //!
 //! * trigger: the agent's answer to a customer in a followed one-to-one chat opens the case (or wakes
 //!   the one that is there); the clock does the rest;
-//! * goal: a customer who went quiet hears from the clinic once, at the right time, if they still
+//! * goal: a customer who went quiet hears from the business once, at the right time, if they still
 //!   care, and is left alone otherwise;
 //! * verify: `check` reads the state again right before each send, also before a send tried again
 //!   after an error (the error edge leads back to it);

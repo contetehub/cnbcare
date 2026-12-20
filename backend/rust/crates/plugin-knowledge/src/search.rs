@@ -490,7 +490,7 @@ pub fn tool_text(result: &SearchResult) -> String {
             .to_string();
     }
     if result.final_hits.is_empty() {
-        return "Không có đoạn tài liệu nào khớp câu hỏi này trong kho tri thức. Đừng đoán: thử tìm lại với từ khóa khác (tên dịch vụ, chính sách) hoặc nói với khách là chưa có thông tin và đề nghị chuyển nhân viên."
+        return "Không có đoạn tài liệu nào khớp câu hỏi này trong kho tri thức. Đừng đoán: thử tìm lại với từ khóa khác (tên dịch vụ, sản phẩm, chính sách, hoặc tên vấn đề/nhu cầu khách nêu); nếu vẫn không có thì nói với khách là chưa có thông tin và đề nghị chuyển nhân viên."
             .to_string();
     }
 
