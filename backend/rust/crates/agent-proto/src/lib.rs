@@ -18,6 +18,9 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use thiserror::Error;
 
+pub mod roles;
+pub use roles::*;
+
 pub const DEFAULT_TENANT: &str = "default";
 pub const MAX_SESSION_ID_CHARS: usize = 200;
 pub const PROACTIVE: &str = "proactive";
@@ -1506,6 +1509,7 @@ pub struct PluginBundle {
     pub turn_graph: Option<Arc<TurnGraphSpec>>,
     pub cases: Vec<Arc<CaseSpec>>,
     pub background_jobs: Vec<PluginBackgroundJob>,
+    pub role: Option<RoleSpec>,
 }
 
 #[async_trait]
