@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "workflow",
+  "quality": "showcase",
+  "specification": {
+    "path": "E:\\Desktop\\cnbcare\\.archify\\workflow-nhan-su-ao-20261221-163316\\candidate.json",
+    "sha256": "ebc4c73dc4fbe0bbcd9996904f55d912ea67c7b4e35cf2ff84f702f7f4ab5423",
+    "bytes": 12491
+  },
+  "artifact": {
+    "path": "E:\\Desktop\\cnbcare\\.archify\\workflow-nhan-su-ao-20261221-163316\\nhan-su-ao.html",
+    "sha256": "34bd0ef2f7424788d86b6d0754a1e3caf50c08d3ad7c8141ce47ab57041d58de",
+    "bytes": 974012
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [
+    {
+      "code": "i18n/locale-fallback",
+      "severity": "warning",
+      "message": "meta.locale \"vi\" has no bundled catalog and no usable meta.translations; the Viewer chrome and <html lang> fall back to English.",
+      "subject": {
+        "diagramType": "workflow",
+        "path": "/meta/locale"
+      },
+      "evidence": {
+        "locale": "vi",
+        "bundledLocales": [
+          "en",
+          "zh-CN",
+          "zh-TW",
+          "es",
+          "ko",
+          "ar",
+          "ru"
+        ]
+      },
+      "supportedFixes": [
+        "Supply meta.translations for this locale.",
+        "Use a bundled locale: en, zh-CN, zh-TW, es, ko, ar, ru."
+      ]
+    }
+  ],
+  "diagnosticSummary": {
+    "total": 1,
+    "shown": 1,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "E:\\Desktop\\cnbcare\\.archify\\workflow-nhan-su-ao-20261221-163316\\nhan-su-ao.finalize.json",
+    "summaryReceipt": "E:\\Desktop\\cnbcare\\.archify\\workflow-nhan-su-ao-20261221-163316\\nhan-su-ao.finalize-summary.json",
+    "browserCheckReceipt": "E:\\Desktop\\cnbcare\\.archify\\workflow-nhan-su-ao-20261221-163316\\nhan-su-ao.browser-check.json"
+  },
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.3.2",
+    "availableVersion": "3.4.0",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.4.0",
+    "severity": "normal",
+    "summary": "Ships offline Direct Edit, four hand-drawn presets, Direction 1 icons, .pptx/.excalidraw export, Big-3 layout upgrades, and Kotlin/TS fixes.",
+    "checkedAt": "2026-12-21T09:34:03.011Z",
+    "source": "cache",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.3.2 → 3.4.0. A previous check at 2026-12-21T09:34:03.011Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.4.0. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:559015d0ad1e863ad381d6fe42c0b7362a966a5d3ac41b161681603213dfa799"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 3714,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}
