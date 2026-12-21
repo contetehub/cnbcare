@@ -19,6 +19,7 @@ use async_trait::async_trait;
 use serde_json::{json, Map, Value};
 use uuid::Uuid;
 
+use crate::elide::elide_old_tool_results;
 use crate::guard::{LoopGuard, LoopGuardPolicy};
 use crate::repair::missing_tool_results;
 use crate::retry::RetryPolicy;
@@ -459,7 +460,9 @@ impl<'a> TurnExecution<'a> {
     }
 
     fn build_request(&self, step: StepInfo, offered: &[ToolSchema]) -> LlmRequest {
-        let visible = self.visible_history();
+        // Request-only: long tool results of older turns become a one-line note (crate::elide).
+        let first_kept = self.history.len() - self.visible_history().len();
+        let visible = elide_old_tool_results(&self.history, first_kept, self.turn_start);
         let mut combined_notes: Vec<String> = Vec::with_capacity(
             self.input.extra_instructions.len() + self.standing.len() + self.notes.len(),
         );
@@ -474,9 +477,9 @@ impl<'a> TurnExecution<'a> {
             &combined_notes,
         );
         let messages = if context_block.is_empty() {
-            visible.to_vec()
+            visible
         } else {
-            self.runner.prompt.attach_context(visible, &context_block)
+            self.runner.prompt.attach_context(&visible, &context_block)
         };
 
         LlmRequest {
