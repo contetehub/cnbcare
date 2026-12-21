@@ -22,7 +22,8 @@ sections = ["identity", "rules", "tool_usage", "memory", "user_memory", "environ
 
 [context]
 window_tokens = 128000
-compact_at = 0.75
+compact_at = 0.30
+chars_per_token = 2.2
 keep_recent_ratio = 0.20
 
 [memory]
