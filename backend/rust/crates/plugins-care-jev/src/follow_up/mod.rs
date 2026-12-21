@@ -10,7 +10,7 @@ pub mod rules;
 
 use std::sync::Arc;
 
-use agent_proto::{AgentPlugin, PluginBundle, PluginContext};
+use agent_proto::{AgentPlugin, PluginBundle, PluginContext, RoleSpec};
 use async_trait::async_trait;
 
 pub use case::{
@@ -50,6 +50,17 @@ impl AgentPlugin for FollowUpPlugin {
         let mut bundle = PluginBundle::default();
         bundle.cases = vec![Arc::new(follow_up_case(follow_ups.clone()))];
         bundle.observers = vec![Arc::new(FollowUpObserver::new(follow_ups))];
+        bundle.role = Some(RoleSpec {
+            title: "Chăm sóc".into(),
+            channels: vec![],
+            tools: ["get_datetime", "kb_search", "kb_read", "case_done", "case_wait_until"]
+                .map(String::from)
+                .to_vec(),
+            default: true,
+            proactive: true,
+            turn_graph: false,
+            prompt: String::new(),
+        });
         Ok(bundle)
     }
 }

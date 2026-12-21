@@ -1,0 +1,6 @@
+name = "le_tan"
+version = "0.1.0"
+description = "Virtual staff Receptionist (Lễ tân): default role for the customer-reply lane; declares only a role, no tools of its own."
+api = 1
+runtime = "builtin"
+requires = ["knowledge", "skills", "conversations", "web"]
