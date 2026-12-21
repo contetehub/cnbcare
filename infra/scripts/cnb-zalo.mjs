@@ -3,7 +3,7 @@
  * CNB Zalo Fast CLI (`cnb-zalo`)
  * Portable Node.js ESM CLI for Quick Connect: group discovery, fuzzy Vietnamese name resolution,
  * group chat history reading, one-command sending (text, text-file, @All, attachments with auto CSV UTF-8 BOM),
- * and one-time ticket pairing.
+ * one-time ticket pairing, and the Zalo function catalog / call-by-name (capabilities, call).
  */
 
 import crypto from "node:crypto";
@@ -340,6 +340,23 @@ function parseFlags(argv) {
     } else if (arg === "--query") {
       flags.query = takeValue(i, arg);
       i += 1;
+    } else if (arg === "--category") {
+      flags.category = takeValue(i, arg);
+      i += 1;
+    } else if (arg === "--kind") {
+      flags.kind = takeValue(i, arg);
+      i += 1;
+    } else if (arg === "--args") {
+      flags.args = takeValue(i, arg);
+      i += 1;
+    } else if (arg === "--args-file") {
+      flags.argsFile = takeValue(i, arg);
+      i += 1;
+    } else if (arg === "--idempotency-key") {
+      flags.idempotencyKey = takeValue(i, arg);
+      i += 1;
+    } else if (arg === "--samples") {
+      flags.samples = true;
     } else if (arg === "--tag-all") {
       flags.tagAll = true;
     } else if (arg === "--refresh") {
@@ -367,6 +384,8 @@ function printHelp() {
       "  messages --to <tên_nhóm_hoặc_id> [--limit 50] [--sender <tên>] [--query <từ_khóa>] [--account <id>]",
       "  send --to <tên_hoặc_id> [--text <nội_dung>] [--text-file <path>] [--tag-all] [--file <path> ...] [--account <id>] [--idem <key>]",
       "  pair <code_hoặc_cnbpair_uri> [--url <base_url>]",
+      "  capabilities [--category <nhóm>] [--kind read|write|send] [--query <từ_khóa>] [--samples]",
+      "  call <tên_hàm> [--args '<mảng_JSON>' | --args-file <tệp.json>] [--account <id>] [--idempotency-key <k>]",
       "",
       "Tùy chọn chung:",
       "  --url <base_url>   Ghi đè URL máy chủ CNB Agent",
@@ -717,6 +736,8 @@ async function cmdPair(positionals, flags, t0) {
       messages: "/connect/v1/zalo/messages",
       send: "/connect/v1/zalo/send",
       chat: "/connect/v1/chat",
+      capabilities: "/connect/v1/zalo/capabilities",
+      call: "/connect/v1/zalo/call",
     },
     claimed_at: new Date().toISOString(),
   };
@@ -743,10 +764,134 @@ async function cmdPair(positionals, flags, t0) {
   });
 }
 
+const ACTION_KINDS = ["read", "write", "send"];
+
+async function cmdCapabilities(flags, t0) {
+  // CLI checks --kind only to fail early; the server checks again.
+  const kind = typeof flags.kind === "string" ? flags.kind.trim().toLowerCase() : "";
+  if (kind && !ACTION_KINDS.includes(kind)) {
+    writeErr({ ok: false, error: "--kind phải là read, write hoặc send." }, 2);
+  }
+  const { config } = loadConfig();
+  const apiKey = requireApiKey(config);
+
+  const params = new URLSearchParams();
+  if (flags.category && flags.category.trim()) params.set("category", flags.category.trim());
+  if (kind) params.set("kind", kind);
+  if (flags.query && flags.query.trim()) params.set("query", flags.query.trim());
+  if (flags.samples) params.set("include_samples", "true");
+  const qs = params.toString();
+
+  const urls = buildCandidateUrls(config, flags.url);
+  const { resp } = await fetchWithFailover(
+    urls,
+    `/connect/v1/zalo/capabilities${qs ? `?${qs}` : ""}`,
+    {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        Accept: "application/json",
+      },
+    },
+    DEFAULT_TIMEOUT_MS,
+  );
+  const data = await readJsonResponse(resp);
+  if (!resp.ok) {
+    writeErr({
+      ok: false,
+      status: resp.status,
+      error: extractApiErrorMessage(data, resp.status),
+      elapsed_ms: Date.now() - t0,
+    });
+  }
+  writeOut({ ...data, elapsed_ms: Date.now() - t0 });
+}
+
+function readCallArgs(flags) {
+  if (flags.args !== undefined && flags.argsFile !== undefined) {
+    writeErr({ ok: false, error: "Chỉ dùng một trong hai: --args hoặc --args-file." }, 2);
+  }
+  let raw = null;
+  let source = "--args";
+  if (flags.argsFile !== undefined) {
+    source = "--args-file";
+    const p = path.resolve(String(flags.argsFile).trim());
+    if (!fs.existsSync(p)) {
+      writeErr({ ok: false, error: `Không tìm thấy tệp tham số (--args-file): ${p}` }, 2);
+    }
+    raw = fs.readFileSync(p, "utf8").replace(/^\uFEFF/, "");
+  } else if (flags.args !== undefined) {
+    raw = String(flags.args);
+  }
+  if (raw === null) return [];
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    writeErr({ ok: false, error: `${source} không phải JSON hợp lệ: ${err?.message || err}` }, 2);
+  }
+  if (!Array.isArray(parsed)) {
+    writeErr({ ok: false, error: `${source} phải là mảng JSON, ví dụ '["123", 20]'.` }, 2);
+  }
+  return parsed;
+}
+
+async function cmdCall(positionals, flags, t0) {
+  const action = String(positionals[0] ?? "").trim();
+  if (!action) {
+    writeErr(
+      { ok: false, error: "Thiếu tên hàm Zalo. Dùng 'cnb-zalo capabilities' để tra tên đúng." },
+      2,
+    );
+  }
+  const args = readCallArgs(flags);
+  const { config } = loadConfig();
+  const apiKey = requireApiKey(config);
+  const idemKey =
+    (typeof flags.idempotencyKey === "string" && flags.idempotencyKey.trim()) ||
+    crypto.randomUUID();
+  const accountId = flags.account && flags.account.trim() ? flags.account.trim() : null;
+
+  const payload = {
+    action,
+    args,
+    ...(accountId ? { account_id: accountId } : {}),
+    idempotency_key: idemKey,
+  };
+
+  const urls = buildCandidateUrls(config, flags.url);
+  const { resp } = await fetchWithFailover(
+    urls,
+    "/connect/v1/zalo/call",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Idempotency-Key": idemKey,
+        "Content-Type": "application/json; charset=utf-8",
+        Accept: "application/json",
+      },
+      body: Buffer.from(JSON.stringify(payload), "utf8"),
+    },
+    SEND_TIMEOUT_MS,
+  );
+  const data = await readJsonResponse(resp);
+  if (!resp.ok) {
+    writeErr({
+      ok: false,
+      status: resp.status,
+      error: extractApiErrorMessage(data, resp.status),
+      action,
+      elapsed_ms: Date.now() - t0,
+    });
+  }
+  writeOut({ ...data, idempotency_key: idemKey, elapsed_ms: Date.now() - t0 });
+}
+
 async function main() {
   const t0 = Date.now();
   const argv = process.argv.slice(2);
-  if (argv.length === 0 || argv[0] === "-h" || argv[0] === "--help") {
+  if (argv.length === 0 || argv[0] === "-h" || argv[0] === "--help" || argv[0] === "help") {
     printHelp();
     return;
   }
@@ -770,6 +915,10 @@ async function main() {
       await cmdSend(flags, t0);
     } else if (subcommand === "pair") {
       await cmdPair(positionals, flags, t0);
+    } else if (subcommand === "capabilities") {
+      await cmdCapabilities(flags, t0);
+    } else if (subcommand === "call") {
+      await cmdCall(positionals, flags, t0);
     } else {
       writeErr({ ok: false, error: `Lệnh không hợp lệ: ${subcommand}` }, 2);
     }
