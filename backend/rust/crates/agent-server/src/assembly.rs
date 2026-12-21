@@ -392,6 +392,31 @@ impl DynamicToolExecutor {
         let (registry, _) = self.get_or_build();
         registry.names()
     }
+
+    /// Mọi tên công cụ registry có thể có (cùng bốn bước như `get_or_build`), trước khi trừ
+    /// công cụ quản trị viên tắt: tắt một công cụ không làm bảng nhân sự sai.
+    pub fn known_tool_names(&self) -> BTreeSet<String> {
+        let effective = self.settings.current_sync();
+        let contributions = self.plugin_host.contributions();
+        let mut names = BTreeSet::new();
+        // 1. Core tools: same match arms as get_or_build.
+        for name in &effective.profile.agent.tools {
+            if matches!(name.as_str(), "get_datetime" | "web_fetch" | "web_search") {
+                names.insert(name.clone());
+            }
+        }
+        // 2. Memory tool.
+        if effective.profile.memory.enabled {
+            names.insert(core_context::MEMORY_TOOL_NAME.to_string());
+        }
+        // 3. Case steering tools.
+        if !contributions.cases.is_empty() {
+            names.extend(self.cases.tools().iter().map(|t| t.spec().name.clone()));
+        }
+        // 4. Plugin tools, disabled ones included.
+        names.extend(contributions.tools.iter().map(|t| t.spec().name.clone()));
+        names
+    }
 }
 
 #[async_trait]
