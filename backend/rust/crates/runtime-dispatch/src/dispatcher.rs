@@ -1083,6 +1083,8 @@ async fn process_turn(
 
     let snapshot = inner.live.current();
     let proactive = is_proactive(&lead);
+    let setup = snapshot.for_turn(&lead.channel, proactive);
+    tracing::info!(role = ?setup.role, channel = %lead.channel, proactive, "turn role");
 
     inner.tracker.begin(ActiveTurnInfo {
         ingress_id: lead.id,
@@ -1177,17 +1179,17 @@ async fn process_turn(
             is_proactive: proactive,
             case_turn_key: None,
             trusted: None,
-            env: snapshot.env.clone(),
+            env: setup.env,
             section_names: snapshot.section_names.clone(),
             loop_config: snapshot.loop_config.clone(),
-            allowed_tools: snapshot.allowed_tools.clone(),
+            allowed_tools: setup.allowed_tools,
             // H8: customer turns only; a proactive/case turn never walks the customer turn graph.
             turn_graph: if proactive {
                 None
             } else {
-                snapshot.turn_graph.clone()
+                setup.turn_graph
             },
-            extra_instructions: Vec::new(),
+            extra_instructions: setup.extra_instructions,
         };
 
         let obs_trait: Option<Arc<dyn TurnObserver>> = observer

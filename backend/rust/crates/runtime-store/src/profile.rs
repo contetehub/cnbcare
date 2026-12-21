@@ -97,6 +97,9 @@ pub struct AgentSection {
     pub persona_template: String,
     #[serde(default)]
     pub rules_template: String,
+    /// true = hồ sơ bắt buộc có nhân sự (plugin có role); thiếu thì agent không khởi động. Mặc định false để mọi hồ sơ hiện có giữ nguyên hành vi.
+    #[serde(default)]
+    pub require_roles: bool,
 }
 
 fn default_timezone() -> String {
