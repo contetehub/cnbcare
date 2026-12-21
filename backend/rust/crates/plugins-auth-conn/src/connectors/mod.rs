@@ -9,6 +9,7 @@ pub mod tools;
 pub mod zalo_actions_admin;
 pub mod zalo_actions_core;
 pub mod zalo_actions_social;
+pub mod zalo_tools;
 
 use std::sync::Arc;
 
@@ -20,6 +21,7 @@ pub use plugin::{
     is_valid_connector_name, owns_channel, ChannelRulesSection, ChannelSummary, ChannelToolsHook,
     ConnectorError, ConnectorSummary, ConnectorsState, RestoreChannelsJob,
 };
+pub use zalo_tools::ZaloToolsPlugin;
 
 /// Pure-Rust `connectors` plugin implementing `agent_proto::AgentPlugin`.
 #[derive(Debug, Default, Clone, Copy)]
@@ -48,7 +50,6 @@ impl AgentPlugin for ConnectorsPlugin {
         let mut bundle = PluginBundle::default();
         bundle.admin_routes = Some(routes::connector_admin_routes(state.clone()));
         bundle.hook_routes = Some(routes::connector_hook_routes(state.clone()));
-        bundle.tools.extend(tools::connector_tools(state.clone()));
         bundle
             .turn_sections
             .push(Arc::new(ChannelRulesSection::new(state.clone())));

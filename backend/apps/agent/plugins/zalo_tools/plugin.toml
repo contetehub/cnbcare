@@ -1,0 +1,6 @@
+name = "zalo_tools"
+version = "0.1.0"
+description = "Zalo action tools (11 tools) for staff who work Zalo; needs the `connectors` plugin enabled. Not enabled for the `rag` receptionist."
+api = 1
+runtime = "builtin"
+requires = ["connectors"]

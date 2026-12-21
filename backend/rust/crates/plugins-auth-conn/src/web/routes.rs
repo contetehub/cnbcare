@@ -1,11 +1,13 @@
 //! HTTP routes for the `web` plugin:
 //! - Public hook routes (`/v1/hooks/web`): `GET /state`, `POST /setup`, `POST /login`,
 //!   `POST /connect/pair/claim`, `GET /connect/info`, `GET /connect/zalo/groups`,
-//!   `GET /connect/zalo/messages`, `POST /connect/zalo/send`
+//!   `GET /connect/zalo/messages`, `POST /connect/zalo/send`,
+//!   `GET /connect/zalo/capabilities`, `POST /connect/zalo/call`
 //! - Admin routes (`/v1/plugins/web`): `GET /me`, `POST /password`,
 //!   `GET /api-keys`, `POST /api-keys`, `DELETE /api-keys/:key_id`,
 //!   `GET /quick-connect/state`, `GET /quick-connect/groups`, `POST /quick-connect/tickets`,
 //!   `DELETE /quick-connect/tickets/:ticket_id`, `POST /quick-connect/channels/:channel_id/revoke`,
+//!   `POST /quick-connect/channels/:channel_id/kinds`,
 //!   `DELETE /quick-connect/channels/:channel_id`, `POST /quick-connect/pause`
 
 use std::collections::{HashMap, VecDeque};
@@ -23,16 +25,21 @@ use bytes::Bytes;
 use chrono::{DateTime, Duration, Utc};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 use tracing::{error, info, warn};
 
 use crate::connectors::tools::{
     fetch_zalo_groups, filter_groups_for_quick_connect, read_zalo_group_messages,
     send_zalo_group_message, AttachmentArg, ZaloSendError, ZaloSendRequest,
 };
+use crate::connectors::zalo_actions_core::{
+    execute_zalo_action_core, fetch_zalo_catalog, filter_zalo_catalog, find_catalog_action,
+    is_forbidden_zca_action,
+};
 use crate::quick_connect::{
-    is_valid_qc_id, text_triggers_tag_all, zalo_sent_audit_detail, ChannelMode, CreateTicketInput,
-    QuickConnectError, QuickConnectStore,
+    check_action_kind, check_call_group_scope, is_valid_qc_id, text_triggers_tag_all,
+    zalo_call_audit_detail, zalo_sent_audit_detail, ChannelMode, CreateTicketInput,
+    QuickConnectError, QuickConnectPolicy, QuickConnectStore, ZaloActionKind,
 };
 use crate::web::tokens;
 use crate::web::users::{normal_email, ApiKey, Directory, User};
@@ -279,6 +286,11 @@ pub fn public_routes(
         .route("/connect/zalo/groups", get(handle_connect_zalo_groups))
         .route("/connect/zalo/messages", get(handle_connect_zalo_messages))
         .route("/connect/zalo/send", post(handle_connect_zalo_send))
+        .route(
+            "/connect/zalo/capabilities",
+            get(handle_connect_zalo_capabilities),
+        )
+        .route("/connect/zalo/call", post(handle_connect_zalo_call))
         .with_state(state)
 }
 
@@ -308,6 +320,10 @@ pub fn admin_routes(
         .route(
             "/quick-connect/channels/:channel_id/revoke",
             post(handle_qc_revoke_channel),
+        )
+        .route(
+            "/quick-connect/channels/:channel_id/kinds",
+            post(handle_qc_set_channel_kinds),
         )
         .route(
             "/quick-connect/channels/:channel_id",
@@ -753,6 +769,37 @@ async fn handle_qc_revoke_channel(
             (StatusCode::OK, Json(json!({ "revoked": true }))).into_response()
         }
         Ok(false) => json_error(StatusCode::NOT_FOUND, "Không tìm thấy kênh kết nối này"),
+        Err(err) => qc_error_response(err),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ChannelKindsBody {
+    allow_write: bool,
+    allow_send: bool,
+}
+
+async fn handle_qc_set_channel_kinds(
+    State(state): State<WebRouteState>,
+    Path(channel_id): Path<String>,
+    body: Bytes,
+) -> Response {
+    if !is_valid_qc_id(&channel_id) {
+        return json_error(StatusCode::NOT_FOUND, "Không tìm thấy kênh kết nối này");
+    }
+    let req: ChannelKindsBody = match parse_json(&body) {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    match state
+        .quick_connect
+        .set_channel_kinds(&channel_id, req.allow_write, req.allow_send)
+        .await
+    {
+        Ok(channel) => {
+            info!(channel_id = %channel_id, allow_write = req.allow_write, allow_send = req.allow_send, "quick-connect channel kinds updated");
+            (StatusCode::OK, Json(json!({ "channel": channel }))).into_response()
+        }
         Err(err) => qc_error_response(err),
     }
 }
@@ -1312,6 +1359,309 @@ async fn handle_connect_zalo_send(
             Some(&detail),
         )
         .await;
+
+    (StatusCode::OK, Json(response_json)).into_response()
+}
+
+// ============================================================================
+// Generic Zalo action routes (`/connect/zalo/capabilities`, `/connect/zalo/call`)
+// ============================================================================
+
+fn zalo_error_response(err: ZaloSendError) -> Response {
+    match err {
+        ZaloSendError::BadInput(msg) => json_error(StatusCode::UNPROCESSABLE_ENTITY, msg),
+        ZaloSendError::Forbidden(msg) => json_error(StatusCode::FORBIDDEN, msg),
+        ZaloSendError::NotFound(msg) => json_error(StatusCode::NOT_FOUND, msg),
+        ZaloSendError::Unavailable(msg) => json_error(StatusCode::SERVICE_UNAVAILABLE, msg),
+        ZaloSendError::Upstream(msg) => json_error(StatusCode::BAD_GATEWAY, msg),
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct ConnectZaloCapabilitiesQuery {
+    #[serde(default)]
+    category: Option<String>,
+    #[serde(default)]
+    kind: Option<String>,
+    #[serde(default)]
+    query: Option<String>,
+    #[serde(default)]
+    include_samples: bool,
+}
+
+/// `proactive` is deliberately absent: the server always passes `true`.
+#[derive(Debug, Deserialize)]
+struct ConnectZaloCallBody {
+    #[serde(default)]
+    action: String,
+    #[serde(default)]
+    args: Option<Vec<Value>>,
+    #[serde(default)]
+    account_id: Option<String>,
+    #[serde(default)]
+    idempotency_key: Option<String>,
+}
+
+/// Records one generic-call audit event; detail never carries args, keys or message text.
+#[allow(clippy::too_many_arguments)]
+async fn record_zalo_call_event(
+    state: &WebRouteState,
+    event: &str,
+    policy: &QuickConnectPolicy,
+    ip: &str,
+    action: &str,
+    kind: Option<ZaloActionKind>,
+    account_id: Option<&str>,
+    reason: Option<&str>,
+) {
+    // Bound the client-supplied name so the audit log cannot be flooded.
+    let action_log: String = action.chars().take(100).collect();
+    let detail = zalo_call_audit_detail(&action_log, kind, account_id, reason);
+    state
+        .quick_connect
+        .record_event(
+            event,
+            Some(&policy.channel_id),
+            None,
+            Some(&policy.name),
+            Some(ip),
+            Some(&detail),
+        )
+        .await;
+}
+
+async fn handle_connect_zalo_capabilities(
+    State(state): State<WebRouteState>,
+    headers: HeaderMap,
+    connect_info: Option<ConnectInfo<SocketAddr>>,
+    Query(query): Query<ConnectZaloCapabilitiesQuery>,
+) -> Response {
+    let ip = extract_client_ip(&headers, connect_info);
+    let (policy, _) = match authenticate_connect_channel(&state, &headers, &ip).await {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    if policy.global_paused {
+        return json_error(StatusCode::FORBIDDEN, "Quick Connect đang tạm dừng toàn cục");
+    }
+    if !policy.mode.allows_zalo() {
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "Kênh kết nối này chỉ cho phép chat, không có quyền dùng hàm Zalo",
+        );
+    }
+
+    let Some(conn) = state.quick_connect.connectors_state() else {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "Connector Zalo chưa sẵn sàng");
+    };
+    let catalog = match fetch_zalo_catalog(&conn).await {
+        Ok(c) => c,
+        Err(err) => return zalo_error_response(err),
+    };
+
+    let mut result = filter_zalo_catalog(
+        &catalog,
+        query.category.as_deref(),
+        query.kind.as_deref(),
+        query.query.as_deref(),
+        query.include_samples,
+    );
+    let scope_ok = check_call_group_scope(&policy).is_ok();
+    if let Some(actions) = result.get_mut("actions").and_then(Value::as_array_mut) {
+        for item in actions.iter_mut() {
+            let kind = ZaloActionKind::from_catalog(item.get("kind").and_then(Value::as_str));
+            if let Some(obj) = item.as_object_mut() {
+                obj.insert(
+                    "allowed".to_string(),
+                    Value::Bool(scope_ok && policy.allows_kind(kind)),
+                );
+            }
+        }
+    }
+    if let Some(obj) = result.as_object_mut() {
+        obj.insert("allowed_kinds".to_string(), json!(policy.allowed_kinds()));
+    }
+    (StatusCode::OK, Json(result)).into_response()
+}
+
+async fn handle_connect_zalo_call(
+    State(state): State<WebRouteState>,
+    headers: HeaderMap,
+    connect_info: Option<ConnectInfo<SocketAddr>>,
+    body: Bytes,
+) -> Response {
+    // 1. Authenticate the channel key.
+    let ip = extract_client_ip(&headers, connect_info);
+    let (policy, _) = match authenticate_connect_channel(&state, &headers, &ip).await {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    // 2. Parse body.
+    let req: ConnectZaloCallBody = match parse_json(&body) {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let action = req.action.trim().to_string();
+    let account_id = req
+        .account_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    // 3. Global pause.
+    if policy.global_paused {
+        record_zalo_call_event(&state, "zalo_call_denied", &policy, &ip, &action, None, account_id, Some("global_paused")).await;
+        return json_error(StatusCode::FORBIDDEN, "Quick Connect đang tạm dừng toàn cục");
+    }
+    // 4. Chat-only key.
+    if !policy.mode.allows_zalo() {
+        record_zalo_call_event(&state, "zalo_call_denied", &policy, &ip, &action, None, account_id, Some("mode chat_only")).await;
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "Kênh kết nối này chỉ cho phép chat, không có quyền dùng hàm Zalo",
+        );
+    }
+    // 5. Missing action.
+    if action.is_empty() {
+        record_zalo_call_event(&state, "zalo_call_denied", &policy, &ip, &action, None, account_id, Some("missing action")).await;
+        return json_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Thiếu tên hàm Zalo API (action).",
+        );
+    }
+    // 6. Forbidden session-internal functions.
+    if is_forbidden_zca_action(&action) {
+        record_zalo_call_event(&state, "zalo_call_denied", &policy, &ip, &action, None, account_id, Some("forbidden action")).await;
+        return json_error(
+            StatusCode::FORBIDDEN,
+            format!("Hàm Zalo API '{action}' bị chặn vì lý do bảo mật phiên đăng nhập."),
+        );
+    }
+    // 7. Group scope: positional args hide the target group, so only all-groups keys may call.
+    if let Err(err) = check_call_group_scope(&policy) {
+        record_zalo_call_event(&state, "zalo_call_denied", &policy, &ip, &action, None, account_id, Some("group scope")).await;
+        return qc_error_response(err);
+    }
+
+    // 8. Catalog lookup: kind and canonical name come from the connector, never the client.
+    let Some(conn) = state.quick_connect.connectors_state() else {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "Connector Zalo chưa sẵn sàng");
+    };
+    let catalog = match fetch_zalo_catalog(&conn).await {
+        Ok(c) => c,
+        Err(err) => return zalo_error_response(err),
+    };
+    let Some(entry) = find_catalog_action(&catalog, &action) else {
+        record_zalo_call_event(&state, "zalo_call_denied", &policy, &ip, &action, None, account_id, Some("unknown action")).await;
+        return json_error(
+            StatusCode::NOT_FOUND,
+            format!(
+                "Không có hàm Zalo '{action}' trong danh mục. Dùng 'cnb-zalo capabilities' để tra tên đúng."
+            ),
+        );
+    };
+    let canonical = entry
+        .get("action")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&action)
+        .to_string();
+    let kind = ZaloActionKind::from_catalog(entry.get("kind").and_then(Value::as_str));
+    let category = entry.get("category").cloned().unwrap_or(Value::Null);
+
+    // 9. Per-key kind permission.
+    if let Err(err) = check_action_kind(&policy, &canonical, kind) {
+        record_zalo_call_event(&state, "zalo_call_denied", &policy, &ip, &canonical, Some(kind), account_id, Some("kind not allowed")).await;
+        return qc_error_response(err);
+    }
+
+    // 10. write/send: idempotency + quota.
+    let mutating = kind != ZaloActionKind::Read;
+    let mut guard = None;
+    if mutating {
+        let Some(idem_key) = extract_idempotency_key(&headers, req.idempotency_key.as_deref())
+        else {
+            record_zalo_call_event(&state, "zalo_call_denied", &policy, &ip, &canonical, Some(kind), account_id, Some("missing idempotency key")).await;
+            return json_error(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Thiếu hoặc sai Idempotency-Key (bắt buộc 1..=128 ký tự qua header Idempotency-Key hoặc field idempotency_key)",
+            );
+        };
+        match state
+            .quick_connect
+            .check_idempotency(&policy.channel_id, &idem_key)
+            .await
+        {
+            Ok(Some(cached)) => return (StatusCode::OK, Json(cached)).into_response(),
+            Ok(None) => {}
+            Err(err) => return qc_error_response(err),
+        }
+        let permit = match state
+            .quick_connect
+            .reserve_send_quota(&policy.channel_id)
+            .await
+        {
+            Ok(p) => p,
+            Err(err) => {
+                if err.status == 403 || err.status == 429 {
+                    record_zalo_call_event(&state, "zalo_call_denied", &policy, &ip, &canonical, Some(kind), account_id, Some(&err.message)).await;
+                }
+                return qc_error_response(err);
+            }
+        };
+        guard = Some((idem_key, permit));
+    }
+
+    // 11. Execute by canonical name; proactive is always true server-side.
+    let args = req.args.unwrap_or_default();
+    let resp = match execute_zalo_action_core(&conn, account_id, &canonical, args, true).await {
+        Ok(v) => v,
+        Err(err) => {
+            if mutating {
+                let reason = match &err {
+                    ZaloSendError::BadInput(_) => "bad_input",
+                    ZaloSendError::Forbidden(_) => "forbidden",
+                    ZaloSendError::NotFound(_) => "not_found",
+                    ZaloSendError::Unavailable(_) => "unavailable",
+                    ZaloSendError::Upstream(_) => "upstream",
+                };
+                record_zalo_call_event(&state, "zalo_call_failed", &policy, &ip, &canonical, Some(kind), account_id, Some(reason)).await;
+            }
+            return zalo_error_response(err);
+        }
+    };
+
+    let account_out = resp
+        .get("account_id")
+        .cloned()
+        .filter(|v| !v.is_null())
+        .unwrap_or_else(|| account_id.map_or(Value::Null, |a| json!(a)));
+    let response_json = json!({
+        "ok": true,
+        "deduplicated": false,
+        "action": canonical,
+        "kind": kind.as_str(),
+        "category": category,
+        "account_id": account_out,
+        "result": resp,
+    });
+
+    // 12. write/send: commit quota, save idempotency, audit.
+    if let Some((idem_key, permit)) = guard {
+        if let Err(err) = permit.commit(Some(&ip)).await {
+            warn!(error = %err, channel_id = %policy.channel_id, "failed to persist quick-connect call counters");
+        }
+        if let Err(err) = state
+            .quick_connect
+            .save_idempotency(&policy.channel_id, &idem_key, &response_json)
+            .await
+        {
+            warn!(error = %err, channel_id = %policy.channel_id, "failed to save quick-connect idempotency record");
+        }
+        let account_log = account_out.as_str().map(str::to_string);
+        record_zalo_call_event(&state, "zalo_call", &policy, &ip, &canonical, Some(kind), account_log.as_deref().or(account_id), None).await;
+    }
 
     (StatusCode::OK, Json(response_json)).into_response()
 }
