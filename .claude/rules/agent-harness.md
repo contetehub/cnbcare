@@ -20,8 +20,11 @@ cho harness. Mọi tính năng (RAG, kỹ năng, chăm sóc lại…) là **plug
   không bao giờ có nhánh theo tên plugin cụ thể (`match kind { "..." => ... }`), không đọc bảng của plugin. Plugin
   không bao giờ sửa con trỏ, trạng thái hay bản ghi ca của động cơ, chỉ đi qua giao diện ca của runtime. **Plugin không
   phụ thuộc chéo plugin khác**: hợp đồng dịch vụ nhiều plugin cùng dùng nằm ở crate nền `agent-proto`, không phụ thuộc
-  vào `runtime-*` hay plugin cụ thể. Harness không mang hợp đồng của một tính năng cụ thể, không gọi tên plugin nào
-  (kể cả trong cảnh báo).
+  vào `runtime-*` hay plugin cụ thể. Ngoại lệ duy nhất: **plugin nhân sự** (gói đăng ký có `role`) được ghi tên công cụ
+  của plugin khác trong `role.tools` và tên plugin đó trong `requires` của `plugin.toml`. Đây là phụ thuộc theo tên,
+  không phụ thuộc crate. Tên không có công cụ, hoặc plugin trong `requires` chưa bật, thì agent không khởi động. Lõi và
+  động cơ chỉ đọc `role` như dữ liệu, không biết tên nhân sự nào. Harness không mang hợp đồng của một tính năng cụ thể,
+  không gọi tên plugin nào (kể cả trong cảnh báo).
 - **H2. Vòng và đồ thị là dữ liệu.** Trigger, điều kiện dừng, state, cạnh, bộ đếm, trần là dữ liệu khai báo trong
   `CaseSpec`, không viết cứng trong vòng lặp. Chủ sẽ tự làm graph engineering sau: không chốt cứng thứ gì ngăn việc đổi
   điều kiện cạnh (`Edge`) và nút mã (`CodeNode`) thành biểu thức dữ liệu.
@@ -48,8 +51,10 @@ cho harness. Mọi tính năng (RAG, kỹ năng, chăm sóc lại…) là **plug
 - **H9. Prompt và cache không đổi khi không cần.** Tool điều khiển chỉ có trong registry khi một plugin đang bật khai
   báo ca. Thêm gì vào prompt hay danh sách tool là đổi vân tay cache: cân nhắc và ghi lý do.
 - **H10. Khái niệm mới ở lõi phải chung.** Chỉ thêm vào lõi (`agent-proto`, `core-loop`) hay động cơ (`runtime-cases-plugins`)
-  một khái niệm dùng được cho mọi ca (cạnh lỗi, `room_today`…), không phải một ngoại lệ cho một plugin. Một nhu cầu riêng
-  của plugin thì giải ở plugin (nút mã, state, cách đặt khóa ca).
+  một khái niệm dùng được cho mọi ca (cạnh lỗi, `room_today`, **nhân sự theo kênh `RoleSpec`**…), không phải một ngoại
+  lệ cho một plugin. Một nhu cầu riêng của plugin thì giải ở plugin (nút mã, state, cách đặt khóa ca). Nhân sự chọn theo
+  tiền tố kênh và theo làn (trả lời khách / chủ động), dùng chung cho mọi kênh và mọi plugin. Không thêm cách chọn riêng
+  cho một kênh hay một plugin.
 - **H11. Plan trước, code sau.** Thay đổi lớn (khái niệm lõi, động cơ, đổi hành vi cho khách) viết vào kế hoạch, chờ chủ
   nói "go". Tool mới cho profile `rag` là đổi L7: chủ duyệt bằng văn bản.
 

@@ -11,7 +11,8 @@ CNB Agent là sản phẩm trợ lý AI độc lập, không gắn với hệ th
   database nào khác và không có USAGE trên schema nào ngoài `agent_rt`, `public`. Không cài `dblink`, `postgres_fdw`.
 - **L2, L3.** (Không còn áp dụng.) Tiến trình agent không giữ khóa, mật khẩu hay tài khoản của hệ thống nào khác.
 - **L4. Dữ liệu vào agent theo một đường:** tài liệu quản trị viên đã duyệt trong kho tri thức. Người đang chat là kênh và ID
-  của cuộc chat do mã gắn, model không chọn được. Không tool nào tra người khác.
+  của cuộc chat do mã gắn, model không chọn được. Nhân sự của một lượt do code chọn theo kênh; model không chọn được.
+  Không tool nào tra người khác.
 - **L5. Muốn mở đường mới thì chủ hệ thống quyết**, bằng văn bản trong kế hoạch riêng; đường mới phải hẹp và có giới hạn.
   Nối agent với một hệ thống ngoài (CRM, lịch, thanh toán…), mở thêm endpoint, quyền hay trường dữ liệu cho agent là đổi kế
   hoạch. Không tự thêm vì "tiện".
@@ -23,13 +24,24 @@ CNB Agent là sản phẩm trợ lý AI độc lập, không gắn với hệ th
   internet qua proxy `egress`, giai đoạn 1 chỉ ghi log mọi đích.
   **Chưa làm (giai đoạn 2):** agent chỉ ở mạng nội bộ, `web_*` và connector cũng qua proxy, chỉ cho đích trong danh sách
   chủ duyệt.
-- **L7. Danh sách tool và plugin của profile `rag` là danh sách chủ đã duyệt** (`web`, `knowledge`, `jev`, `skills`,
-  `conversations`, `follow_up`, `connectors`; chủ duyệt 2026-11-18). Thêm tool, plugin, tiến trình con hay biến môi trường
-  cho agent là đổi kế hoạch, chủ duyệt. Không bao giờ có tool đọc file, chạy lệnh hay chạy mã trong tiến trình agent.
+- **L7. Danh sách plugin của profile `rag` và danh sách công cụ của từng nhân sự là danh sách chủ đã duyệt.** Plugin:
+  `web`, `knowledge`, `jev`, `skills`, `conversations`, `follow_up`, `connectors`, `le_tan`. Công cụ theo nhân sự: Lễ tân
+  `get_datetime`, `memory`, `web_search`, `web_fetch`, `kb_search`, `kb_read`, `scenario_search`, `skill_list`, `skill_view`,
+  `skill_search`; Chăm sóc `get_datetime`, `kb_search`, `kb_read`, `case_done`, `case_wait_until` (chủ duyệt ngày
+  21/12/2026). Hồ sơ `rag` đặt `[agent] require_roles = true`: thiếu nhân sự thì agent không khởi động. Thêm nhân sự,
+  thêm công cụ cho một nhân sự, ghi đè `[plugins.<nhân sự>.role]`, thêm tiến trình con hay biến môi trường cho agent là
+  đổi kế hoạch, chủ duyệt. Không bao giờ có tool đọc file, chạy lệnh hay chạy mã trong tiến trình agent.
+  **Chủ quyết ngày 21/12/2026:**
+  (1) 11 tool Zalo tách thành plugin `zalo_tools`; profile `rag` không bật plugin này.
+  (2) Việc Zalo nội bộ (nhân sự Điều hành) đi ngoài Pema, qua CLI `cnb-zalo`.
+  (3) Theo L5, mở hai đường gọi thẳng trong Kết nối nhanh: tra danh mục hàm và gọi hàm theo tên. Khóa mặc định chỉ đọc;
+  quyền sửa và quyền gửi bật riêng cho từng khóa.
+  (4) Lễ tân giữ `web_search`, `web_fetch` và `memory` (ghi chú chung và ghi chú riêng từng khách); chỉ bỏ quyền viết
+  kỹ năng.
   **Kênh chat ngoài (Zalo…) là connector, dịch vụ riêng ngoài agent** (`connectors/<tên>`, giao thức
-  `docs/CONNECTOR-PROTOCOL.md`): agent chỉ có plugin `connectors` chung, không biết nền tảng nào; connector không có DB
-  agent, chỉ có khóa riêng của nó do trang Connectors cấp (thu hồi được). Trang quản trị của connector chỉ mở cho đăng
-  nhập dashboard của agent, do agent kiểm. Thêm connector mới là cấp khóa mới, không phải thêm tool; kênh của nó chịu L4
+  `docs/CONNECTOR-PROTOCOL.md`): plugin `connectors` của agent chỉ làm kênh, không biết nền tảng nào; 11 tool Zalo nằm ở
+  plugin `zalo_tools`, profile `rag` không bật plugin này; connector không có DB agent, chỉ có khóa riêng của nó do
+  trang Connectors cấp (thu hồi được). Trang quản trị của connector chỉ mở cho đăng nhập dashboard của agent, do agent kiểm. Thêm connector mới là cấp khóa mới, không phải thêm tool; kênh của nó chịu L4
   như mọi kênh.
 
 **Không có test tự động cho các luật này.** Chủ quyết (2026-10-23) bỏ hết unit test. Các luật **vẫn bắt buộc**; không còn
