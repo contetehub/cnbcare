@@ -11,8 +11,8 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use agent_proto::{
-    LlmRequest, Message, MessageObserver, ModelRouter, ObservedMessage, Origin, PluginJobRunner,
-    ReasoningEffort,
+    session_id_for, LlmRequest, Message, MessageObserver, ModelRouter, ObservedMessage, Origin,
+    PluginJobRunner, ReasoningEffort, TokenBudgetSpentError, TokenMeter,
 };
 use async_trait::async_trait;
 use core_context::{scan_for_threats, SecretRedactor, ThreatScope, INVISIBLE_CHARS};
@@ -21,6 +21,7 @@ use serde::Deserialize;
 use tokio::sync::Notify;
 
 use crate::persona_policy::is_internal_channel;
+use crate::plugin::PLUGIN_NAME;
 use crate::persona_store::{ContactPersona, PersonaSample, PostgresPersonaStore};
 use crate::scope::{valid_role_name, KNOWN_ROLES};
 use crate::store::StoreError;
@@ -621,6 +622,7 @@ fn build_clone_prompt(persona: &ContactPersona, samples: &[PersonaSample]) -> St
 pub struct AutoPersonaCloner {
     store: Arc<PostgresPersonaStore>,
     models: Arc<dyn ModelRouter>,
+    meter: Option<Arc<dyn TokenMeter>>,
     auto_enabled: bool,
     min_own_messages: i32,
     on_updated: Arc<dyn Fn() + Send + Sync>,
@@ -628,10 +630,12 @@ pub struct AutoPersonaCloner {
 }
 
 impl AutoPersonaCloner {
-    /// Creates an `AutoPersonaCloner` wired to `store`, `models`, and a cache-invalidation callback.
+    /// Creates an `AutoPersonaCloner` wired to `store`, `models`, the harness's token meter, and a
+    /// cache-invalidation callback.
     pub fn new(
         store: Arc<PostgresPersonaStore>,
         models: Arc<dyn ModelRouter>,
+        meter: Option<Arc<dyn TokenMeter>>,
         auto_enabled: bool,
         min_own_messages: i32,
         on_updated: Arc<dyn Fn() + Send + Sync>,
@@ -639,6 +643,7 @@ impl AutoPersonaCloner {
         Self {
             store,
             models,
+            meter,
             auto_enabled,
             min_own_messages: min_own_messages.max(1),
             on_updated,
@@ -775,6 +780,11 @@ impl AutoPersonaCloner {
         }
 
         let prompt = build_clone_prompt(&persona, &samples);
+        let session_id = session_id_for(PLUGIN_NAME, channel, peer_id, 0)?;
+        if let Some(meter) = &self.meter {
+            meter.check(&session_id).await?;
+        }
+        let started_at = chrono::Utc::now();
         let model = self.models.current().await?;
         let request = LlmRequest {
             system: CLONE_SYSTEM_PROMPT.to_string(),
@@ -789,6 +799,10 @@ impl AutoPersonaCloner {
         )
         .await
         .map_err(|_| anyhow::anyhow!("persona clone LLM call timed out after {CLONE_TIMEOUT_S}s"))??;
+        if let Some(meter) = &self.meter {
+            let usage = result.message.usage.clone().unwrap_or_default();
+            meter.record(&session_id, started_at, 1, usage).await;
+        }
 
         let parsed = parse_cloned_json(&result.message.text())?;
         let inferred_role = normalize_role(&parsed.group_role, &persona);
@@ -841,7 +855,8 @@ impl AutoPersonaCloner {
 
     /// Clones up to `limit` dirty contacts that have reached `min_own_messages`.
     ///
-    /// Returns the number of contacts successfully cloned.
+    /// Returns the number of contacts successfully cloned. Out of tokens for the day, the pass ends
+    /// with [`TokenBudgetSpentError`]; the contact it stopped at waits like any failed clone.
     pub async fn clone_dirty_batch(&self, limit: i64) -> anyhow::Result<usize> {
         let limit = limit.clamp(1, 100);
         let dirty = match self
@@ -873,6 +888,9 @@ impl AutoPersonaCloner {
                             persona.own_msg_count,
                         )
                         .await?;
+                    if err.is::<TokenBudgetSpentError>() {
+                        return Err(err);
+                    }
                 }
             }
         }

@@ -164,6 +164,7 @@ impl SkillsRuntime {
         let cloner = Arc::new(AutoPersonaCloner::new(
             Arc::clone(&persona_store),
             ctx.models.clone(),
+            ctx.services.token_meter(),
             auto_enabled,
             min_own_messages,
             on_updated,
@@ -1138,6 +1139,9 @@ impl AgentPlugin for SkillsPlugin {
     }
 
     async fn register(&self, ctx: PluginContext) -> anyhow::Result<PluginBundle> {
+        if ctx.services.token_meter().is_none() {
+            tracing::warn!(plugin = PLUGIN_NAME, "no token meter: model calls run outside the daily token budget");
+        }
         let runtime = Arc::new(SkillsRuntime::new(&ctx));
         ctx.services.provide_persona_policy(
             Arc::clone(&runtime.policy_engine) as Arc<dyn PersonaPolicyPort>,
@@ -1150,7 +1154,11 @@ impl AgentPlugin for SkillsPlugin {
             .into_iter()
             .map(|kind| Arc::new(SkillTool::new(kind, runtime.clone())) as Arc<dyn ToolHandler>)
             .collect();
-        let studio = Arc::new(Studio::new(runtime.clone(), ctx.models.clone()));
+        let studio = Arc::new(Studio::new(
+            runtime.clone(),
+            ctx.models.clone(),
+            ctx.services.token_meter(),
+        ));
         let observers: Vec<Arc<dyn MessageObserver>> = vec![Arc::new(
             PersonaMessageObserver::new(Arc::clone(&runtime.cloner)),
         )];

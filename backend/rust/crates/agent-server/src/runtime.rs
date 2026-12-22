@@ -13,11 +13,11 @@ use agent_proto::{
     CaseServicePort, ChannelAdapter, ChannelHost, ChatHistoryReader, GuardScannerPort,
     InboundMessage, MemoryBackend, ModelClient, ModelError, ModelRouter, ModelSettings,
     PluginDbMigrator, ProactiveSender, Provider, RoleBrief, RoleDirectory, RoleError, RoleTable,
-    ServiceHub, SessionStore, TokenUsagePort, Tracer, TurnRunnerPort, DEFAULT_TENANT,
-    MAX_TOOL_DESCRIPTION_CHARS,
+    ServiceHub, SessionStore, TokenBudgetSpentError, TokenMeter, TokenUsagePort, TraceStop, Tracer,
+    TurnRunnerPort, TurnTrace, Usage, DEFAULT_TENANT, MAX_TOOL_DESCRIPTION_CHARS,
 };
 use async_trait::async_trait;
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use core_context::{GuardScanner, MEMORY_TOOL_DESCRIPTION};
 use core_llm_tools::{model_from_settings, EchoModel};
@@ -196,6 +196,49 @@ impl ModelRouter for FakeModelRouter {
 
     async fn current_settings(&self) -> ModelSettings {
         self.settings.clone()
+    }
+}
+
+/// `TokenMeter` của harness: hỏi đúng hook trần của dispatcher và ghi vào đúng sổ `agent_turn` của lượt chat.
+struct HarnessTokenMeter {
+    tenant_id: String,
+    settings: Arc<SharedSettings>,
+    over_budget: OverBudgetHook,
+    tracer: Arc<PostgresTracer>,
+}
+
+#[async_trait]
+impl TokenMeter for HarnessTokenMeter {
+    async fn check(&self, session_id: &str) -> anyhow::Result<()> {
+        // Như `before_turn` của lượt chat: đọc trần mới nhất, đọc hỏng thì dùng bản đang có.
+        if let Err(err) = self.settings.refresh(false).await {
+            warn!(error = %err, "settings not refreshed before a token budget check");
+        }
+        match (self.over_budget)(self.tenant_id.clone(), session_id.to_string()).await? {
+            Some(reason) => Err(TokenBudgetSpentError(reason).into()),
+            None => Ok(()),
+        }
+    }
+
+    async fn record(&self, session_id: &str, started_at: DateTime<Utc>, calls: i32, usage: Usage) {
+        let trace = TurnTrace {
+            turn_id: uuid::Uuid::new_v4().to_string(),
+            tenant_id: self.tenant_id.clone(),
+            session_id: session_id.to_string(),
+            user_id: None,
+            channel: None,
+            started_at,
+            duration_s: (Utc::now() - started_at).as_seconds_f64(),
+            stop: TraceStop::Completed,
+            steps: calls,
+            usage,
+            compactions: 0,
+            error_kind: None,
+            events: Vec::new(),
+        };
+        if let Err(err) = self.tracer.record(&trace).await {
+            warn!(session_id, error = %err, "tokens of a plugin's model call not recorded");
+        }
     }
 }
 
@@ -551,6 +594,16 @@ impl AppRuntime {
                 })
             })
         };
+
+        // Trước `start()`, nên plugin nào cũng thấy cổng này lúc đăng ký.
+        plugin_host
+            .services()
+            .provide_token_meter(Arc::new(HarnessTokenMeter {
+                tenant_id: tenant_id.clone(),
+                settings: Arc::clone(&settings),
+                over_budget: Arc::clone(&over_budget),
+                tracer: Arc::clone(&tracer),
+            }));
 
         let dispatch_settings = DispatchSettings::from_profile(&profile, tenant_id.clone());
         let dispatcher = Dispatcher::builder(

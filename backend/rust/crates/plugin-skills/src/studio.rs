@@ -12,15 +12,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use agent_proto::{
-    valid_channel_name, Block, LlmRequest, Message, ModelError, ModelRouter,
-    ReasoningEffort, Role, StopReason, ToolSchema,
+    session_id_for, valid_channel_name, Block, LlmRequest, Message, ModelError, ModelRouter,
+    ReasoningEffort, Role, StopReason, TokenMeter, ToolSchema, Usage,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::check::valid_name;
 use crate::models::{Item, KINDS, STATUSES};
-use crate::plugin::SkillsRuntime;
+use crate::plugin::{SkillsRuntime, PLUGIN_NAME};
 use crate::scope::scopes_text;
 use crate::store::StoreError;
 
@@ -101,7 +101,7 @@ pub enum StudioError {
     /// The model could not be reached.
     #[error(transparent)]
     Model(#[from] ModelError),
-    /// The plugin's tables are missing.
+    /// The plugin's tables are missing, or the day's tokens are spent.
     #[error("{0}")]
     NotReady(String),
 }
@@ -204,15 +204,21 @@ type Conversation = Arc<tokio::sync::Mutex<Vec<Message>>>;
 pub struct Studio {
     runtime: Arc<SkillsRuntime>,
     models: Arc<dyn ModelRouter>,
+    meter: Option<Arc<dyn TokenMeter>>,
     conversations: Mutex<HashMap<String, Conversation>>,
 }
 
 impl Studio {
-    /// A studio over the plugin's items and the agent's model.
-    pub fn new(runtime: Arc<SkillsRuntime>, models: Arc<dyn ModelRouter>) -> Self {
+    /// A studio over the plugin's items and the agent's model, on the harness's token meter.
+    pub fn new(
+        runtime: Arc<SkillsRuntime>,
+        models: Arc<dyn ModelRouter>,
+        meter: Option<Arc<dyn TokenMeter>>,
+    ) -> Self {
         Self {
             runtime,
             models,
+            meter,
             conversations: Mutex::new(HashMap::new()),
         }
     }
@@ -237,13 +243,28 @@ impl Studio {
             .map_err(|err| StudioError::NotReady(err.to_string()))?;
         let conversation = self.conversation(conversation_id);
         let mut history = conversation.lock().await;
+        let not_ready = |err: anyhow::Error| StudioError::NotReady(err.to_string());
+        let session_id =
+            session_id_for(PLUGIN_NAME, "studio", conversation_id, 0).map_err(not_ready)?;
+        // Once per turn, like a chat turn; MAX_STEPS bounds what one turn can go over.
+        if let Some(meter) = &self.meter {
+            meter.check(&session_id).await.map_err(not_ready)?;
+        }
+        let started_at = chrono::Utc::now();
+        let mut calls = 0;
+        let mut usage = Usage::default();
         let mut messages = history.clone();
         messages.push(Message::user(text));
         let mut touched: Vec<Touched> = Vec::new();
         let system = system_text(known);
         let deadline = Duration::from_secs_f64(MAX_TURN_S);
-        let turn = self.run(&system, &mut messages, by, &mut touched);
-        let (reply, stop) = match tokio::time::timeout(deadline, turn).await {
+        let turn = self.run(&system, &mut messages, by, &mut touched, &mut calls, &mut usage);
+        let outcome = tokio::time::timeout(deadline, turn).await;
+        // Before the outcome is read: a turn that failed or ran out of time has spent tokens too.
+        if let Some(meter) = self.meter.as_ref().filter(|_| calls > 0) {
+            meter.record(&session_id, started_at, calls, usage).await;
+        }
+        let (reply, stop) = match outcome {
             Ok(result) => result?,
             Err(_) => (String::new(), "timeout".to_string()),
         };
@@ -262,6 +283,8 @@ impl Studio {
         messages: &mut Vec<Message>,
         by: &str,
         touched: &mut Vec<Touched>,
+        calls: &mut i32,
+        usage: &mut Usage,
     ) -> Result<(String, String), StudioError> {
         let model = self.models.current().await?;
         let tools = tool_schemas();
@@ -276,6 +299,8 @@ impl Studio {
             };
             let result = model.complete(&request, None).await?;
             let message = result.message;
+            *calls += 1;
+            *usage += message.usage.clone().unwrap_or_default();
             last_text = message.text();
             let uses: Vec<(String, String, Value)> = message
                 .blocks

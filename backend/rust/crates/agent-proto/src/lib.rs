@@ -32,6 +32,7 @@ pub const JUDGE_SERVICE: &str = "judge";
 pub const ROLE_DIRECTORY_SERVICE: &str = "role_directory";
 pub const CHANNEL_POLICY_SERVICE: &str = "channel_policy";
 pub const PERSONA_POLICY_SERVICE: &str = "persona_policy";
+pub const TOKEN_METER_SERVICE: &str = "token_meter";
 
 pub fn valid_channel_name(name: &str) -> bool {
     let bytes = name.as_bytes();
@@ -1634,6 +1635,15 @@ impl ServiceHub {
         self.get_raw(PERSONA_POLICY_SERVICE)
             .and_then(|v| v.downcast_ref::<Arc<dyn PersonaPolicyPort>>().cloned())
     }
+
+    pub fn provide_token_meter(&self, svc: Arc<dyn TokenMeter>) {
+        self.provide_raw(TOKEN_METER_SERVICE, Arc::new(svc));
+    }
+
+    pub fn token_meter(&self) -> Option<Arc<dyn TokenMeter>> {
+        self.get_raw(TOKEN_METER_SERVICE)
+            .and_then(|v| v.downcast_ref::<Arc<dyn TokenMeter>>().cloned())
+    }
 }
 
 pub type JobFuture = Pin<Box<dyn Future<Output = ()> + Send>>;
@@ -2000,6 +2010,21 @@ pub trait TokenUsagePort: Send + Sync {
         session_id: &str,
         since: DateTime<Utc>,
     ) -> anyhow::Result<(i64, i64)>;
+}
+
+/// Trần token trong ngày đã hết (H6); model chưa được gọi.
+#[derive(Debug, Error)]
+#[error("Đã hết trần token trong ngày nên chưa gọi model ({0}). Chờ sang ngày mới hoặc nâng trần trong cài đặt agent.")]
+pub struct TokenBudgetSpentError(pub String);
+
+/// Cổng cho plugin gọi model ngoài lượt chat (H6): cùng trần, cùng sổ với lượt chat. `agent-server` cung cấp.
+/// `session_id` lấy từ [`session_id_for`] với tên plugin ở chỗ tên agent, để không lẫn với phiên chat thật.
+#[async_trait]
+pub trait TokenMeter: Send + Sync {
+    /// Gọi trước model. Hết trần: lỗi [`TokenBudgetSpentError`]; lỗi khác: không đọc được sổ, cũng không gọi model.
+    async fn check(&self, session_id: &str) -> anyhow::Result<()>;
+    /// Gọi sau model: một dòng sổ cho `calls` lần gọi. Ghi hỏng thì tự cảnh báo, không làm hỏng việc đã xong.
+    async fn record(&self, session_id: &str, started_at: DateTime<Utc>, calls: i32, usage: Usage);
 }
 
 #[async_trait]
