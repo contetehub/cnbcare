@@ -1,6 +1,7 @@
 //! Zalo connector HTTP server and healthcheck CLI binary (`zalo-connector`).
 
 mod callback;
+mod internal;
 mod routes;
 mod service;
 
@@ -22,6 +23,7 @@ use zalo_crypto_store::{AgentLogins, Config, Seal, Store};
 use zalo_persistence::AgentClient;
 
 use crate::callback::{callback_router, Sender};
+use crate::internal::internal_routes;
 use crate::routes::{account_routes, hook_routes, require_admin_middleware};
 use crate::service::ZaloService;
 
@@ -145,6 +147,11 @@ async fn main() {
         std::process::exit(2);
     }
 
+    if let Err(err) = std::fs::create_dir_all(&config.shared_media_dir) {
+        error!("cannot start: failed to create shared_media_dir: {}", err);
+        std::process::exit(2);
+    }
+
     let store = match Store::open(config.data_dir.join("zalo.db")) {
         Ok(s) => s,
         Err(err) => {
@@ -181,9 +188,15 @@ async fn main() {
     let logins = AgentLogins::new(&config.agent_url);
 
     if config.connector_key.is_empty() {
-        error!(
-            "CONNECTOR_KEY is not set: this service cannot talk to the agent (messages wait here)"
-        );
+        if config.headless || config.internal_secret.is_some() {
+            info!(
+                "CONNECTOR_KEY is not set: running in standalone/internal mode without agent callbacks"
+            );
+        } else {
+            error!(
+                "CONNECTOR_KEY is not set: this service cannot talk to the agent (messages wait here)"
+            );
+        }
     }
 
     service.start();
@@ -209,27 +222,40 @@ async fn main() {
     let admin_plugin_routes = account_routes(service.clone()).layer(
         middleware::from_fn_with_state(logins.clone(), require_admin_middleware),
     );
-    let admin_ui_route = Router::new()
-        .route("/v1/admin/ui", get(admin_ui))
-        .layer(middleware::from_fn_with_state(
-            logins,
-            require_admin_middleware,
-        ));
 
     let mut app = Router::new()
-        .merge(callback_router(config.clone(), sender))
-        .merge(admin_ui_route)
+        .merge(callback_router(config.clone(), sender.clone()))
         .nest("/v1/plugins/zalo", admin_plugin_routes)
         .nest("/v1/hooks/zalo", hook_routes(service.clone()))
         .route("/ready", get(ready));
 
-    if config.ui_dir.is_dir() {
-        app = app.nest_service("/ui", ServeDir::new(&config.ui_dir));
-    } else {
-        warn!(
-            "the admin page is not built: {} is not a folder",
-            config.ui_dir.display()
+    if config.internal_secret.is_some() {
+        app = app.nest(
+            "/internal/v1",
+            internal_routes(config.clone(), service.clone(), sender.clone()),
         );
+        info!("internal API enabled at /internal/v1");
+    }
+
+    if config.headless {
+        info!("ZALO_HEADLESS=true: admin UI disabled");
+    } else {
+        let admin_ui_route = Router::new()
+            .route("/v1/admin/ui", get(admin_ui))
+            .layer(middleware::from_fn_with_state(
+                logins,
+                require_admin_middleware,
+            ));
+        app = app.merge(admin_ui_route);
+
+        if config.ui_dir.is_dir() {
+            app = app.nest_service("/ui", ServeDir::new(&config.ui_dir));
+        } else {
+            warn!(
+                "the admin page is not built: {} is not a folder",
+                config.ui_dir.display()
+            );
+        }
     }
 
     let app = app

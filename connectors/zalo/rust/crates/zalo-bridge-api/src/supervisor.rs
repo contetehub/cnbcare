@@ -39,6 +39,8 @@ pub const PASSED_ENV: &[&str] = &[
     "APPDATA",
     "LOCALAPPDATA",
     "LANG",
+    "ZALO_SHARED_MEDIA_DIR",
+    "ZALO_DATA_DIR",
 ];
 
 pub const BUNDLED_REFUSAL: &str =
@@ -510,8 +512,9 @@ impl BridgeSupervisor {
         };
 
         let secret = generate_secret_hex();
-        let env = build_bridge_env(&self.self_url, port, &secret);
+        let env = build_bridge_env(&self.self_url, port, &secret, &self.data_dir);
         let log_path = self.data_dir.join("bridge.log");
+        let _ = fs::create_dir_all(self.data_dir.join("shared_media"));
 
         let mut child = match spawn_bridge(&bun, &folder, &env, &log_path) {
             Ok(child) => child,
@@ -651,7 +654,12 @@ fn generate_secret_hex() -> String {
     hex::encode(bytes)
 }
 
-fn build_bridge_env(self_url: &str, port: u16, secret: &str) -> HashMap<String, String> {
+fn build_bridge_env(
+    self_url: &str,
+    port: u16,
+    secret: &str,
+    data_dir: &Path,
+) -> HashMap<String, String> {
     let mut env = HashMap::new();
     for (key, value) in std::env::vars() {
         let upper = key.to_ascii_uppercase();
@@ -677,6 +685,21 @@ fn build_bridge_env(self_url: &str, port: u16, secret: &str) -> HashMap<String, 
         format!("{self_url}/v1/hooks/zalo"),
     );
     env.insert("ZALO_BRIDGE_LOG_LEVEL".to_string(), "info".to_string());
+    env.retain(|k, _| !k.eq_ignore_ascii_case("ZALO_DATA_DIR"));
+    env.insert(
+        "ZALO_DATA_DIR".to_string(),
+        data_dir.to_string_lossy().to_string(),
+    );
+    let shared_media_present = env
+        .iter()
+        .any(|(k, v)| k.eq_ignore_ascii_case("ZALO_SHARED_MEDIA_DIR") && !v.trim().is_empty());
+    if !shared_media_present {
+        env.retain(|k, _| !k.eq_ignore_ascii_case("ZALO_SHARED_MEDIA_DIR"));
+        env.insert(
+            "ZALO_SHARED_MEDIA_DIR".to_string(),
+            data_dir.join("shared_media").to_string_lossy().to_string(),
+        );
+    }
     env
 }
 

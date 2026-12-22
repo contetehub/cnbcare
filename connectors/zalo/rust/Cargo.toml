@@ -6,6 +6,7 @@ members = [
     "crates/zalo-domain",
     "crates/zalo-bot-api",
     "crates/zalo-bridge-api",
+    "crates/zalo-oa-api",
     "crates/zalo-persistence",
     "crates/zalo-channels",
     "crates/zalo-server",

@@ -12,6 +12,7 @@ zalo-format = { path = "../zalo-format" }
 zalo-crypto-store = { path = "../zalo-crypto-store" }
 zalo-domain = { path = "../zalo-domain" }
 zalo-bot-api = { path = "../zalo-bot-api" }
+zalo-oa-api = { path = "../zalo-oa-api" }
 zalo-bridge-api = { path = "../zalo-bridge-api" }
 zalo-persistence = { path = "../zalo-persistence" }
 zalo-channels = { path = "../zalo-channels" }

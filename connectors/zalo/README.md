@@ -1,7 +1,7 @@
 # Zalo connector
 
 Zalo for **CNB Agent** as a service of its own: Zalo Bot accounts, personal Zalo accounts (QR login through the Bun
-bridge in `bridge/`) and, later, Official Accounts. It imports nothing from `backend/`. The only thing it shares with
+bridge in `bridge/`) and Official Accounts (OpenAPI v3). It imports nothing from `backend/`. The only thing it shares with
 the agent is the protocol in [docs/CONNECTOR-PROTOCOL.md](../../docs/CONNECTOR-PROTOCOL.md) (plan:
 [docs/PLAN-zalo-service.md](../../docs/PLAN-zalo-service.md)).
 
@@ -57,7 +57,8 @@ polling) and keeps what it hears in its outbox, but cannot talk to the agent.
 - **Out:** `POST /send` gets the whole reply: cleaned (`format/`), checked for prompt leaks, split at the platform's
   limit, sent part by part; the same `delivery_id` sends once. `POST /typing`, `GET /health`. All signed with the key.
 - **Channels:** every account that can run is registered as `zalo-<account>` with its `rules` text and
-  `disabled_tools`, and unregistered when it stops.
+  `disabled_tools`, and unregistered when it stops. Personal accounts and Official Accounts register with
+  `require_role = true`: silent until an administrator gives them a role.
 
 ## Layout
 
