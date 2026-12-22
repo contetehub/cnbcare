@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use agent_proto::{
     in_group, split_reply, valid_channel_name, ChannelAdapter, ChannelHost, ChannelReceiver,
     ChannelSendError, InboundMessage, IngressRow, MessageObserver, ObservedMessage, Origin,
-    OutboundMessage,
+    OutboundCheckInput, OutboundDecision, OutboundMessage, ServiceHub,
 };
 use anyhow::bail;
 use async_trait::async_trait;
@@ -195,6 +195,7 @@ struct HubInner {
     refresh: Option<RefreshHook>,
     heard: Option<HeardHook>,
     failure_reply: FailureReplyProvider,
+    services: Option<Arc<ServiceHub>>,
     slots: Arc<Semaphore>,
     next_task_id: AtomicU64,
     state: StdMutex<HubState>,
@@ -208,6 +209,7 @@ pub struct ChannelHubBuilder {
     refresh: Option<RefreshHook>,
     heard: Option<HeardHook>,
     failure_reply: FailureReplyProvider,
+    services: Option<Arc<ServiceHub>>,
 }
 
 impl ChannelHubBuilder {
@@ -221,6 +223,7 @@ impl ChannelHubBuilder {
             refresh: None,
             heard: None,
             failure_reply: Arc::new(move || live.current().failure_reply),
+            services: None,
         }
     }
 
@@ -254,6 +257,11 @@ impl ChannelHubBuilder {
         self
     }
 
+    pub fn services(mut self, services: Arc<ServiceHub>) -> Self {
+        self.services = Some(services);
+        self
+    }
+
     pub fn build(self) -> anyhow::Result<ChannelHub> {
         self.settings.validate()?;
         let slots = Arc::new(Semaphore::new(self.settings.max_concurrent.max(1)));
@@ -267,6 +275,7 @@ impl ChannelHubBuilder {
                 refresh: self.refresh,
                 heard: self.heard,
                 failure_reply: self.failure_reply,
+                services: self.services,
                 slots,
                 next_task_id: AtomicU64::new(1),
                 state: StdMutex::new(HubState::default()),
@@ -655,6 +664,41 @@ impl ChannelHub {
         }
 
         let metadata = extract_metadata_map(&record.metadata);
+
+        if record.delivered_parts == 0
+            && record.status == STATUS_DONE
+            && !proactive
+            && !RESERVED_CHANNELS.contains(&record.channel.as_str())
+        {
+            if let Some(policy) = self.inner.services.as_ref().and_then(|s| s.persona_policy()) {
+                let sender_name = metadata
+                    .get("sender_name")
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty() && *s != "Người dùng")
+                    .unwrap_or("")
+                    .to_string();
+                let check = OutboundCheckInput {
+                    ingress_id: Some(record.id),
+                    channel: record.channel.clone(),
+                    conversation_id: record.conversation_id.clone(),
+                    user_id: record.user_id.clone(),
+                    sender_name,
+                    is_group: in_group(&metadata),
+                    inbound_text: record.text.clone(),
+                    reply_text: prepared.clone(),
+                };
+                if let OutboundDecision::Hold { draft_id, reason } =
+                    policy.evaluate_outbound(&check).await
+                {
+                    let note = describe_error(&format!("held_for_approval:{draft_id}: {reason}"));
+                    ingress
+                        .finish_delivery(record.id, DELIVERY_SKIPPED, Some(&note))
+                        .await?;
+                    return Ok(true);
+                }
+            }
+        }
+
         let send_timeout = Duration::from_secs_f64(settings.send_timeout_s.max(1.0));
         let start_index = (record.delivered_parts.max(0) as usize).min(parts.len());
 
@@ -1098,6 +1142,62 @@ impl ChannelHost for ChannelHub {
                 }
             }
         }
+    }
+
+    async fn send_outbound(&self, channel: &str, message: OutboundMessage) -> anyhow::Result<()> {
+        if message.conversation_id.trim().is_empty() {
+            bail!("conversation_id cannot be empty");
+        }
+        let adapter = {
+            let st = self.inner.state.lock().expect("channel hub state poisoned");
+            st.running.get(channel).cloned()
+        };
+        let Some(adapter) = adapter else {
+            bail!("channel {channel:?} is not running");
+        };
+        let Some(prepared) = adapter.prepare(&message.text) else {
+            bail!("channel {channel:?} refused the outbound text");
+        };
+        let parts = split_reply(&prepared, adapter.capabilities().max_text_chars);
+        if parts.is_empty() {
+            bail!("outbound reply is empty after formatting");
+        }
+        let send_timeout = Duration::from_secs_f64(self.inner.settings.send_timeout_s.max(1.0));
+        let total = parts.len();
+        for (idx, part_text) in parts.into_iter().enumerate() {
+            let part_msg = OutboundMessage {
+                conversation_id: message.conversation_id.clone(),
+                text: part_text,
+                user_id: message.user_id.clone(),
+                reply_to: message.reply_to.clone(),
+                part: idx + 1,
+                parts: total,
+                metadata: message.metadata.clone(),
+            };
+            match tokio::time::timeout(send_timeout, adapter.send(part_msg)).await {
+                Ok(Ok(())) => {}
+                Ok(Err(err)) => bail!("channel {channel} send error: {err}"),
+                Err(_) => bail!("channel {channel} send timed out"),
+            }
+        }
+        if adapter.listens_to(&message.conversation_id, &message.metadata) {
+            let observed = ObservedMessage {
+                channel: channel.to_string(),
+                conversation_id: message.conversation_id,
+                sender_id: String::new(),
+                message_id: format!("approved-{}#reply", Uuid::new_v4()),
+                text: prepared,
+                origin: Origin::Agent,
+                is_group: in_group(&message.metadata),
+                sender_name: String::new(),
+                user_id: message.user_id.unwrap_or_default(),
+                answered: true,
+                at: Utc::now(),
+                metadata: message.metadata,
+            };
+            self.observe(observed).await;
+        }
+        Ok(())
     }
 }
 

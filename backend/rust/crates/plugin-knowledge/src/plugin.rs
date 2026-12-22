@@ -729,11 +729,34 @@ impl TurnSectionProvider for KnowledgeCatalogSection {
         "knowledge_catalog"
     }
 
-    fn render(&self, env: &PromptEnv, _turn: &TurnInfo) -> Option<String> {
+    fn render(&self, env: &PromptEnv, turn: &TurnInfo) -> Option<String> {
         if !env.tool_names.iter().any(|t| t == "kb_read") {
             return None;
         }
-        let entries: Vec<CatalogEntry> = self.runtime.catalog_snapshot();
+        let mut entries: Vec<CatalogEntry> = self.runtime.catalog_snapshot();
+        if let Some(policy) = self.runtime.ctx.services.persona_policy() {
+            let facet = policy.resolve_turn(
+                turn.channel.as_deref(),
+                turn.conversation_id.as_deref(),
+                turn.user_id.as_deref(),
+                turn.is_group,
+            );
+            if !facet.allow_kb {
+                return None;
+            }
+            let prefixes: Vec<String> = facet
+                .kb_doc_prefixes
+                .iter()
+                .map(|p| p.trim().to_ascii_lowercase())
+                .filter(|p| !p.is_empty())
+                .collect();
+            if !prefixes.is_empty() {
+                entries.retain(|e| {
+                    let code = e.code.trim().to_ascii_lowercase();
+                    prefixes.iter().any(|p| code.starts_with(p))
+                });
+            }
+        }
         let services = self.runtime.services_snapshot();
         let mut blocks: Vec<String> = Vec::new();
         if !services.is_empty() {

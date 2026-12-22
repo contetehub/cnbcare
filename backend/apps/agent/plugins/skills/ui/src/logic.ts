@@ -1,5 +1,5 @@
 /** Pure helpers of the skills pages: labels, the checks a file must pass, scopes, the list filter. */
-import type { Item, Kind, Status } from "./types";
+import type { AutonomyMode, Item, Kind, MemoryAccess, PersonaMode, Status } from "./types";
 
 export type Tone = "neutral" | "info" | "success" | "warning" | "danger";
 
@@ -20,6 +20,41 @@ export const STATUSES: readonly { id: Status; label: string }[] = [
 export const STATUS_LABEL: Record<Status, string> = { active: "Đang dùng", draft: "Nháp", archived: "Đã cất" };
 export const STATUS_TONE: Record<Status, Tone> = { active: "success", draft: "warning", archived: "neutral" };
 export const ORIGIN_LABEL = { admin: "Quản trị", plugin: "Plugin", agent: "Trợ lý soạn" } as const;
+
+export const ROLE_OPTIONS = [
+  { value: "stranger", label: "Người lạ" },
+  { value: "customer", label: "Khách hàng" },
+  { value: "partner", label: "Đối tác" },
+  { value: "staff", label: "Nhân sự" },
+  { value: "friend", label: "Bạn bè" },
+  { value: "family", label: "Người thân" },
+] as const;
+
+export function roleLabel(role: string): string {
+  return ROLE_OPTIONS.find((item) => item.value === role)?.label ?? role;
+}
+
+export const AUTONOMY_LABEL: Record<AutonomyMode, string> = {
+  inherit: "Kế thừa từ nhóm",
+  auto: "Tự động trả lời",
+  draft_sensitive: "Nháp khi nhạy cảm",
+  draft_all: "Luôn tạo nháp chờ duyệt",
+};
+
+export const MEMORY_ACCESS_LABEL: Record<MemoryAccess, string> = {
+  inherit: "Kế thừa từ nhóm",
+  full: "Đầy đủ (trí nhớ + tri thức)",
+  kb_only: "Chỉ tri thức (KB)",
+  social_only: "Chỉ xã giao",
+  none: "Không dùng trí nhớ",
+};
+
+export const PERSONA_MODE_LABEL: Record<PersonaMode, string> = {
+  auto: "Tự học từ lịch sử",
+  manual: "Thủ công",
+  default: "Theo mặc định nhóm",
+  off: "Tắt bản thể riêng",
+};
 
 export const NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 export const MAX_DESCRIPTION = 300;
@@ -54,28 +89,50 @@ export function problems(item: Writing): string[] {
 }
 
 export const AGENT_SCOPE = "agent";
-const SCOPE_WORD: Record<string, string> = { plugin: "Plugin", channel: "Kênh" };
+const SCOPE_WORD: Record<string, string> = {
+  plugin: "Plugin",
+  channel: "Kênh",
+  group_role: "Nhóm",
+  peer: "Người/Nhóm",
+};
 
-export function scopeOf(kind: "plugin" | "channel", key: string): string {
+export function scopeOf(kind: "plugin" | "channel" | "group_role" | "peer", key: string): string {
   return `${kind}:${key.trim()}`;
 }
 
 export function scopeLabel(scope: string): string {
   if (scope === AGENT_SCOPE) return "Cả agent";
   const [kind = "", ...rest] = scope.split(":");
-  return `${SCOPE_WORD[kind] ?? kind} ${rest.join(":")}`;
+  const key = rest.join(":");
+  const display = kind === "group_role" ? roleLabel(key) : key;
+  return `${SCOPE_WORD[kind] ?? kind} ${display}`;
 }
 
-/** A scope the server accepts: the whole agent, or a plugin or channel named. */
+const NAMED_SCOPE_PATTERN = /^(plugin|channel|group_role):[a-z0-9][a-z0-9_-]{0,63}$/;
+const PEER_KEY_PATTERN = /^[A-Za-z0-9._:@/-]{1,160}$/;
+
+/** A scope the server accepts: agent, plugin, channel, group_role or peer. */
 export function validScope(scope: string): boolean {
-  return scope === AGENT_SCOPE || /^(plugin|channel):[a-z0-9][a-z0-9_-]{0,63}$/.test(scope);
+  if (scope === AGENT_SCOPE) return true;
+  if (NAMED_SCOPE_PATTERN.test(scope)) return true;
+  if (scope.startsWith("peer:")) {
+    const key = scope.slice(5);
+    return PEER_KEY_PATTERN.test(key) && !key.startsWith("/") && !key.endsWith("/");
+  }
+  return false;
 }
 
 export function scopesSummary(scopes: readonly string[]): string {
   return scopes.length === 0 ? "Cả agent" : scopes.map(scopeLabel).join(", ");
 }
 
-const RANK_LABEL = ["Cả agent", "Plugin", "Kênh"] as const;
+export const RANK_LABEL = [
+  "0 · Cả agent",
+  "1 · Plugin",
+  "2 · Kênh",
+  "3 · Nhóm quan hệ",
+  "4 · Cá nhân / Hội thoại",
+] as const;
 
 export function rankLabel(rank: number): string {
   return RANK_LABEL[rank] ?? String(rank);

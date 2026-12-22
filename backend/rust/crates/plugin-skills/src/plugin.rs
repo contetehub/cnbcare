@@ -11,11 +11,13 @@
 //! section cannot wait on the database), which the job `refresh` keeps current.
 
 use std::cmp::Reverse;
+use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use agent_proto::{
-    AgentPlugin, ChannelHost, PluginBackgroundJob, PluginBundle, PluginContext, PluginJobRunner,
+    AgentPlugin, ChannelHost, MessageObserver, PersonaFacetDecision, PersonaPolicyPort,
+    PluginBackgroundJob, PluginBundle, PluginContext, PluginJobRunner, PostToolHook, PreToolHook,
     PromptEnv, ToolContext, ToolHandler, ToolNetwork, ToolOutput, ToolSpecMeta, TurnInfo,
     TurnSectionProvider,
 };
@@ -26,7 +28,13 @@ use tokio::sync::Notify;
 
 use crate::check::{check, Checked, ItemError};
 use crate::models::Item;
-use crate::scope::reach;
+use crate::persona_cloner::{AutoPersonaCloner, PersonaCloneJob, PersonaMessageObserver};
+use crate::persona_policy::{
+    blocked_tools, is_internal_channel, resolve_facet_from_maps, MemoryWallPostToolHook, MemoryWallPreToolHook, PersonaPolicyEngine,
+    PolicySnapshotFn,
+};
+use crate::persona_store::{ContactPersona, PostgresPersonaStore, RolePolicy};
+use crate::scope::{reach, reach_target, ScopeTarget};
 use crate::store::{PostgresItemStore, StoreError};
 use crate::studio::Studio;
 use crate::text::relevance;
@@ -43,6 +51,10 @@ pub const REFRESH_S: f64 = 60.0;
 pub const SEARCH_SHOWN: usize = 5;
 /// Name of the turn section.
 pub const SECTION: &str = "skills_context";
+/// Default setting for automatic persona cloning.
+pub const DEFAULT_AUTO_PERSONA: bool = true;
+/// Default minimum owner messages required before cloning a contact persona.
+pub const DEFAULT_CLONE_MIN_OWN_MESSAGES: i32 = 3;
 
 const HEAD: &str = "## Hướng dẫn cho kênh này\n\
 Các mục dưới đây áp dụng riêng cho cuộc trò chuyện này, xếp từ chung đến riêng; khi hai mục trái nhau \
@@ -78,6 +90,12 @@ pub enum SaveError {
 pub struct SkillsRuntime {
     /// Where the items live.
     pub store: PostgresItemStore,
+    /// Where contact personas, role policies and reply drafts live.
+    pub persona_store: Arc<PostgresPersonaStore>,
+    /// Automatic persona cloner driven by observed messages and background job.
+    pub cloner: Arc<AutoPersonaCloner>,
+    /// Role-based memory wall and autonomy policy engine.
+    pub policy_engine: Arc<PersonaPolicyEngine>,
     channels: Arc<dyn ChannelHost>,
     /// Most characters of the skills index a question carries.
     pub index_chars: usize,
@@ -86,7 +104,9 @@ pub struct SkillsRuntime {
     refresh_s: f64,
     writes: bool,
     items: RwLock<Vec<Item>>,
-    changed: Notify,
+    personas: Arc<RwLock<HashMap<(String, String), ContactPersona>>>,
+    policies: Arc<RwLock<HashMap<String, RolePolicy>>>,
+    changed: Arc<Notify>,
 }
 
 fn config_usize(config: &Map<String, Value>, key: &str, default: usize) -> usize {
@@ -96,9 +116,17 @@ fn config_usize(config: &Map<String, Value>, key: &str, default: usize) -> usize
         .map_or(default, |n| n as usize)
 }
 
+fn config_i32(config: &Map<String, Value>, key: &str, default: i32, min: i32, max: i32) -> i32 {
+    config
+        .get(key)
+        .and_then(|v| v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)))
+        .map(|n| n.clamp(min as i64, max as i64) as i32)
+        .unwrap_or(default)
+}
+
 impl SkillsRuntime {
-    /// The runtime of `ctx`, reading `index_chars`, `context_chars`, `refresh_s` and
-    /// `agent_writes` from its config.
+    /// The runtime of `ctx`, reading `index_chars`, `context_chars`, `refresh_s`,
+    /// `agent_writes`, `auto_persona` and `clone_min_own_messages` from its config.
     pub fn new(ctx: &PluginContext) -> Self {
         let config = &ctx.config;
         let refresh_s = config
@@ -106,20 +134,84 @@ impl SkillsRuntime {
             .and_then(Value::as_f64)
             .filter(|s| s.is_finite() && *s > 0.0)
             .unwrap_or(REFRESH_S);
+        let auto_enabled = config
+            .get("auto_persona")
+            .and_then(Value::as_bool)
+            .unwrap_or(DEFAULT_AUTO_PERSONA);
+        let min_own_messages = config_i32(
+            config,
+            "clone_min_own_messages",
+            DEFAULT_CLONE_MIN_OWN_MESSAGES,
+            1,
+            100,
+        );
+
+        let persona_store = Arc::new(PostgresPersonaStore::new(
+            ctx.db.clone(),
+            ctx.tenant_id.clone(),
+            ctx.agent_name.clone(),
+        ));
+        let personas = Arc::new(RwLock::new(HashMap::new()));
+        let policies = Arc::new(RwLock::new(HashMap::new()));
+        let changed = Arc::new(Notify::new());
+
+        let on_updated: Arc<dyn Fn() + Send + Sync> = {
+            let changed = Arc::clone(&changed);
+            Arc::new(move || {
+                changed.notify_one();
+            })
+        };
+        let cloner = Arc::new(AutoPersonaCloner::new(
+            Arc::clone(&persona_store),
+            ctx.models.clone(),
+            auto_enabled,
+            min_own_messages,
+            on_updated,
+        ));
+
+        let snapshot: PolicySnapshotFn = {
+            let personas = Arc::clone(&personas);
+            let policies = Arc::clone(&policies);
+            Arc::new(move || {
+                let p_map = personas.read().unwrap_or_else(|e| e.into_inner()).clone();
+                let r_map = policies.read().unwrap_or_else(|e| e.into_inner()).clone();
+                (p_map, r_map)
+            })
+        };
+        let policy_engine = Arc::new(PersonaPolicyEngine::new(
+            Arc::clone(&persona_store),
+            snapshot,
+        ));
+
         Self {
             store: PostgresItemStore::new(
                 ctx.db.clone(),
                 ctx.tenant_id.clone(),
                 ctx.agent_name.clone(),
             ),
+            persona_store,
+            cloner,
+            policy_engine,
             channels: ctx.channels.clone(),
             index_chars: config_usize(config, "index_chars", INDEX_CHARS),
             context_chars: config_usize(config, "context_chars", CONTEXT_CHARS),
             refresh_s,
             writes: config.get("agent_writes") == Some(&Value::Bool(true)),
             items: RwLock::new(Vec::new()),
-            changed: Notify::new(),
+            personas,
+            policies,
+            changed,
         }
+    }
+
+    /// Channel host shared with the runtime.
+    pub fn channels(&self) -> &Arc<dyn ChannelHost> {
+        &self.channels
+    }
+
+    /// Wakes the background refresh loop to reload items, personas and policies.
+    pub fn notify_changed(&self) {
+        self.changed.notify_one();
     }
 
     /// Whether the agent may write skills.
@@ -132,10 +224,43 @@ impl SkillsRuntime {
         self.channels.channel_plugin(channel)
     }
 
-    /// Reads the active items again.
+    fn is_external_channel(&self, channel: Option<&str>) -> bool {
+        !is_internal_channel(channel)
+    }
+
+    /// Reads the active items, contact personas and role policies again.
     pub async fn refresh(&self) -> Result<(), StoreError> {
         let active = self.store.list(None, Some("active")).await?;
         *self.items.write().unwrap_or_else(|e| e.into_inner()) = active;
+
+        match self.persona_store.list_personas(None, None, None).await {
+            Ok(list) => {
+                let map: HashMap<(String, String), ContactPersona> = list
+                    .into_iter()
+                    .map(|p| ((p.channel.clone(), p.peer_id.clone()), p))
+                    .collect();
+                *self.personas.write().unwrap_or_else(|e| e.into_inner()) = map;
+            }
+            Err(StoreError::NotReady) => {}
+            Err(err) => {
+                tracing::warn!(error = %err, "contact personas not read; keeping previous snapshot");
+            }
+        }
+
+        match self.persona_store.list_policies().await {
+            Ok(list) => {
+                let map: HashMap<String, RolePolicy> = list
+                    .into_iter()
+                    .map(|p| (p.group_role.clone(), p))
+                    .collect();
+                *self.policies.write().unwrap_or_else(|e| e.into_inner()) = map;
+            }
+            Err(StoreError::NotReady) => {}
+            Err(err) => {
+                tracing::warn!(error = %err, "role policies not read; keeping previous snapshot");
+            }
+        }
+
         Ok(())
     }
 
@@ -171,6 +296,24 @@ impl SkillsRuntime {
         Ok((saved, checked))
     }
 
+    /// The active items that apply to `target`, each with its scope rank (0 agent, 1 plugin,
+    /// 2 channel, 3 group_role, 4 peer), broad ones first; within a rank rules, then persona,
+    /// then skills, by name.
+    pub fn applicable_for(&self, target: &ScopeTarget<'_>) -> Vec<(u8, Item)> {
+        let plugin_of = |name: &str| self.plugin_of(name);
+        let items = self.items.read().unwrap_or_else(|e| e.into_inner());
+        let mut found: Vec<(u8, Item)> = items
+            .iter()
+            .filter_map(|item| {
+                reach_target(&item.scopes, target, &plugin_of).map(|r| (r, item.clone()))
+            })
+            .collect();
+        found.sort_by(|(ra, a), (rb, b)| {
+            (ra, kind_order(&a.kind), &a.name).cmp(&(rb, kind_order(&b.kind), &b.name))
+        });
+        found
+    }
+
     /// The active items that apply on `channel`, each with how specifically (0 agent, 1 plugin,
     /// 2 channel), the broad ones first; within a rank rules, then persona, then skills, by name.
     pub fn applicable(&self, channel: Option<&str>) -> Vec<(u8, Item)> {
@@ -184,6 +327,83 @@ impl SkillsRuntime {
             (ra, kind_order(&a.kind), &a.name).cmp(&(rb, kind_order(&b.kind), &b.name))
         });
         found
+    }
+
+    /// Previews what applies to a channel/role/peer combination across all 5 scope tiers.
+    ///
+    /// Returns `(items, group_role, contact_persona, decision, peer_id)`.
+    pub fn preview_effective(
+        &self,
+        channel: Option<&str>,
+        group_role_override: Option<&str>,
+        user_id: Option<&str>,
+        conversation_id: Option<&str>,
+    ) -> (
+        Vec<(u8, Item)>,
+        Option<String>,
+        Option<ContactPersona>,
+        PersonaFacetDecision,
+        Option<String>,
+    ) {
+        let channel = channel.map(str::trim).filter(|s| !s.is_empty());
+        let role_override = group_role_override
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let user_id = user_id.map(str::trim).filter(|s| !s.is_empty());
+        let conversation_id = conversation_id.map(str::trim).filter(|s| !s.is_empty());
+
+        let personas_guard = self.personas.read().unwrap_or_else(|e| e.into_inner());
+        let policies_guard = self.policies.read().unwrap_or_else(|e| e.into_inner());
+        let (mut decision, persona, _policy) = resolve_facet_from_maps(
+            channel,
+            conversation_id,
+            user_id,
+            false,
+            &personas_guard,
+            &policies_guard,
+        );
+
+        let resolved_role: Option<String> = if let Some(role) = role_override {
+            let role_lower = role.to_ascii_lowercase();
+            if let Some(rp) = policies_guard.get(&role_lower) {
+                decision.group_role = rp.group_role.clone();
+                decision.allow_agent_memory = rp.allow_agent_memory;
+                decision.allow_user_memory = rp.allow_user_memory;
+                decision.allow_kb = rp.allow_kb;
+                decision.kb_doc_prefixes = rp.kb_doc_prefixes.clone();
+                decision.allow_scenarios = rp.allow_scenarios;
+                decision.autonomy = agent_proto::AutonomyMode::from_str_lossy(&rp.autonomy);
+                decision.sensitive_keywords = rp.sensitive_keywords.clone();
+                decision.blocked_tools = blocked_tools(rp.allow_kb, rp.allow_scenarios);
+            } else {
+                decision.group_role = role_lower.clone();
+            }
+            Some(role_lower)
+        } else if let Some(p) = persona.as_ref() {
+            (!p.group_role.is_empty()).then(|| p.group_role.clone())
+        } else if self.is_external_channel(channel) && !decision.group_role.is_empty() {
+            Some(decision.group_role.clone())
+        } else {
+            None
+        };
+
+        let resolved_peer: Option<String> = persona
+            .as_ref()
+            .map(|p| p.peer_id.clone())
+            .or_else(|| conversation_id.map(str::to_string))
+            .or_else(|| user_id.map(str::to_string));
+
+        drop(personas_guard);
+        drop(policies_guard);
+
+        let target = ScopeTarget {
+            channel,
+            group_role: resolved_role.as_deref(),
+            user_id: user_id.or(resolved_peer.as_deref()),
+            conversation_id: conversation_id.or(resolved_peer.as_deref()),
+        };
+        let items = self.applicable_for(&target);
+        (items, resolved_role, persona, decision, resolved_peer)
     }
 
     /// What a question carries: the rules and persona of its channel in full, then the skills index.
@@ -202,8 +422,106 @@ impl SkillsRuntime {
         })
     }
 
-    fn skills(&self, channel: Option<&str>) -> Vec<Item> {
-        self.applicable(channel)
+    /// What a live turn carries across all 5 scope tiers: where an admin configured the contact or
+    /// its role policy, the `Persona Override` and memory/autonomy blocks, then matching rules,
+    /// general persona and skills index.
+    pub fn context_text_for(&self, turn: &TurnInfo) -> Option<String> {
+        let channel = turn.channel.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        let conversation_id = turn
+            .conversation_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let user_id = turn.user_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        let external = self.is_external_channel(channel);
+
+        let (decision, persona, policy) = {
+            let personas_guard = self.personas.read().unwrap_or_else(|e| e.into_inner());
+            let policies_guard = self.policies.read().unwrap_or_else(|e| e.into_inner());
+            resolve_facet_from_maps(
+                channel,
+                conversation_id,
+                user_id,
+                turn.is_group,
+                &personas_guard,
+                &policies_guard,
+            )
+        };
+
+        let resolved_role = persona
+            .as_ref()
+            .map(|p| p.group_role.as_str())
+            .filter(|r| !r.is_empty())
+            .or_else(|| {
+                (external && !decision.group_role.is_empty()).then_some(decision.group_role.as_str())
+            });
+
+        let target = ScopeTarget {
+            channel,
+            group_role: resolved_role,
+            user_id,
+            conversation_id,
+        };
+        let applying = self.applicable_for(&target);
+        let items_block = render(&applying, self.index_chars, self.context_chars);
+
+        let mut parts: Vec<String> = Vec::new();
+        if policy.is_some() {
+            if let Some(override_block) =
+                render_persona_override(&decision, persona.as_ref(), policy.as_ref())
+            {
+                parts.push(override_block);
+            }
+            parts.push(render_memory_wall(&decision));
+        }
+        if let Some(block) = items_block {
+            parts.push(block);
+        }
+        if self.writes {
+            parts.push(WRITE_GUIDANCE.to_string());
+        }
+        if parts.is_empty() {
+            None
+        } else {
+            Some(parts.join("\n\n"))
+        }
+    }
+
+    fn skills_for(&self, ctx: &ToolContext) -> Vec<Item> {
+        let channel = ctx.channel.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        let conversation_id = ctx
+            .conversation_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let user_id = ctx.user_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        let external = self.is_external_channel(channel);
+        let (decision, persona, _) = {
+            let personas_guard = self.personas.read().unwrap_or_else(|e| e.into_inner());
+            let policies_guard = self.policies.read().unwrap_or_else(|e| e.into_inner());
+            resolve_facet_from_maps(
+                channel,
+                conversation_id,
+                user_id,
+                ctx.is_group,
+                &personas_guard,
+                &policies_guard,
+            )
+        };
+        let resolved_role = persona
+            .as_ref()
+            .map(|p| p.group_role.as_str())
+            .filter(|r| !r.is_empty())
+            .or_else(|| {
+                (external && !decision.group_role.is_empty()).then_some(decision.group_role.as_str())
+            });
+        let target = ScopeTarget {
+            channel,
+            group_role: resolved_role,
+            user_id,
+            conversation_id,
+        };
+        self.applicable_for(&target)
             .into_iter()
             .map(|(_, item)| item)
             .filter(|item| item.kind == "skill")
@@ -237,6 +555,157 @@ impl SkillsRuntime {
             Err(err) => ToolOutput::err(err.to_string()),
         }
     }
+}
+
+fn render_persona_override(
+    decision: &PersonaFacetDecision,
+    persona: Option<&ContactPersona>,
+    policy: Option<&RolePolicy>,
+) -> Option<String> {
+    if persona.is_some_and(|p| p.persona_mode == "off") {
+        return None;
+    }
+
+    let role_code = decision.group_role.trim();
+    let role_label = policy
+        .map(|p| p.label.trim())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(role_code);
+
+    let use_contact = persona.is_some_and(|p| matches!(p.persona_mode.as_str(), "auto" | "manual"));
+    let self_pronoun = if use_contact {
+        persona
+            .map(|p| p.self_pronoun.trim())
+            .filter(|s| !s.is_empty())
+    } else {
+        None
+    };
+    let peer_pronoun = if use_contact {
+        persona
+            .map(|p| p.peer_pronoun.trim())
+            .filter(|s| !s.is_empty())
+    } else {
+        None
+    };
+    let summary = if use_contact {
+        persona
+            .map(|p| p.persona_summary.trim())
+            .filter(|s| !s.is_empty())
+    } else {
+        None
+    };
+    let default_persona = policy
+        .map(|p| p.default_persona.trim())
+        .filter(|s| !s.is_empty());
+
+    if self_pronoun.is_none()
+        && peer_pronoun.is_none()
+        && summary.is_none()
+        && default_persona.is_none()
+        && role_code.is_empty()
+    {
+        return None;
+    }
+
+    let mut lines = vec![
+        "## Bản thể giao tiếp đang kích hoạt (Persona Override)".to_string(),
+        "Mục này GHI ĐÈ danh tính trợ lý mặc định và phong cách chung cho cuộc trò chuyện hiện tại."
+            .to_string(),
+    ];
+    if !role_code.is_empty() {
+        if role_label != role_code {
+            lines.push(format!("- Nhóm quan hệ: {role_label} ({role_code})"));
+        } else {
+            lines.push(format!("- Nhóm quan hệ: {role_code}"));
+        }
+    }
+    if let Some(display_name) = persona
+        .map(|p| p.display_name.trim())
+        .filter(|s| !s.is_empty())
+    {
+        lines.push(format!("- Đối phương: {display_name}"));
+    }
+    match (self_pronoun, peer_pronoun) {
+        (Some(self_p), Some(peer_p)) => {
+            lines.push(format!(
+                "- Cặp xưng hô bắt buộc: tự xưng \"{self_p}\", gọi đối phương là \"{peer_p}\"."
+            ));
+        }
+        (Some(self_p), None) => {
+            lines.push(format!("- Tự xưng: \"{self_p}\"."));
+        }
+        (None, Some(peer_p)) => {
+            lines.push(format!("- Gọi đối phương là: \"{peer_p}\"."));
+        }
+        (None, None) => {}
+    }
+    if let Some(text) = summary {
+        lines.push(format!("- Mô tả bản thể & phong cách: {text}"));
+    } else if let Some(text) = default_persona {
+        lines.push(format!("- Phong cách mặc định theo nhóm: {text}"));
+    }
+    if matches!(role_code, "friend" | "family") {
+        lines.push(
+            "- Lưu ý bắt buộc: tuyệt đối không tự xưng AI, trợ lý ảo hay CNB Agent; tuyệt đối không dùng văn mẫu CSKH; trò chuyện tự nhiên đúng mối quan hệ."
+                .to_string(),
+        );
+    }
+    Some(lines.join("\n"))
+}
+
+fn render_memory_wall(decision: &PersonaFacetDecision) -> String {
+    let mut lines = vec!["## Vách ngăn dữ liệu và quyền tự quyết".to_string()];
+    if !decision.group_role.trim().is_empty() {
+        lines.push(format!("- Nhóm quan hệ áp dụng: {}", decision.group_role));
+    }
+    lines.push(format!(
+        "- Trí nhớ agent (nội bộ): {}",
+        if decision.allow_agent_memory {
+            "Cho phép"
+        } else {
+            "CHẶN — không đọc, nhắc lại hay tiết lộ ghi chú nội bộ của agent"
+        }
+    ));
+    lines.push(format!(
+        "- Trí nhớ người đối thoại: {}",
+        if decision.allow_user_memory {
+            "Cho phép"
+        } else {
+            "CHẶN — không đọc hoặc lưu ghi chú cá nhân"
+        }
+    ));
+    let kb_line = if !decision.allow_kb {
+        "CHẶN — không tra cứu hay chia sẻ tài liệu kho tri thức nội bộ".to_string()
+    } else if !decision.kb_doc_prefixes.is_empty() {
+        format!(
+            "Chỉ cho phép các tài liệu có tiền tố: {}",
+            decision.kb_doc_prefixes.join(", ")
+        )
+    } else {
+        "Cho phép tra cứu kho tri thức".to_string()
+    };
+    lines.push(format!("- Kho tri thức (KB): {kb_line}"));
+    lines.push(format!(
+        "- Kịch bản phản hồi (scenarios): {}",
+        if decision.allow_scenarios {
+            "Cho phép"
+        } else {
+            "CHẶN"
+        }
+    ));
+    let autonomy_desc = match decision.autonomy.as_str() {
+        "auto" => "Tự động trả lời trực tiếp",
+        "draft_sensitive" => {
+            "Tự động trả lời thông thường; tạo bản nháp chờ duyệt khi gặp nội dung nhạy cảm"
+        }
+        "draft_all" => "Luôn tạo bản nháp chờ chủ tài khoản duyệt trước khi gửi",
+        other => other,
+    };
+    lines.push(format!(
+        "- Quyền tự quyết trả lời ({}): {autonomy_desc}",
+        decision.autonomy
+    ));
+    lines.join("\n")
 }
 
 /// The block of a question for the items that apply, or `None` when there are none.
@@ -513,7 +982,7 @@ impl SkillTool {
         let channel = ctx.channel.as_deref();
         match self.kind {
             ToolKind::List => {
-                let skills = runtime.skills(channel);
+                let skills = runtime.skills_for(ctx);
                 if skills.is_empty() {
                     return Ok(ToolOutput::ok("Chưa có kỹ năng nào cho cuộc trò chuyện này."));
                 }
@@ -529,7 +998,7 @@ impl SkillTool {
                 let args: ViewArgs = args_of(args)?;
                 sized("name", &args.name, 1, 64)?;
                 let name = args.name.trim();
-                let found = runtime.skills(channel).into_iter().find(|i| i.name == name);
+                let found = runtime.skills_for(ctx).into_iter().find(|i| i.name == name);
                 match found {
                     Some(item) => Ok(ToolOutput::ok(format!(
                         "# {}\n{}\n\n{}",
@@ -546,7 +1015,7 @@ impl SkillTool {
                 let args: SearchArgs = args_of(args)?;
                 sized("query", &args.query, 2, 200)?;
                 let mut ranked: Vec<(usize, Item)> = runtime
-                    .skills(channel)
+                    .skills_for(ctx)
                     .into_iter()
                     .map(|s| (relevance(&args.query, &s), s))
                     .collect();
@@ -642,7 +1111,7 @@ impl TurnSectionProvider for SkillsSection {
     }
 
     fn render(&self, _env: &PromptEnv, turn: &TurnInfo) -> Option<String> {
-        self.runtime.context_text(turn.channel.as_deref())
+        self.runtime.context_text_for(turn)
     }
 }
 
@@ -670,6 +1139,9 @@ impl AgentPlugin for SkillsPlugin {
 
     async fn register(&self, ctx: PluginContext) -> anyhow::Result<PluginBundle> {
         let runtime = Arc::new(SkillsRuntime::new(&ctx));
+        ctx.services.provide_persona_policy(
+            Arc::clone(&runtime.policy_engine) as Arc<dyn PersonaPolicyPort>,
+        );
         let mut kinds = vec![ToolKind::List, ToolKind::View, ToolKind::Search];
         if runtime.agent_writes() {
             kinds.extend([ToolKind::Write, ToolKind::Patch]);
@@ -679,17 +1151,37 @@ impl AgentPlugin for SkillsPlugin {
             .map(|kind| Arc::new(SkillTool::new(kind, runtime.clone())) as Arc<dyn ToolHandler>)
             .collect();
         let studio = Arc::new(Studio::new(runtime.clone(), ctx.models.clone()));
+        let observers: Vec<Arc<dyn MessageObserver>> = vec![Arc::new(
+            PersonaMessageObserver::new(Arc::clone(&runtime.cloner)),
+        )];
+        let pre_tool_hooks: Vec<Arc<dyn PreToolHook>> = vec![Arc::new(
+            MemoryWallPreToolHook::new(Arc::clone(&runtime.policy_engine)),
+        )];
+        let post_tool_hooks: Vec<Arc<dyn PostToolHook>> = vec![Arc::new(
+            MemoryWallPostToolHook::new(Arc::clone(&runtime.policy_engine)),
+        )];
+        let background_jobs = vec![
+            PluginBackgroundJob {
+                plugin: PLUGIN_NAME.to_string(),
+                name: "refresh".to_string(),
+                runner: Arc::new(RefreshJob {
+                    runtime: runtime.clone(),
+                }),
+            },
+            PluginBackgroundJob {
+                plugin: PLUGIN_NAME.to_string(),
+                name: "persona_clone".to_string(),
+                runner: Arc::new(PersonaCloneJob::new(Arc::clone(&runtime.cloner))),
+            },
+        ];
         Ok(PluginBundle {
             admin_routes: Some(crate::routes::skills_routes(runtime.clone(), studio)),
             tools,
-            turn_sections: vec![Arc::new(SkillsSection {
-                runtime: runtime.clone(),
-            })],
-            background_jobs: vec![PluginBackgroundJob {
-                plugin: PLUGIN_NAME.to_string(),
-                name: "refresh".to_string(),
-                runner: Arc::new(RefreshJob { runtime }),
-            }],
+            turn_sections: vec![Arc::new(SkillsSection { runtime })],
+            pre_tool_hooks,
+            post_tool_hooks,
+            observers,
+            background_jobs,
             ..PluginBundle::default()
         })
     }

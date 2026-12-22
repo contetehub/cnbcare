@@ -342,7 +342,7 @@ impl AppRuntime {
                 env.clone(),
                 Arc::clone(&model_router),
                 Arc::clone(&late_channels) as Arc<dyn ChannelHost>,
-                services,
+                Arc::clone(&services),
                 Some(migrator),
             )
             .with_builtins([
@@ -426,7 +426,8 @@ impl AppRuntime {
             .with_compactor(Arc::clone(&compactor) as Arc<dyn agent_proto::ContextCompactor>)
             .with_memory(Arc::clone(&memory_backend) as Arc<dyn MemoryBackend>)
             .with_guard_scanner(guard_scanner)
-            .with_tracer(Arc::clone(&tracer) as Arc<dyn Tracer>),
+            .with_tracer(Arc::clone(&tracer) as Arc<dyn Tracer>)
+            .with_services(Arc::clone(&services)),
         );
 
         // Bảng nhân sự hợp lệ gần nhất; `None` cho tới khi `start()` kiểm xong lần đầu.
@@ -642,6 +643,7 @@ impl AppRuntime {
                 .observers_provider(observers_provider)
                 .refresh_hook(refresh_hook)
                 .heard_hook(heard_hook)
+                .services(services)
                 .build()?,
         );
 

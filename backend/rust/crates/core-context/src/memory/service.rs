@@ -177,6 +177,8 @@ impl MemoryService {
         Ok(SessionData {
             agent_notes: snap.agent_notes,
             user_notes: snap.user_notes,
+            hide_agent_memory: false,
+            hide_user_memory: false,
         })
     }
 
