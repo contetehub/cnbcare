@@ -1,5 +1,6 @@
 //! Runtime state, connector/channel lifecycle, `TurnSectionProvider` (`"channel_rules"`),
-//! `PreToolHook` (`"channel_tools"`), and startup `"restore"` background job for `connectors`.
+//! `PreToolHook`s (`"channel_tools"` for `connectors`, `"zalo_channel_tools"` for `zalo_tools`),
+//! and startup `"restore"` background job for `connectors`.
 
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock, RwLock};
@@ -37,12 +38,20 @@ pub fn connector_name_regex() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"^[a-z0-9][a-z0-9_-]{0,31}$").expect("valid connector regex"))
 }
 
+/// Connector names that would let an external connector own an internal channel family:
+/// `http` / `http-*` (dashboard chat, e.g. `http-ops`), `cli` / `cli-*`, `qc-*` (Quick Connect).
+/// Channel names pick the staff role (L4), so an outside connector must never claim these.
+const RESERVED_CONNECTOR_NAMES: &[&str] = &["http", "cli", "qc"];
+
 pub fn is_valid_connector_name(name: &str) -> bool {
-    connector_name_regex().is_match(name)
+    connector_name_regex().is_match(name) && !RESERVED_CONNECTOR_NAMES.contains(&name)
 }
 
 /// A connector may register only the channel named like itself or starting with `<connector>-`.
 pub fn owns_channel(connector: &str, channel: &str) -> bool {
+    if RESERVED_CONNECTOR_NAMES.contains(&connector) {
+        return false;
+    }
     channel == connector
         || channel
             .strip_prefix(connector)
@@ -695,7 +704,10 @@ impl TurnSectionProvider for ChannelRulesSection {
     }
 }
 
-/// `PreToolHook` (`"channel_tools"`) denying tools disabled by the active channel's registration.
+/// `PreToolHook` (`"zalo_channel_tools"`) of the `zalo_tools` plugin: keeps the extended Zalo
+/// tools off external Zalo channels (`zalo`, `zalo-*`) and applies the Quick Connect policy to
+/// Zalo tools on `qc-*` channels. Any other channel (`http`, `http-ops`, `cli`, ...) passes.
+/// The generic per-channel `disabled_tools` switch is [`ChannelDisabledToolsHook`] (`connectors`).
 pub struct ChannelToolsHook {
     state: Arc<ConnectorsState>,
 }
@@ -709,7 +721,7 @@ impl ChannelToolsHook {
 #[async_trait]
 impl PreToolHook for ChannelToolsHook {
     fn name(&self) -> &str {
-        "channel_tools"
+        "zalo_channel_tools"
     }
 
     async fn run(
@@ -899,17 +911,56 @@ impl PreToolHook for ChannelToolsHook {
                         });
                     }
                 }
-            } else if let Some(channel) = self.state.channel_by_name(ch_name) {
-                let settings = channel.settings_snapshot();
-                if settings.disabled_tools.iter().any(|t| t == tool_name) {
-                    return Ok(ToolDecision::Deny {
-                        reason: format!(
-                            "the tool {tool_name} is switched off for the channel {}",
-                            channel.name()
-                        ),
-                        hook: self.name().to_string(),
-                    });
-                }
+            }
+        }
+        Ok(ToolDecision::Allow)
+    }
+}
+
+/// `PreToolHook` (`"channel_tools"`) of the `connectors` plugin: denies any tool the active
+/// connector channel switched off in its registration (`disabled_tools`). Channel-only, knows
+/// no tool by name; the Zalo-specific guards live in [`ChannelToolsHook`] (plugin `zalo_tools`).
+pub struct ChannelDisabledToolsHook {
+    state: Arc<ConnectorsState>,
+}
+
+impl ChannelDisabledToolsHook {
+    pub fn new(state: Arc<ConnectorsState>) -> Self {
+        Self { state }
+    }
+}
+
+#[async_trait]
+impl PreToolHook for ChannelDisabledToolsHook {
+    fn name(&self) -> &str {
+        "channel_tools"
+    }
+
+    async fn run(
+        &self,
+        _use_id: &str,
+        tool_name: &str,
+        _args: &Value,
+        _spec: &ToolSpecMeta,
+        ctx: &HookContext,
+    ) -> anyhow::Result<ToolDecision> {
+        let Some(ch_name) = ctx.channel.as_deref() else {
+            return Ok(ToolDecision::Allow);
+        };
+        // Quick Connect channels are governed by their own policy, as before the split.
+        if ch_name.starts_with(QC_CHANNEL_PREFIX) {
+            return Ok(ToolDecision::Allow);
+        }
+        if let Some(channel) = self.state.channel_by_name(ch_name) {
+            let settings = channel.settings_snapshot();
+            if settings.disabled_tools.iter().any(|t| t == tool_name) {
+                return Ok(ToolDecision::Deny {
+                    reason: format!(
+                        "the tool {tool_name} is switched off for the channel {}",
+                        channel.name()
+                    ),
+                    hook: self.name().to_string(),
+                });
             }
         }
         Ok(ToolDecision::Allow)

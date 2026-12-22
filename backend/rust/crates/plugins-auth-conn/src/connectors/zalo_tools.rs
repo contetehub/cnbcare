@@ -1,10 +1,13 @@
-//! The `zalo_tools` plugin: exposes the Zalo action tools on top of the shared
-//! `ConnectorsState` published by the `connectors` plugin, which stays channel-only.
+//! The `zalo_tools` plugin: exposes the 6 Zalo tools (`super::tools::ZALO_TOOL_NAMES`) and
+//! their channel guard (`ChannelToolsHook`) on top of the shared `ConnectorsState` published
+//! by the `connectors` plugin, which stays channel-only.
+
+use std::sync::Arc;
 
 use agent_proto::{AgentPlugin, PluginBundle, PluginContext};
 use async_trait::async_trait;
 
-use super::ConnectorsState;
+use super::{ChannelToolsHook, ConnectorsState};
 
 /// Pure-Rust `zalo_tools` plugin implementing `agent_proto::AgentPlugin`.
 #[derive(Debug, Default, Clone, Copy)]
@@ -32,7 +35,10 @@ impl AgentPlugin for ZaloToolsPlugin {
             );
         };
         let mut bundle = PluginBundle::default();
-        bundle.tools.extend(super::tools::connector_tools(state));
+        bundle.tools.extend(super::tools::connector_tools(state.clone()));
+        bundle
+            .pre_tool_hooks
+            .push(Arc::new(ChannelToolsHook::new(state)));
         Ok(bundle)
     }
 }

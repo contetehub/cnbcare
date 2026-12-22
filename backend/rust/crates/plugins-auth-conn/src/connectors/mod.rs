@@ -18,8 +18,8 @@ use async_trait::async_trait;
 
 pub use channel::{ChannelInboundError, ChannelSettings, ConnectorChannel, ConnectorKeyLookup};
 pub use plugin::{
-    is_valid_connector_name, owns_channel, ChannelRulesSection, ChannelSummary, ChannelToolsHook,
-    ConnectorError, ConnectorSummary, ConnectorsState, RestoreChannelsJob,
+    is_valid_connector_name, owns_channel, ChannelDisabledToolsHook, ChannelRulesSection,
+    ChannelSummary, ChannelToolsHook, ConnectorError, ConnectorSummary, ConnectorsState, RestoreChannelsJob,
 };
 pub use zalo_tools::ZaloToolsPlugin;
 
@@ -53,9 +53,11 @@ impl AgentPlugin for ConnectorsPlugin {
         bundle
             .turn_sections
             .push(Arc::new(ChannelRulesSection::new(state.clone())));
+        // Channel-only: the per-channel `disabled_tools` switch. The Zalo tool guard
+        // (`ChannelToolsHook`) is registered by the `zalo_tools` plugin (L7).
         bundle
             .pre_tool_hooks
-            .push(Arc::new(ChannelToolsHook::new(state.clone())));
+            .push(Arc::new(ChannelDisabledToolsHook::new(state.clone())));
         bundle.background_jobs.push(PluginBackgroundJob {
             plugin: self.name().to_string(),
             name: "restore".to_string(),
