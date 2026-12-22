@@ -1,6 +1,6 @@
 name = "skills"
 version = "0.1.0"
-description = "Skills, rules and persona kept in the database: written on the pages, bound to the whole agent, to a chat plugin (zalo) or to one account (a channel), with a history to go back to."
+description = "Skills, rules, multi-scope personas, role policies and reply drafts kept in the database: bound to the whole agent, a chat plugin, a channel, a contact role, or an individual contact, with version history and automatic persona cloning."
 api = 1
 runtime = "builtin"
 
@@ -35,3 +35,15 @@ type = "boolean"
 title = "Agent writes skills"
 description = "Give CNB Agent skill_write and skill_patch: what it writes is active at once, and an admin can archive it on the page. Off for an agent that talks to external contacts."
 default = false
+
+[user_config.auto_persona]
+type = "boolean"
+title = "Auto persona cloning"
+description = "Learn per-contact tone, pronouns and persona summaries from the owner's own replies and enforce role-based memory and autonomy policies."
+default = true
+
+[user_config.clone_min_own_messages]
+type = "integer"
+title = "Minimum own messages to clone"
+description = "Minimum number of owner messages sent to a contact before auto persona cloning builds or refreshes that contact's persona."
+default = 3

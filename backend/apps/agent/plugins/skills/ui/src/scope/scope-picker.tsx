@@ -1,7 +1,7 @@
-/** Where an item applies: chips for the scopes it has, and a way to add the whole agent, a plugin or a channel. */
+/** Where an item applies: chips for the scopes it has, and a way to add agent, plugin, channel, group_role or peer. */
 import { useState } from "react";
 
-import { AGENT_SCOPE, scopeLabel, scopeOf, validScope } from "../logic";
+import { AGENT_SCOPE, ROLE_OPTIONS, scopeLabel, scopeOf, validScope } from "../logic";
 import { Chip } from "../parts";
 import { ui } from "../sdk";
 import type { Choices } from "../types";
@@ -9,10 +9,27 @@ import type { Choices } from "../types";
 const KIND_OPTIONS = [
   { value: "channel", label: "Một kênh (một tài khoản)" },
   { value: "plugin", label: "Mọi kênh của một plugin" },
+  { value: "group_role", label: "Nhóm quan hệ" },
+  { value: "peer", label: "Đúng 1 người / hội thoại" },
   { value: AGENT_SCOPE, label: "Cả agent" },
 ] as const;
 
 type AddKind = (typeof KIND_OPTIONS)[number]["value"];
+type KeyedKind = Exclude<AddKind, typeof AGENT_SCOPE>;
+
+const KEY_LABEL: Record<KeyedKind, string> = {
+  channel: "Tên kênh",
+  plugin: "Tên plugin",
+  group_role: "Mã nhóm quan hệ",
+  peer: "Mã người / hội thoại (peer ID)",
+};
+
+const KEY_PLACEHOLDER: Record<KeyedKind, string> = {
+  channel: "ví dụ zalo-123",
+  plugin: "ví dụ zalo",
+  group_role: "ví dụ customer, staff, family",
+  peer: "ví dụ zalo:123456 hoặc user_id",
+};
 
 function isAddKind(value: string): value is AddKind {
   return KIND_OPTIONS.some((option) => option.value === value);
@@ -21,6 +38,13 @@ function isAddKind(value: string): value is AddKind {
 function addedScope(kind: AddKind, key: string): string {
   if (kind === AGENT_SCOPE) return AGENT_SCOPE;
   return scopeOf(kind, key);
+}
+
+function suggestionsOf(kind: KeyedKind, choices: Choices): readonly { value: string; label?: string }[] {
+  if (kind === "plugin") return choices.plugins.map((name) => ({ value: name }));
+  if (kind === "channel") return choices.channels.map((name) => ({ value: name }));
+  if (kind === "group_role") return ROLE_OPTIONS;
+  return [];
 }
 
 export function ScopePicker({
@@ -36,7 +60,7 @@ export function ScopePicker({
   const [key, setKey] = useState("");
   const candidate = addedScope(kind, key);
   const addable = validScope(candidate) && !scopes.includes(candidate);
-  const options = kind === "plugin" ? choices.plugins : choices.channels;
+  const options = kind === AGENT_SCOPE ? [] : suggestionsOf(kind, choices);
 
   function add() {
     if (!addable) return;
@@ -63,22 +87,27 @@ export function ScopePicker({
             value={kind}
             options={KIND_OPTIONS}
             onChange={(event) => {
-              if (isAddKind(event.target.value)) setKind(event.target.value);
+              if (isAddKind(event.target.value)) {
+                setKind(event.target.value);
+                setKey("");
+              }
             }}
           />
         </div>
         {kind !== AGENT_SCOPE && (
           <div className="min-w-48 flex-1">
             <ui.Input
-              aria-label="Tên plugin hoặc kênh"
-              list="skills-scope-options"
-              placeholder={kind === "plugin" ? "ví dụ zalo" : "ví dụ zalo-123"}
+              aria-label={KEY_LABEL[kind]}
+              list={options.length > 0 ? "skills-scope-options" : undefined}
+              placeholder={KEY_PLACEHOLDER[kind]}
               value={key}
               onChange={(event) => setKey(event.target.value)}
             />
             <datalist id="skills-scope-options">
-              {options.map((name) => (
-                <option key={name} value={name} />
+              {options.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
               ))}
             </datalist>
           </div>

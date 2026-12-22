@@ -2224,6 +2224,7 @@ dependencies = [
  "zalo-bridge-api",
  "zalo-domain",
  "zalo-format",
+ "zalo-oa-api",
 ]
 
 [[package]]
@@ -2252,9 +2253,11 @@ name = "zalo-domain"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "hex",
  "regex",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
 ]
 
@@ -2264,6 +2267,23 @@ version = "0.1.0"
 dependencies = [
  "regex",
  "serde",
+]
+
+[[package]]
+name = "zalo-oa-api"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "rand",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+ "zalo-domain",
 ]
 
 [[package]]
@@ -2313,6 +2333,7 @@ dependencies = [
  "zalo-crypto-store",
  "zalo-domain",
  "zalo-format",
+ "zalo-oa-api",
  "zalo-persistence",
 ]
 

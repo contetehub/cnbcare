@@ -52,7 +52,7 @@ export function AccountRole({ account, disabled }: { account: Account; disabled:
   const { role, proactive } = pending ?? view;
   const locked = disabled || pending !== null;
   // An account that is off is unknown to the agent, which may then offer roles to a bot too: the kind decides here.
-  const takesRole = account.channel === "zalo_personal" && view.options.length > 0;
+  const takesRole = account.channel !== "zalo_bot" && view.options.length > 0;
   const answersCustomers = !takesRole || view.mode === "customers";
   const options = [
     { value: "", label: "Chưa gán vai" },

@@ -39,6 +39,15 @@ fn encode_value(key: &str, value: &Value) -> Result<String, String> {
     Ok(data)
 }
 
+/// What [`Store::append_once`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Appended {
+    /// The marker was already there; nothing was written.
+    Duplicate,
+    /// The rows are committed; `dropped` older rows made room for them.
+    Stored { dropped: usize },
+}
+
 #[derive(Clone)]
 pub struct Store {
     conn: Arc<Mutex<Option<Connection>>>,
@@ -142,6 +151,143 @@ impl Store {
             tx.commit()
                 .map_err(|err| format!("sqlite commit failed: {err}"))?;
             Ok(())
+        })
+        .await
+        .map_err(|err| format!("store worker task failed: {err}"))?
+    }
+
+    /// Commits `marker` and `rows` together, or nothing at all when the marker already exists.
+    /// Rows under `prefix` beyond `max_rows` are deleted in the same transaction, oldest key first.
+    pub async fn append_once(
+        &self,
+        marker: Option<(String, Value)>,
+        rows: Vec<(String, Value)>,
+        prefix: &str,
+        max_rows: u64,
+    ) -> Result<Appended, String> {
+        let marker = match marker {
+            Some((key, value)) => {
+                let data = encode_value(&key, &value)?;
+                Some((key, data))
+            }
+            None => None,
+        };
+        let mut encoded = Vec::with_capacity(rows.len());
+        for (key, value) in rows {
+            let data = encode_value(&key, &value)?;
+            encoded.push((key, data));
+        }
+        let from = prefix.to_string();
+        let to = format!("{prefix}{PAST_ANY_KEY}");
+        let max_rows = i64::try_from(max_rows).unwrap_or(i64::MAX);
+
+        self.with_db(move |db| {
+            let tx = db
+                .transaction()
+                .map_err(|err| format!("sqlite begin transaction failed: {err}"))?;
+            if let Some((key, data)) = marker {
+                let added = tx
+                    .execute(
+                        "INSERT INTO kv (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO NOTHING",
+                        params![key, data],
+                    )
+                    .map_err(|err| format!("sqlite append marker failed: {err}"))?;
+                if added == 0 {
+                    return Ok(Appended::Duplicate);
+                }
+            }
+            let mut dropped = 0;
+            if !encoded.is_empty() {
+                for (key, data) in encoded {
+                    tx.execute(UPSERT_SQL, params![key, data])
+                        .map_err(|err| format!("sqlite append failed: {err}"))?;
+                }
+                let count: i64 = tx
+                    .query_row(
+                        "SELECT COUNT(*) FROM kv WHERE key >= ?1 AND key < ?2",
+                        params![from, to],
+                        |row| row.get(0),
+                    )
+                    .map_err(|err| format!("sqlite count failed: {err}"))?;
+                if count > max_rows {
+                    dropped = tx
+                        .execute(
+                            "DELETE FROM kv WHERE key IN (SELECT key FROM kv WHERE key >= ?1 AND key < ?2 ORDER BY key LIMIT ?3)",
+                            params![from, to, count - max_rows],
+                        )
+                        .map_err(|err| format!("sqlite trim failed: {err}"))?;
+                }
+            }
+            tx.commit()
+                .map_err(|err| format!("sqlite commit failed: {err}"))?;
+            Ok(Appended::Stored { dropped })
+        })
+        .await
+    }
+
+    /// Updates a key only while it exists, so a row deleted meanwhile does not come back.
+    pub async fn replace_existing(&self, key: &str, value: &Value) -> Result<bool, String> {
+        let data = encode_value(key, value)?;
+        let key = key.to_string();
+        self.with_db(move |db| {
+            db.execute("UPDATE kv SET value = ?2 WHERE key = ?1", params![key, data])
+                .map(|changed| changed == 1)
+                .map_err(|err| format!("sqlite replace failed: {err}"))
+        })
+        .await
+    }
+
+    /// Updates a key only while it still holds `expected`.
+    pub async fn swap(&self, key: &str, expected: &Value, value: &Value) -> Result<bool, String> {
+        let data = encode_value(key, value)?;
+        let before = encode_value(key, expected)?;
+        let key = key.to_string();
+        self.with_db(move |db| {
+            db.execute(
+                "UPDATE kv SET value = ?3 WHERE key = ?1 AND value = ?2",
+                params![key, before, data],
+            )
+            .map(|changed| changed == 1)
+            .map_err(|err| format!("sqlite swap failed: {err}"))
+        })
+        .await
+    }
+
+    /// Deletes every key in `from..to` and returns how many there were.
+    pub async fn delete_range(&self, from: &str, to: &str) -> Result<usize, String> {
+        let from = from.to_string();
+        let to = to.to_string();
+        self.with_db(move |db| {
+            db.execute("DELETE FROM kv WHERE key >= ?1 AND key < ?2", params![from, to])
+                .map_err(|err| format!("sqlite delete range failed: {err}"))
+        })
+        .await
+    }
+
+    /// Deletes the keys of `prefix` whose value has an `at` (unix seconds) before `before`.
+    pub async fn delete_older(&self, prefix: &str, before: f64) -> Result<usize, String> {
+        let from = prefix.to_string();
+        let to = format!("{prefix}{PAST_ANY_KEY}");
+        self.with_db(move |db| {
+            db.execute(
+                "DELETE FROM kv WHERE key >= ?1 AND key < ?2 AND json_extract(value, '$.at') < ?3",
+                params![from, to, before],
+            )
+            .map_err(|err| format!("sqlite delete older failed: {err}"))
+        })
+        .await
+    }
+
+    async fn with_db<T, F>(&self, work: F) -> Result<T, String>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Connection) -> Result<T, String> + Send + 'static,
+    {
+        let conn = Arc::clone(&self.conn);
+        tokio::task::spawn_blocking(move || {
+            let mut guard = conn.lock().unwrap_or_else(|e| e.into_inner());
+            let db = guard.as_mut().ok_or_else(|| "store is closed".to_string())?;
+            work(db)
         })
         .await
         .map_err(|err| format!("store worker task failed: {err}"))?

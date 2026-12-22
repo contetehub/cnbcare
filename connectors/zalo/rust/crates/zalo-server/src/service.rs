@@ -17,10 +17,11 @@ use zalo_bridge_api::{
     ParsedPersonalInbound, ZaloBridgeError,
 };
 use zalo_channels::{
-    channel_name, ArchiveFn, BridgeGetterFn, Channel, HeardFn, ObserveFn, ReceiveFn,
-    SecretLoaderFn, ZaloBotChannel, ZaloBotChannelConfig, ZaloPersonalChannel,
-    ZaloPersonalChannelConfig, DEFAULT_BACKOFF_S, ECHO_WAIT_S,
+    channel_name, ArchiveFn, BridgeGetterFn, Channel, HeardFn, OaAcceptFn, OaHandover, OaSeenFn,
+    ObserveFn, ReceiveFn, SecretLoaderFn, ZaloBotChannel, ZaloBotChannelConfig, ZaloOaChannel, ZaloOaChannelConfig,
+    ZaloPersonalChannel, ZaloPersonalChannelConfig, DEFAULT_BACKOFF_S, ECHO_WAIT_S,
 };
+use zalo_oa_api::{OaStoredCredentials, PersistCredentialsFn};
 use zalo_crypto_store::{Config, Seal, Store, MAX_VALUE_BYTES};
 use zalo_domain::{
     keeps_chat, should_respond, to_observed, AccountConfig, ChannelKind, GroupOut, InboundMessage,
@@ -264,6 +265,8 @@ impl GroupHistoryEntry {
 
 pub const LUAT_KENH_BOT: &str = "Bạn đang trả lời qua TÀI KHOẢN BOT của Zalo. Kênh này chỉ hiện chữ thường (không in đậm, không tiêu đề) và mỗi tin tối đa 2000 ký tự. Kênh này KHÔNG gửi được file, tài liệu, ảnh tự tạo, video, không thả được cảm xúc, không tag được ai trong nhóm và không xem được thành viên nhóm - đó là giới hạn của nền tảng Zalo, KHÔNG phải bạn bị lỗi. Ai nhờ mấy việc đó thì nói thẳng là tài khoản bot không làm được.";
 
+pub const LUAT_KENH_OA: &str = "Bạn đang trả lời qua ZALO OFFICIAL ACCOUNT (OA v3). Hỗ trợ chat 1:1, tối đa 2000 ký tự chữ thường và gửi ảnh/tệp OpenAPI v3; không hỗ trợ nhóm chat hay thả cảm xúc.";
+
 pub fn is_locked_out(state: Option<&str>) -> bool {
     state.is_some_and(|s| LOCKED_OUT.contains(&s))
 }
@@ -338,6 +341,7 @@ impl ZaloService {
     ) -> Result<Self, String> {
         std::fs::create_dir_all(&config.data_dir)
             .map_err(|err| format!("failed to create data_dir: {err}"))?;
+        let _ = std::fs::create_dir_all(&config.shared_media_dir);
 
         let store = AccountStore::new(raw_store.clone(), seal);
         let contacts = ContactBook::new(raw_store.clone());
@@ -388,6 +392,10 @@ impl ZaloService {
 
         let _ = weak_holder.set(Arc::downgrade(&inner));
         Ok(Self { inner })
+    }
+
+    pub fn config(&self) -> &Config {
+        &self.inner.config
     }
 
     pub fn store(&self) -> &AccountStore {
@@ -541,7 +549,14 @@ impl ZaloService {
 
             for (account_id, run) in existing_channels {
                 let account = accounts.get(&account_id);
-                let wanted = self.wanted(account).await;
+                let wanted = match self.wanted(account).await {
+                    Ok(wanted) => wanted,
+                    Err(err) => {
+                        // Unknown is not unwanted: the channel may hold tokens not stored yet.
+                        warn!("Zalo account {} was not checked ({})", account_id, err);
+                        continue;
+                    }
+                };
                 let unchanged = wanted
                     .as_ref()
                     .is_some_and(|(_, digest)| digest == &run.digest);
@@ -561,8 +576,12 @@ impl ZaloService {
                 if already_present {
                     continue;
                 }
-                if let Some((secret, digest)) = self.wanted(Some(account)).await {
-                    self.create_channel(account.clone(), secret, digest);
+                match self.wanted(Some(account)).await {
+                    Ok(Some((secret, digest))) => {
+                        self.create_channel(account.clone(), secret, digest);
+                    }
+                    Ok(None) => {}
+                    Err(err) => warn!("Zalo account {} was not checked ({})", account_id, err),
                 }
             }
         }
@@ -613,6 +632,27 @@ impl ZaloService {
         guard
             .get(account_id)
             .and_then(|run| run.channel.as_personal().cloned())
+    }
+
+    pub fn oa_channel(&self, account_id: &str) -> Option<Arc<ZaloOaChannel>> {
+        let guard = self.inner.channels.read().unwrap_or_else(|e| e.into_inner());
+        guard
+            .get(account_id)
+            .and_then(|run| run.channel.as_oa().cloned())
+    }
+
+    pub fn channel_for_account(&self, account_id: &str) -> Option<Channel> {
+        let guard = self.inner.channels.read().unwrap_or_else(|e| e.into_inner());
+        guard.get(account_id).map(|run| run.channel.clone())
+    }
+
+    pub fn start_error(&self, account_id: &str) -> Option<String> {
+        let entry = {
+            let guard = self.inner.channels.read().unwrap_or_else(|e| e.into_inner());
+            guard.get(account_id).cloned()
+        }?;
+        let status = entry.status.lock().unwrap_or_else(|e| e.into_inner());
+        status.error.clone()
     }
 
     pub fn personal_api(&self, account_id: &str) -> Option<BridgeAccountApi> {
@@ -681,6 +721,10 @@ impl ZaloService {
         while queue.len() > RECENT_EVENTS_MAX {
             queue.pop_back();
         }
+    }
+
+    pub fn record_oa_event(&self, account_id: &str, event: Value) {
+        self.push_recent_event(account_id, event);
     }
 
     pub async fn action_catalog(&self) -> Result<Value, ZaloBridgeError> {
@@ -823,6 +867,98 @@ impl ZaloService {
             "total": events.len(),
             "events": events,
         }))
+    }
+
+    pub async fn local_recent_events(
+        &self,
+        account_id: Option<&str>,
+        kind: Option<&str>,
+        limit: usize,
+    ) -> Value {
+        let limit = limit.clamp(1, RECENT_EVENTS_MAX);
+        let kind_filter = kind.map(str::trim).filter(|s| !s.is_empty());
+        let normalized_account = account_id
+            .map(str::trim)
+            .map(|raw| raw.strip_prefix("zalo-").unwrap_or(raw).trim())
+            .filter(|s| !s.is_empty());
+
+        let local_events: Vec<Value> = {
+            let guard = self
+                .inner
+                .recent_events
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            match normalized_account {
+                Some(acc_id) => guard
+                    .get(acc_id)
+                    .map(|queue| {
+                        queue
+                            .iter()
+                            .filter(|ev| match kind_filter {
+                                Some(expected) => event_kind(ev) == expected,
+                                None => true,
+                            })
+                            .cloned()
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                None => guard
+                    .values()
+                    .flat_map(|queue| queue.iter())
+                    .filter(|ev| match kind_filter {
+                        Some(expected) => event_kind(ev) == expected,
+                        None => true,
+                    })
+                    .cloned()
+                    .collect(),
+            }
+        };
+
+        let mut bridge_events: Vec<Value> = Vec::new();
+        let personal_apis: Vec<(String, BridgeAccountApi)> = match normalized_account {
+            Some(acc_id) => self
+                .personal_api(acc_id)
+                .map(|api| vec![(acc_id.to_string(), api)])
+                .unwrap_or_default(),
+            None => {
+                let mut apis: Vec<(String, BridgeAccountApi)> = {
+                    let guard = self.inner.channels.read().unwrap_or_else(|e| e.into_inner());
+                    guard
+                        .iter()
+                        .filter_map(|(id, run)| {
+                            let personal = run.channel.as_personal()?;
+                            if personal.account().channel != ChannelKind::ZaloPersonal {
+                                return None;
+                            }
+                            let api = personal.api()?;
+                            Some((id.clone(), api))
+                        })
+                        .collect()
+                };
+                apis.sort_by(|a, b| a.0.cmp(&b.0));
+                apis
+            }
+        };
+
+        for (acc_id, api) in personal_apis {
+            match api.get_recent_events(kind_filter, limit).await {
+                Ok(items) => bridge_events.extend(items),
+                Err(err) => {
+                    debug!(
+                        "personal account {}: get_recent_events failed ({}: {}), falling back to local buffer",
+                        acc_id, err.kind, err.message
+                    );
+                }
+            }
+        }
+
+        let events = merge_recent_events(bridge_events, local_events, kind_filter, limit);
+        json!({
+            "ok": true,
+            "account_id": normalized_account,
+            "total": events.len(),
+            "events": events,
+        })
     }
 
     pub fn account_meta(&self, account_id: &str) -> (String, bool) {
@@ -1062,27 +1198,36 @@ impl ZaloService {
             .await;
     }
 
-    async fn wanted(&self, account: Option<&AccountConfig>) -> Option<(String, String)> {
-        let account = account?;
-        if !account.enabled || account.channel == ChannelKind::ZaloOa {
-            return None;
-        }
+    /// The credential and digest of an account that should run; `Err` when the store cannot tell.
+    async fn wanted(
+        &self,
+        account: Option<&AccountConfig>,
+    ) -> Result<Option<(String, String)>, String> {
+        let Some(account) = account.filter(|a| a.enabled) else {
+            return Ok(None);
+        };
         if account.channel == ChannelKind::ZaloPersonal {
             let locked = {
                 let guard = self.inner.states.read().unwrap_or_else(|e| e.into_inner());
                 is_locked_out(guard.get(&account.id).map(String::as_str))
             };
             if self.inner.bridge.client().is_none() || locked {
-                return None;
+                return Ok(None);
             }
         }
-        let secret = self.inner.store.secret(&account.id).await.ok().flatten()?;
-        let digest = if account.channel == ChannelKind::ZaloPersonal {
-            format!("{}:{}", self.inner.bridge.generation(), secret_digest(&secret))
-        } else {
-            secret_digest(&secret)
+        let Some(secret) = self.inner.store.secret(&account.id).await? else {
+            return Ok(None);
         };
-        Some((secret, digest))
+        let digest = match account.channel {
+            ChannelKind::ZaloPersonal => {
+                format!("{}:{}", self.inner.bridge.generation(), secret_digest(&secret))
+            }
+            ChannelKind::ZaloOa => zalo_oa_api::OaStoredCredentials::from_secret_json(&secret)
+                .map(|c| c.identity_digest())
+                .unwrap_or_else(|_| secret_digest(&secret)),
+            ChannelKind::ZaloBot => secret_digest(&secret),
+        };
+        Ok(Some((secret, digest)))
     }
 
     fn create_channel(&self, account: AccountConfig, secret: String, digest: String) {
@@ -1104,63 +1249,150 @@ impl ZaloService {
             })
         });
 
-        let channel = if account.channel == ChannelKind::ZaloBot {
-            let webhook_url = if self.inner.config.public_url.is_empty() {
-                None
-            } else {
-                Some(format!(
-                    "{}{HOOK_PREFIX}/bot/{}",
-                    self.inner.config.public_url, account.id
-                ))
-            };
-            let cfg = ZaloBotChannelConfig {
-                account,
-                token: secret,
-                api_base: None,
-                client_factory: None,
-                webhook_url,
-                poll_timeout_s: self.inner.config.poll_timeout_s,
-                backoff_s: DEFAULT_BACKOFF_S,
-                heard: Some(heard_cb),
-                observe: Some(observe_cb),
-            };
-            Channel::Bot(Arc::new(ZaloBotChannel::new(cfg)))
-        } else {
-            let bridge_for_getter = Arc::clone(&self.inner.bridge);
-            let bridge_getter: BridgeGetterFn = Arc::new(move || bridge_for_getter.client());
+        let channel = match account.channel {
+            ChannelKind::ZaloBot => {
+                let webhook_url = if self.inner.config.public_url.is_empty() {
+                    None
+                } else {
+                    Some(format!(
+                        "{}{HOOK_PREFIX}/bot/{}",
+                        self.inner.config.public_url, account.id
+                    ))
+                };
+                let cfg = ZaloBotChannelConfig {
+                    account,
+                    token: secret,
+                    api_base: None,
+                    client_factory: None,
+                    webhook_url,
+                    poll_timeout_s: self.inner.config.poll_timeout_s,
+                    backoff_s: DEFAULT_BACKOFF_S,
+                    heard: Some(heard_cb),
+                    observe: Some(observe_cb),
+                };
+                Channel::Bot(Arc::new(ZaloBotChannel::new(cfg)))
+            }
+            ChannelKind::ZaloOa => {
+                let credentials = match OaStoredCredentials::from_secret_json(&secret) {
+                    Ok(creds) => creds,
+                    Err(err) => {
+                        warn!(
+                            "Zalo OA account {} has invalid stored credentials ({})",
+                            account_id, err
+                        );
+                        return;
+                    }
+                };
 
-            let store_for_loader = self.inner.store.clone();
-            let secret_loader: SecretLoaderFn = Arc::new(move |acc_id: String| {
-                let store = store_for_loader.clone();
-                Box::pin(async move { store.secret(&acc_id).await.ok().flatten() })
-            });
+                let identity = credentials.identity_digest();
+                let store_for_persist = self.inner.store.clone();
+                let acc_id_for_persist = account_id.clone();
+                let persist_credentials: PersistCredentialsFn =
+                    Arc::new(move |creds: OaStoredCredentials| {
+                        let store = store_for_persist.clone();
+                        let acc_id = acc_id_for_persist.clone();
+                        let identity = identity.clone();
+                        Box::pin(async move {
+                            let serialized = serde_json::to_string(&creds).map_err(|err| {
+                                format!("failed to serialize OA credentials: {err}")
+                            })?;
+                            // A late save never replaces keys entered meanwhile.
+                            let renewed = store
+                                .renew_secret(&acc_id, &serialized, |stored| {
+                                    OaStoredCredentials::from_secret_json(stored)
+                                        .is_ok_and(|c| c.identity_digest() == identity)
+                                })
+                                .await?;
+                            if !renewed {
+                                info!(
+                                    "Zalo OA account {}: refreshed tokens not stored, its keys were replaced or removed",
+                                    acc_id
+                                );
+                            }
+                            Ok(())
+                        })
+                    });
 
-            let media_for_archive = self.inner.media.clone();
-            let archive_cb: ArchiveFn = Arc::new(move |msg: ZaloInbound| {
-                let media = media_for_archive.clone();
-                Box::pin(async move {
-                    let _ = media.ingest_from_message(&msg).await;
-                })
-            });
+                let media_for_archive = self.inner.media.clone();
+                let archive_cb: ArchiveFn = Arc::new(move |msg: ZaloInbound| {
+                    let media = media_for_archive.clone();
+                    Box::pin(async move {
+                        let _ = media.ingest_from_message(&msg).await;
+                    })
+                });
 
-            let cfg = ZaloPersonalChannelConfig {
-                account,
-                bridge_getter,
-                secret_loader,
-                rich_text: self.inner.config.rich_text,
-                generation: self.inner.bridge.generation(),
-                heard: Some(heard_cb),
-                observe: Some(observe_cb),
-                archive: Some(archive_cb),
-                echo_wait_s: ECHO_WAIT_S,
-            };
-            let personal = ZaloPersonalChannel::new(cfg);
-            let agent_typing = self.inner.agent.clone();
-            let ch_name = personal.name().to_string();
-            personal.on_typing(Arc::new(move |conversation_id: String| {
-                agent_typing.typing(&ch_name, &conversation_id);
-            }));
-            Channel::Personal(Arc::new(personal))
+                let agent_seen = self.inner.agent.clone();
+                let seen: OaSeenFn = Arc::new(move |account_id, message_id| {
+                    let agent = agent_seen.clone();
+                    Box::pin(async move { agent.oa_seen(&account_id, &message_id).await })
+                });
+                let agent_accept = self.inner.agent.clone();
+                let accept: OaAcceptFn = Arc::new(move |message: OaHandover| {
+                    let agent = agent_accept.clone();
+                    Box::pin(async move {
+                        agent
+                            .accept_oa(
+                                &message.account_id,
+                                &message.message_id,
+                                message.observed,
+                                message.inbound,
+                            )
+                            .await
+                    })
+                });
+
+                let cfg = ZaloOaChannelConfig {
+                    account,
+                    credentials,
+                    persist_credentials,
+                    shared_media_dir: self.inner.config.shared_media_dir.clone(),
+                    inbound_media_max_bytes: self.inner.config.inbound_media_max_bytes as usize,
+                    oauth_url: None,
+                    api_base: None,
+                    heard: Some(heard_cb),
+                    seen,
+                    accept,
+                    archive: Some(archive_cb),
+                };
+                Channel::Oa(Arc::new(ZaloOaChannel::new(cfg)))
+            }
+            ChannelKind::ZaloPersonal => {
+                let bridge_for_getter = Arc::clone(&self.inner.bridge);
+                let bridge_getter: BridgeGetterFn = Arc::new(move || bridge_for_getter.client());
+
+                let store_for_loader = self.inner.store.clone();
+                let secret_loader: SecretLoaderFn = Arc::new(move |acc_id: String| {
+                    let store = store_for_loader.clone();
+                    Box::pin(async move { store.secret(&acc_id).await.ok().flatten() })
+                });
+
+                let media_for_archive = self.inner.media.clone();
+                let archive_cb: ArchiveFn = Arc::new(move |msg: ZaloInbound| {
+                    let media = media_for_archive.clone();
+                    Box::pin(async move {
+                        let _ = media.ingest_from_message(&msg).await;
+                    })
+                });
+
+                let cfg = ZaloPersonalChannelConfig {
+                    account,
+                    bridge_getter,
+                    secret_loader,
+                    rich_text: self.inner.config.rich_text,
+                    generation: self.inner.bridge.generation(),
+                    heard: Some(heard_cb),
+                    observe: Some(observe_cb),
+                    archive: Some(archive_cb),
+                    echo_wait_s: ECHO_WAIT_S,
+                };
+                let personal = ZaloPersonalChannel::new(cfg);
+                let agent_typing = self.inner.agent.clone();
+                let ch_name = personal.name().to_string();
+                personal.on_typing(Arc::new(move |conversation_id: String| {
+                    agent_typing.typing(&ch_name, &conversation_id);
+                }));
+                Channel::Personal(Arc::new(personal))
+            }
         };
 
         let ch_name = channel.name().to_string();
@@ -1175,17 +1407,18 @@ impl ZaloService {
 
     fn announce(&self, channel: &Channel) {
         let account = channel.account();
-        let rules = if account.channel == ChannelKind::ZaloBot {
-            LUAT_KENH_BOT
-        } else {
-            ""
+        let rules = match account.channel {
+            ChannelKind::ZaloBot => LUAT_KENH_BOT,
+            ChannelKind::ZaloOa => LUAT_KENH_OA,
+            ChannelKind::ZaloPersonal => "",
         };
         self.inner.agent.set_channel(
             channel.name(),
             rules,
             &account.disabled_tools,
             channel.capabilities().markdown,
-            account.channel == ChannelKind::ZaloPersonal,
+            // QR accounts and OAs stay silent until the administrator gives them a role (L4).
+            account.channel != ChannelKind::ZaloBot,
         );
     }
 
@@ -1204,7 +1437,8 @@ impl ZaloService {
             let guard = run.status.lock().unwrap_or_else(|e| e.into_inner());
             guard.started
         };
-        if was_started {
+        // An OA channel that never started may still hold refreshed tokens to store.
+        if was_started || matches!(run.channel, Channel::Oa(_)) {
             if tokio::time::timeout(Duration::from_secs(START_TIMEOUT_S), run.channel.stop())
                 .await
                 .is_err()
@@ -1323,8 +1557,22 @@ impl ZaloService {
 
     async fn keep_in_sync(&self) {
         loop {
+            self.save_unsaved_oa_tokens().await;
             self.sync().await;
             tokio::time::sleep(Duration::from_secs(SYNC_EVERY_S)).await;
+        }
+    }
+
+    async fn save_unsaved_oa_tokens(&self) {
+        let channels: Vec<Arc<ZaloOaChannel>> = {
+            let guard = self.inner.channels.read().unwrap_or_else(|e| e.into_inner());
+            guard
+                .values()
+                .filter_map(|run| run.channel.as_oa().cloned())
+                .collect()
+        };
+        for channel in channels {
+            channel.save_unsaved_tokens().await;
         }
     }
 
@@ -1835,6 +2083,7 @@ fn event_kind(event: &Value) -> &str {
             obj.get("kind")
                 .or_else(|| obj.get("event_kind"))
                 .or_else(|| obj.get("type"))
+                .or_else(|| obj.get("event_name"))
                 .and_then(Value::as_str)
         })
         .map(str::trim)
@@ -1844,7 +2093,13 @@ fn event_kind(event: &Value) -> &str {
 fn event_ts_ms(event: &Value) -> i64 {
     event
         .as_object()
-        .and_then(|obj| parse_ts_ms(obj.get("ts_ms").or_else(|| obj.get("ts"))))
+        .and_then(|obj| {
+            parse_ts_ms(
+                obj.get("ts_ms")
+                    .or_else(|| obj.get("ts"))
+                    .or_else(|| obj.get("timestamp")),
+            )
+        })
         .unwrap_or(0)
 }
 

@@ -5,6 +5,8 @@
  * process, so it has its own small set of variables (see README, "Protocol").
  */
 
+import path from "node:path";
+
 export type BridgeConfig = {
   /** Mặc định TẮT trong code. Tắt = mọi route trừ GET /health trả 503, zca-js không bao giờ được tạo. */
   enabled: boolean;
@@ -20,6 +22,8 @@ export type BridgeConfig = {
   maxSendsPerMinutePerAccount: number;
   blockAfterRejectedSends: number;
   logLevel: string;
+  /** Thư mục gốc cho phép đọc tệp đính kèm theo `file_path` (zero-Base64). */
+  sharedMediaDir: string;
 };
 
 export class ConfigError extends Error {
@@ -98,6 +102,13 @@ export function loadConfig(env: Env): BridgeConfig {
     "",
   );
   assertValidUrl("CONTETE_API_BASE_URL", apiBaseUrl);
+  const defaultSharedMediaDir = path.resolve(
+    readString(env, "ZALO_DATA_DIR", "./data"),
+    "shared_media",
+  );
+  const sharedMediaDir = path.resolve(
+    readString(env, "ZALO_SHARED_MEDIA_DIR", defaultSharedMediaDir),
+  );
 
   return {
     enabled,
@@ -118,5 +129,6 @@ export function loadConfig(env: Env): BridgeConfig {
     ),
     blockAfterRejectedSends: readPositiveInt(env, "ZALO_BRIDGE_BLOCK_AFTER_REJECTED_SENDS", 5),
     logLevel: readString(env, "ZALO_BRIDGE_LOG_LEVEL", "info"),
+    sharedMediaDir,
   };
 }

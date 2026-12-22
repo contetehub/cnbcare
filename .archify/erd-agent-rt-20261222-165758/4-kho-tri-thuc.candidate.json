@@ -1,0 +1,764 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "Schema agent_rt (4/4): hội thoại, kịch bản và kho tri thức",
+    "locale": "vi",
+    "output": ".archify/erd-agent-rt-20261222-165758/4-kho-tri-thuc.html",
+    "quality_profile": "standard"
+  },
+  "layout": {
+    "mode": "grid"
+  },
+  "entities": [
+    {
+      "id": "cv_conversation",
+      "label": "cv_conversation",
+      "tag": "hội thoại",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": [
+            "pk",
+            "uk"
+          ]
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": [
+            "pk",
+            "uk"
+          ]
+        },
+        {
+          "name": "id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "channel",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "external_id",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "is_group",
+          "type": "boolean"
+        },
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "excluded",
+          "type": "boolean"
+        },
+        {
+          "name": "message_count",
+          "type": "integer"
+        },
+        {
+          "name": "first_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "last_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "cut_upto",
+          "type": "bigint"
+        }
+      ]
+    },
+    {
+      "id": "cv_message",
+      "label": "cv_message",
+      "tag": "hội thoại",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": [
+            "pk",
+            "fk",
+            "uk"
+          ],
+          "references": "cv_conversation.tenant_id"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": [
+            "pk",
+            "fk",
+            "uk"
+          ],
+          "references": "cv_conversation.agent"
+        },
+        {
+          "name": "seq",
+          "type": "bigint identity",
+          "key": "pk"
+        },
+        {
+          "name": "conversation_id",
+          "type": "text",
+          "key": [
+            "fk",
+            "uk"
+          ],
+          "references": "cv_conversation.id"
+        },
+        {
+          "name": "external_id",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "sender_id",
+          "type": "text"
+        },
+        {
+          "name": "sender_name",
+          "type": "text"
+        },
+        {
+          "name": "role",
+          "type": "text"
+        },
+        {
+          "name": "origin",
+          "type": "text"
+        },
+        {
+          "name": "at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "answered",
+          "type": "boolean"
+        },
+        {
+          "name": "meta",
+          "type": "jsonb"
+        }
+      ]
+    },
+    {
+      "id": "cv_episode",
+      "label": "cv_episode",
+      "tag": "kịch bản",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "channel",
+          "type": "text"
+        },
+        {
+          "name": "plugin",
+          "type": "text"
+        },
+        {
+          "name": "conversation_id",
+          "type": "text"
+        },
+        {
+          "name": "started_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "ended_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "first_seq",
+          "type": "bigint"
+        },
+        {
+          "name": "last_seq",
+          "type": "bigint"
+        },
+        {
+          "name": "ask",
+          "type": "text"
+        },
+        {
+          "name": "transcript",
+          "type": "jsonb"
+        },
+        {
+          "name": "fingerprint",
+          "type": "text"
+        },
+        {
+          "name": "terms",
+          "type": "tsvector"
+        },
+        {
+          "name": "repeats",
+          "type": "integer"
+        },
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "cv_episode_vector",
+      "label": "cv_episode_vector",
+      "tag": "kịch bản",
+      "row": 1,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "cv_episode.tenant_id"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "cv_episode.agent"
+        },
+        {
+          "name": "space",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "episode_id",
+          "type": "text",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "cv_episode.id"
+        },
+        {
+          "name": "vector",
+          "type": "vector"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "kb_source",
+      "label": "kb_source",
+      "tag": "kho tri thức",
+      "row": 0,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "doc_code",
+          "type": "text"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "format",
+          "type": "text"
+        },
+        {
+          "name": "size",
+          "type": "integer"
+        },
+        {
+          "name": "services",
+          "type": "text[]"
+        },
+        {
+          "name": "processing",
+          "type": "text"
+        },
+        {
+          "name": "progress",
+          "type": "jsonb"
+        },
+        {
+          "name": "error",
+          "type": "text"
+        },
+        {
+          "name": "lifecycle",
+          "type": "text"
+        },
+        {
+          "name": "version",
+          "type": "text"
+        },
+        {
+          "name": "effective_from",
+          "type": "date"
+        },
+        {
+          "name": "effective_to",
+          "type": "date"
+        },
+        {
+          "name": "approved",
+          "type": "boolean"
+        },
+        {
+          "name": "approved_by",
+          "type": "text"
+        },
+        {
+          "name": "approved_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "chunk_count",
+          "type": "integer"
+        },
+        {
+          "name": "note",
+          "type": "text"
+        },
+        {
+          "name": "markdown",
+          "type": "text"
+        },
+        {
+          "name": "content_hash",
+          "type": "text"
+        },
+        {
+          "name": "supersedes",
+          "type": "text"
+        },
+        {
+          "name": "created_by",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "kb_event",
+      "label": "kb_event",
+      "tag": "kho tri thức",
+      "row": 1,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "source_id",
+          "type": "text"
+        },
+        {
+          "name": "at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "by_whom",
+          "type": "text"
+        },
+        {
+          "name": "note",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "kb_chunk",
+      "label": "kb_chunk",
+      "tag": "kho tri thức",
+      "row": 0,
+      "col": 3,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "kb_source.tenant_id"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "kb_source.agent"
+        },
+        {
+          "name": "id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "source_id",
+          "type": "text",
+          "key": "fk",
+          "references": "kb_source.id"
+        },
+        {
+          "name": "ordinal",
+          "type": "integer"
+        },
+        {
+          "name": "path",
+          "type": "text"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "chars",
+          "type": "integer"
+        },
+        {
+          "name": "services",
+          "type": "text[]"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "terms",
+          "type": "tsvector"
+        },
+        {
+          "name": "embed_text",
+          "type": "text"
+        },
+        {
+          "name": "embed_hash",
+          "type": "text"
+        },
+        {
+          "name": "terms_len",
+          "type": "integer"
+        },
+        {
+          "name": "term_counts",
+          "type": "jsonb"
+        }
+      ]
+    },
+    {
+      "id": "kb_embedding",
+      "label": "kb_embedding",
+      "tag": "kho tri thức",
+      "row": 1,
+      "col": 3,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "space",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "text_hash",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "vector",
+          "type": "vector"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "kb_service",
+      "label": "kb_service",
+      "tag": "kho tri thức",
+      "row": 0,
+      "col": 4,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": [
+            "pk",
+            "uk"
+          ]
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": [
+            "pk",
+            "uk"
+          ]
+        },
+        {
+          "name": "id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "code",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "aliases",
+          "type": "text[]"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "branches",
+          "type": "text[]"
+        },
+        {
+          "name": "enabled",
+          "type": "boolean"
+        }
+      ]
+    },
+    {
+      "id": "kb_gap",
+      "label": "kb_gap",
+      "tag": "kho tri thức",
+      "row": 1,
+      "col": 4,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": [
+            "pk",
+            "uk"
+          ]
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": [
+            "pk",
+            "uk"
+          ]
+        },
+        {
+          "name": "id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "folded",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "question",
+          "type": "text"
+        },
+        {
+          "name": "count",
+          "type": "integer"
+        },
+        {
+          "name": "channel",
+          "type": "text"
+        },
+        {
+          "name": "last_asked_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "state",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "cvmessage-conversation",
+      "from": "cv_message",
+      "to": "cv_conversation",
+      "label": "FK, xóa theo",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "episode-conversation",
+      "from": "cv_episode",
+      "to": "cv_conversation",
+      "label": "conversation_id",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "identifying": false,
+      "variant": "dashed"
+    },
+    {
+      "id": "episodevector-episode",
+      "from": "cv_episode_vector",
+      "to": "cv_episode",
+      "label": "FK, xóa theo",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "chunk-source",
+      "from": "kb_chunk",
+      "to": "kb_source",
+      "label": "FK, xóa theo",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "event-source",
+      "from": "kb_event",
+      "to": "kb_source",
+      "label": "source_id",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "identifying": false,
+      "variant": "dashed"
+    },
+    {
+      "id": "chunk-embedding",
+      "from": "kb_chunk",
+      "to": "kb_embedding",
+      "label": "embed_hash",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "identifying": false,
+      "variant": "dashed",
+      "toOptional": true
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Cách đọc",
+      "items": [
+        "Nét liền là FK thật (ON DELETE CASCADE); nét đứt chỉ khớp theo giá trị, DB không ràng buộc",
+        "kb_embedding khóa theo nội dung chữ, nên cắt lại tài liệu không mất vector"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Nguồn",
+      "items": [
+        "Bản làm việc chưa commit trên nhánh feat/nhan-su-ao-plugin (gốc df7590bb); đọc từ mã, chưa đối chiếu với DB đang chạy",
+        "backend/apps/agent/plugins: conversations/migrations/0001, knowledge/migrations/0001 và 0002 (đã bỏ cột audience)"
+      ]
+    }
+  ]
+}

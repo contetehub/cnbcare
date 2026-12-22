@@ -1,0 +1,356 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Bản thể theo liên hệ: từ tin Zalo tới câu trả lời được gửi, giữ nháp hay dừng",
+    "locale": "vi",
+    "quality_profile": "showcase",
+    "output": ".archify/workflow-ban-the-luong-tra-loi-20261222-171500/ban-the-luong-tra-loi.html",
+    "legend": {
+      "entries": {
+        "frontend": {
+          "label": "Giao diện"
+        },
+        "backend": {
+          "label": "Mã và nhân sự"
+        },
+        "security": {
+          "label": "Bước kiểm"
+        },
+        "messagebus": {
+          "label": "Dừng"
+        },
+        "database": {
+          "label": "Kho ghi"
+        },
+        "external": {
+          "label": "Bên ngoài"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "conf",
+      "label": "Quản trị viên đặt"
+    },
+    {
+      "id": "in",
+      "label": "Cửa vào kênh"
+    },
+    {
+      "id": "turn",
+      "label": "Nhân sự và lượt chạy"
+    },
+    {
+      "id": "send",
+      "label": "Gửi câu trả lời"
+    },
+    {
+      "id": "draft",
+      "label": "Nháp bản thể"
+    }
+  ],
+  "phases": [
+    {
+      "id": "p_in",
+      "label": "Vào kênh, chọn nhân sự",
+      "fromCol": 0,
+      "toCol": 1
+    },
+    {
+      "id": "p_turn",
+      "label": "Bớt công cụ, trả lời",
+      "fromCol": 2,
+      "toCol": 3,
+      "variant": "security"
+    },
+    {
+      "id": "p_out",
+      "label": "Kiểm lại và gửi",
+      "fromCol": 4,
+      "toCol": 5,
+      "variant": "emphasis"
+    }
+  ],
+  "mainPath": [
+    "z_in",
+    "z_mode",
+    "t_role",
+    "t_facet",
+    "t_reply",
+    "s_eval",
+    "s_check",
+    "s_zalo"
+  ],
+  "nodes": [
+    {
+      "id": "c_role",
+      "lane": "conf",
+      "col": 1,
+      "type": "frontend",
+      "label": "Ô Vai",
+      "sublabel": "thẻ tài khoản Zalo",
+      "tag": "QR và OA",
+      "explanation": "connectors/zalo/ui/src/pages/account-role.tsx dòng 55: ô Vai hiện với mọi tài khoản trừ Zalo Bot, nên OA cũng gán vai được. Chưa gán thì thẻ ghi rõ tài khoản đang im lặng (dòng 81–86)."
+    },
+    {
+      "id": "c_persona",
+      "lane": "conf",
+      "col": 3,
+      "type": "frontend",
+      "label": "Trang Bản thể",
+      "sublabel": "liên hệ, nhóm quan hệ",
+      "tag": "mặc định chưa đặt",
+      "explanation": "plugins/skills/ui/src/pages/personas.tsx, lưu qua plugin-skills/src/routes.rs dòng 569–622 (liên hệ) và 730–820 (nhóm). Chỉ có hiệu lực khi có người đã đặt liên hệ đó hoặc đã sửa chính sách của nhóm (persona_policy.rs dòng 54–69 và 180–186). Chọn nhóm mà không khóa vai, các ô khác để mặc định, thì chưa có hiệu lực."
+    },
+    {
+      "id": "z_in",
+      "lane": "in",
+      "col": 0,
+      "type": "external",
+      "label": "Tin tới zalo-<id>",
+      "sublabel": "Zalo QR hoặc Zalo OA",
+      "tag": "POST đã ký",
+      "explanation": "Kênh tên zalo-<mã tài khoản> (connectors/zalo/rust/crates/zalo-channels/src/lib.rs dòng 53–55). Khi đăng ký, zalo-server/src/service.rs dòng 1363–1370 đặt require_role = true cho mọi loại trừ Zalo Bot, nên OA theo cùng luật với quét QR."
+    },
+    {
+      "id": "z_mode",
+      "lane": "in",
+      "col": 1,
+      "type": "security",
+      "label": "Cổng gán vai",
+      "sublabel": "channel_mode",
+      "tag": "trước model",
+      "explanation": "connectors/routes.rs dòng 514–525, tính ở assignments.rs dòng 264–291. Customers: nhận. OwnersOnly: chỉ nhận tin riêng của chủ. Silent (chưa gán vai): bỏ tin. Chưa sẵn sàng: trả 503 để connector gửi lại. Tin riêng của chủ chuyển sang kênh ops-<kênh>, nơi bản thể không áp."
+    },
+    {
+      "id": "t_role",
+      "lane": "turn",
+      "col": 1,
+      "type": "backend",
+      "label": "Chọn nhân sự",
+      "sublabel": "RoleTable::pick",
+      "tag": "theo kênh, do mã",
+      "explanation": "agent-proto/src/roles.rs dòng 258 trở đi: tiền tố kênh dài nhất thắng, không khớp thì lấy mặc định của làn; gọi ở runtime-dispatch/src/live.rs dòng 88. Khách trên zalo-<id> ra Lễ tân. Nhân sự mang theo danh sách công cụ của nó. Bản thể không tham gia bước này."
+    },
+    {
+      "id": "t_facet",
+      "lane": "turn",
+      "col": 2,
+      "type": "security",
+      "label": "Bớt công cụ",
+      "sublabel": "resolve_turn",
+      "tag": "chỉ bớt, không thêm",
+      "explanation": "core-loop/src/run_turn.rs dòng 230–255: lõi hỏi cổng PersonaPolicyPort rồi chỉ lọc bớt danh sách của vai. Tên công cụ phải bớt do plugin skills điền (persona_policy.rs dòng 210–225). Chưa cấu hình hoặc kênh nội bộ: quyết định mặc định, không bớt gì (dòng 160–186)."
+    },
+    {
+      "id": "t_reply",
+      "lane": "turn",
+      "col": 3,
+      "type": "backend",
+      "label": "Nhân sự trả lời",
+      "sublabel": "model viết câu chữ",
+      "tag": "khối bản thể nếu có",
+      "explanation": "plugin-skills/src/plugin.rs dòng 469–476: khối bản thể và khối vách ngăn chỉ được chèn khi đã cấu hình. Hook persona_memory_wall (persona_policy.rs dòng 469 trở đi) vẫn chặn lần gọi công cụ bị cấm."
+    },
+    {
+      "id": "s_eval",
+      "lane": "send",
+      "col": 3,
+      "type": "security",
+      "label": "Gửi hay giữ?",
+      "sublabel": "evaluate_outbound",
+      "tag": "Send · Hold",
+      "explanation": "runtime-dispatch/src/channel_hub.rs dòng 668–700: hỏi trước phần đầu tiên, chỉ với câu trả lời thành công, không phải tin chủ động, không phải kênh http hay cli. persona_policy.rs dòng 432–466: auto thì gửi; draft_all thì giữ; draft_sensitive thì giữ khi gặp từ khóa nhạy cảm."
+    },
+    {
+      "id": "s_check",
+      "lane": "send",
+      "col": 4,
+      "type": "security",
+      "label": "Kiểm vai lúc gửi",
+      "sublabel": "check_may_reply",
+      "tag": "cả hai đường",
+      "explanation": "connectors/channel.rs dòng 236–246, gọi trong send ở dòng 337–340. Câu trả lời thường và nháp đã duyệt đều đi qua đây. Kênh mất vai thì lỗi vĩnh viễn, không gửi. Chưa sẵn sàng thì lỗi tạm, thử lại sau 3 giây. Câu trả lời của Lễ tân không qua SendGuard: nằm ngoài phạm vi L7 (d)."
+    },
+    {
+      "id": "s_zalo",
+      "lane": "send",
+      "col": 5,
+      "type": "external",
+      "label": "Connector gửi Zalo",
+      "sublabel": "POST /send",
+      "tag": "chống trùng",
+      "explanation": "connectors/channel.rs dòng 249–278 giao cho connector; mã giao tin cố định theo kênh, tin được trả lời và số phần (dòng 420–428). Connector nhận vào hàng đợi rồi mới gửi (zalo-server/src/callback.rs dòng 366–456)."
+    },
+    {
+      "id": "d_store",
+      "lane": "draft",
+      "col": 3,
+      "type": "database",
+      "label": "Nháp chờ duyệt",
+      "sublabel": "sk_persona_draft",
+      "tag": "pending",
+      "explanation": "persona_policy.rs dòng 363–408 lưu nháp; metadata và reply_to lấy từ agent_ingress (persona_store.rs dòng 269–293). Lượt gửi gốc đóng là skipped, ghi held_for_approval. Lưu nháp lỗi thì tin vẫn bị giữ, không gửi. Danh sách này tách khỏi nháp của phanh gửi tin."
+    },
+    {
+      "id": "d_review",
+      "lane": "draft",
+      "col": 4,
+      "type": "frontend",
+      "label": "Quản trị viên duyệt",
+      "sublabel": "sửa được câu chữ",
+      "tag": "một lần",
+      "explanation": "plugin-skills/src/routes.rs dòng 847–932: giành nháp trong một câu lệnh nên hai người cùng bấm chỉ một người gửi; gửi qua send_outbound (channel_hub.rs dòng 1147–1201). Gửi lỗi thì nháp trở lại trạng thái chờ duyệt (dòng 916)."
+    },
+    {
+      "id": "x_silent",
+      "lane": "in",
+      "col": 2,
+      "type": "messagebus",
+      "label": "Im lặng",
+      "sublabel": "chưa gán vai",
+      "tag": "không lưu tin",
+      "explanation": "connectors/routes.rs dòng 520–525: trả 200 với ingress_id null, tin không tới model."
+    },
+    {
+      "id": "x_dismiss",
+      "lane": "draft",
+      "col": 5,
+      "type": "messagebus",
+      "label": "Bỏ nháp",
+      "sublabel": "dismissed",
+      "tag": "không gửi",
+      "explanation": "plugin-skills/src/routes.rs dòng 941–970. Nháp không có hạn và nội dung không bị xóa sau khi xử lý."
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_in_mode",
+      "from": "z_in",
+      "to": "z_mode",
+      "label": "hợp lệ",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_mode_role",
+      "from": "z_mode",
+      "to": "t_role",
+      "label": "được nhận",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_role_facet",
+      "from": "t_role",
+      "to": "t_facet",
+      "label": "công cụ vai",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_facet_reply",
+      "from": "t_facet",
+      "to": "t_reply",
+      "label": "phần còn lại",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_reply_eval",
+      "from": "t_reply",
+      "to": "s_eval",
+      "label": "câu trả lời",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_eval_check",
+      "from": "s_eval",
+      "to": "s_check",
+      "label": "Send",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_check_zalo",
+      "from": "s_check",
+      "to": "s_zalo",
+      "label": "còn vai",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_role_mode",
+      "from": "c_role",
+      "to": "z_mode",
+      "label": "vai đã gán",
+      "role": "branch"
+    },
+    {
+      "id": "e_persona_facet",
+      "from": "c_persona",
+      "to": "t_facet",
+      "label": "nếu đã đặt",
+      "role": "branch"
+    },
+    {
+      "id": "e_mode_silent",
+      "from": "z_mode",
+      "to": "x_silent",
+      "label": "Silent",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "id": "e_eval_hold",
+      "from": "s_eval",
+      "to": "d_store",
+      "label": "Hold",
+      "role": "branch",
+      "variant": "security"
+    },
+    {
+      "id": "e_store_review",
+      "from": "d_store",
+      "to": "d_review",
+      "label": "xem",
+      "role": "branch"
+    },
+    {
+      "id": "e_review_check",
+      "from": "d_review",
+      "to": "s_check",
+      "label": "duyệt",
+      "role": "branch"
+    },
+    {
+      "id": "e_review_dismiss",
+      "from": "d_review",
+      "to": "x_dismiss",
+      "label": "bỏ qua",
+      "role": "error"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Khi chưa cấu hình bản thể",
+      "items": [
+        "Không chèn lời nhắc, không bớt công cụ, không giữ tin",
+        "Kênh http, cli, http-*, cli-*, ops-* không bao giờ áp bản thể"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Hai loại nháp tách nhau",
+      "items": [
+        "Nháp bản thể: câu trả lời khách bị giữ, bảng sk_persona_draft",
+        "Nháp phanh gửi tin: công cụ Zalo của Điều hành, qua SendGuard, không có trong sơ đồ này"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Nguồn",
+      "items": [
+        "Bản làm việc chưa commit trên nhánh feat/nhan-su-ao-plugin (gốc df7590bb); số dòng ghi trong phần giải thích của từng nút",
+        "connectors/ là backend/rust/crates/plugins-auth-conn/src/connectors/; các crate khác nằm trong backend/rust/crates/"
+      ]
+    }
+  ]
+}

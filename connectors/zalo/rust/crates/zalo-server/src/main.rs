@@ -1,10 +1,12 @@
 //! Zalo connector HTTP server and healthcheck CLI binary (`zalo-connector`).
 
 mod callback;
+mod internal;
 mod routes;
 mod service;
 
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use axum::extract::{DefaultBodyLimit, Request};
@@ -19,9 +21,11 @@ use tower_http::services::ServeDir;
 use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
 use zalo_crypto_store::{AgentLogins, Config, Seal, Store};
-use zalo_persistence::AgentClient;
+use zalo_domain::prune_shared_media;
+use zalo_persistence::{AgentClient, OutboxLimits};
 
 use crate::callback::{callback_router, Sender};
+use crate::internal::internal_routes;
 use crate::routes::{account_routes, hook_routes, require_admin_middleware};
 use crate::service::ZaloService;
 
@@ -57,9 +61,16 @@ async fn cache_control_middleware(request: Request, next: Next) -> Response {
     response
 }
 
-async fn prune_forever(sender: Sender) {
+async fn prune_forever(sender: Sender, agent: AgentClient, media_dir: PathBuf, keep: Duration) {
     loop {
         let _ = sender.prune().await;
+        agent.prune().await;
+        let dir = media_dir.clone();
+        match tokio::task::spawn_blocking(move || prune_shared_media(&dir, keep)).await {
+            Ok(0) => {}
+            Ok(count) => info!("{} old shared media files deleted", count),
+            Err(err) => warn!("shared media cleanup failed ({})", err),
+        }
         tokio::time::sleep(Duration::from_secs(PRUNE_EVERY_S)).await;
     }
 }
@@ -145,6 +156,11 @@ async fn main() {
         std::process::exit(2);
     }
 
+    if let Err(err) = std::fs::create_dir_all(&config.shared_media_dir) {
+        error!("cannot start: failed to create shared_media_dir: {}", err);
+        std::process::exit(2);
+    }
+
     let store = match Store::open(config.data_dir.join("zalo.db")) {
         Ok(s) => s,
         Err(err) => {
@@ -167,6 +183,10 @@ async fn main() {
         &config.callback_url,
         &config.connector_name,
         &config.connector_key,
+        OutboxLimits {
+            max_age_s: config.outbox_max_age_s,
+            max_rows: config.outbox_max_rows,
+        },
     );
 
     let service = match ZaloService::new(config.clone(), store.clone(), seal, agent.clone()) {
@@ -181,9 +201,15 @@ async fn main() {
     let logins = AgentLogins::new(&config.agent_url);
 
     if config.connector_key.is_empty() {
-        error!(
-            "CONNECTOR_KEY is not set: this service cannot talk to the agent (messages wait here)"
-        );
+        if config.headless || config.internal_secret.is_some() {
+            info!(
+                "CONNECTOR_KEY is not set: running in standalone/internal mode without agent callbacks"
+            );
+        } else {
+            error!(
+                "CONNECTOR_KEY is not set: this service cannot talk to the agent (messages are not kept for it)"
+            );
+        }
     }
 
     service.start();
@@ -201,42 +227,69 @@ async fn main() {
     });
     let prune_job = tokio::spawn({
         let sender = sender.clone();
+        let agent = agent.clone();
+        let media_dir = config.shared_media_dir.clone();
+        let keep = Duration::from_secs(config.shared_media_keep_s);
         async move {
-            prune_forever(sender).await;
+            prune_forever(sender, agent, media_dir, keep).await;
         }
     });
 
     let admin_plugin_routes = account_routes(service.clone()).layer(
         middleware::from_fn_with_state(logins.clone(), require_admin_middleware),
     );
-    let admin_ui_route = Router::new()
-        .route("/v1/admin/ui", get(admin_ui))
-        .layer(middleware::from_fn_with_state(
-            logins,
-            require_admin_middleware,
-        ));
 
     let mut app = Router::new()
-        .merge(callback_router(config.clone(), sender))
-        .merge(admin_ui_route)
+        .merge(callback_router(config.clone(), sender.clone()))
         .nest("/v1/plugins/zalo", admin_plugin_routes)
         .nest("/v1/hooks/zalo", hook_routes(service.clone()))
         .route("/ready", get(ready));
 
-    if config.ui_dir.is_dir() {
-        app = app.nest_service("/ui", ServeDir::new(&config.ui_dir));
-    } else {
-        warn!(
-            "the admin page is not built: {} is not a folder",
-            config.ui_dir.display()
+    if config.internal_secret.is_some() {
+        app = app.nest(
+            "/internal/v1",
+            internal_routes(config.clone(), service.clone(), sender.clone()),
         );
+        info!("internal API enabled at /internal/v1");
+        if !config.connector_key.is_empty() {
+            warn!(
+                "ZALO_INTERNAL_SECRET is set while an agent is connected: /internal/v1/send sends straight to Zalo, without the agent's role assignment"
+            );
+        }
+    }
+
+    if config.headless {
+        info!("ZALO_HEADLESS=true: admin UI disabled");
+    } else {
+        let admin_ui_route = Router::new()
+            .route("/v1/admin/ui", get(admin_ui))
+            .layer(middleware::from_fn_with_state(
+                logins,
+                require_admin_middleware,
+            ));
+        app = app.merge(admin_ui_route);
+
+        if config.ui_dir.is_dir() {
+            app = app.nest_service("/ui", ServeDir::new(&config.ui_dir));
+        } else {
+            warn!(
+                "the admin page is not built: {} is not a folder",
+                config.ui_dir.display()
+            );
+        }
     }
 
     let app = app
         .layer(middleware::from_fn(cache_control_middleware))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES));
 
-    let addr = SocketAddr::from(([0, 0, 0, 0], config.port));
+    if !config.reachable_on_loopback() {
+        warn!(
+            "ZALO_BIND_ADDR={} does not answer on 127.0.0.1: personal accounts (bridge events) and the default health check will not work",
+            config.bind_addr
+        );
+    }
+    let addr = SocketAddr::new(config.bind_addr, config.port);
     let listener = match tokio::net::TcpListener::bind(addr).await {
         Ok(l) => l,
         Err(err) => {

@@ -1,7 +1,8 @@
-//! Zalo connector channels: [`ZaloBotChannel`], [`ZaloPersonalChannel`], and the unified
-//! [`Channel`] enum.
+//! Zalo connector channels: [`ZaloBotChannel`], [`ZaloPersonalChannel`], [`ZaloOaChannel`],
+//! and the unified [`Channel`] enum.
 
 pub mod bot_channel;
+pub mod oa_channel;
 pub mod personal_channel;
 
 use std::collections::HashMap;
@@ -19,6 +20,7 @@ pub use bot_channel::{
     BotClientFactoryFn, ZaloBotChannel, ZaloBotChannelConfig, DEFAULT_BACKOFF_S,
     DEFAULT_POLL_TIMEOUT_S, WEBHOOK_SECRET_HEADER,
 };
+pub use oa_channel::{OaWebhookError, ZaloOaChannel, ZaloOaChannelConfig};
 pub use personal_channel::{
     ZaloPersonalChannel, ZaloPersonalChannelConfig, ECHO_WAIT_S, MAX_TEXT_CHARS, QUOTE,
     SENT_REMEMBERED,
@@ -35,6 +37,24 @@ pub type HeardFn = Arc<dyn Fn(ZaloInbound) -> BoxFuture<'static, ()> + Send + Sy
 
 /// Callback notified of observed messages in watched chats.
 pub type ObserveFn = Arc<dyn Fn(ObservedMessage) -> BoxFuture<'static, ()> + Send + Sync>;
+
+/// Callback telling whether an OA message (account ID, message ID) was already handed over.
+pub type OaSeenFn =
+    Arc<dyn Fn(String, String) -> BoxFuture<'static, Result<bool, String>> + Send + Sync>;
+
+/// One OA message with everything the agent gets of it.
+#[derive(Debug, Clone)]
+pub struct OaHandover {
+    pub account_id: String,
+    pub message_id: String,
+    pub observed: Option<ObservedMessage>,
+    pub inbound: Option<InboundMessage>,
+}
+
+/// Callback storing an [`OaHandover`] and marking its message as seen, both or neither.
+/// `Ok(false)` means the message had been handed over before.
+pub type OaAcceptFn =
+    Arc<dyn Fn(OaHandover) -> BoxFuture<'static, Result<bool, String>> + Send + Sync>;
 
 /// Callback archiving media from inbound messages in watched chats.
 pub type ArchiveFn = Arc<dyn Fn(ZaloInbound) -> BoxFuture<'static, ()> + Send + Sync>;
@@ -53,11 +73,12 @@ pub fn channel_name(account_id: &str) -> String {
     format!("zalo-{account_id}")
 }
 
-/// Unified channel handle wrapping either a Zalo Bot or a Zalo Personal channel.
+/// Unified channel handle wrapping a Zalo Bot, Zalo Personal, or Zalo OA channel.
 #[derive(Debug, Clone)]
 pub enum Channel {
     Bot(Arc<ZaloBotChannel>),
     Personal(Arc<ZaloPersonalChannel>),
+    Oa(Arc<ZaloOaChannel>),
 }
 
 impl Channel {
@@ -65,6 +86,7 @@ impl Channel {
         match self {
             Self::Bot(ch) => ch.name(),
             Self::Personal(ch) => ch.name(),
+            Self::Oa(ch) => ch.name(),
         }
     }
 
@@ -72,6 +94,7 @@ impl Channel {
         match self {
             Self::Bot(ch) => ch.account(),
             Self::Personal(ch) => ch.account(),
+            Self::Oa(ch) => ch.account(),
         }
     }
 
@@ -79,6 +102,7 @@ impl Channel {
         match self {
             Self::Bot(ch) => ch.set_account(account),
             Self::Personal(ch) => ch.set_account(account),
+            Self::Oa(ch) => ch.set_account(account),
         }
     }
 
@@ -86,6 +110,7 @@ impl Channel {
         match self {
             Self::Bot(ch) => ch.capabilities(),
             Self::Personal(ch) => ch.capabilities(),
+            Self::Oa(ch) => ch.capabilities(),
         }
     }
 
@@ -93,6 +118,7 @@ impl Channel {
         match self {
             Self::Bot(ch) => ch.listening(),
             Self::Personal(ch) => ch.listening(),
+            Self::Oa(ch) => ch.listening(),
         }
     }
 
@@ -100,6 +126,8 @@ impl Channel {
         match self {
             Self::Bot(ch) => ch.start(receive).await,
             Self::Personal(ch) => ch.start(receive).await,
+            // An OA hands its messages over through its own `accept` callback.
+            Self::Oa(ch) => ch.start().await,
         }
     }
 
@@ -107,6 +135,7 @@ impl Channel {
         match self {
             Self::Bot(ch) => ch.stop().await,
             Self::Personal(ch) => ch.stop().await,
+            Self::Oa(ch) => ch.stop().await,
         }
     }
 
@@ -114,6 +143,7 @@ impl Channel {
         match self {
             Self::Bot(ch) => ch.prepare(text),
             Self::Personal(ch) => ch.prepare(text),
+            Self::Oa(ch) => ch.prepare(text),
         }
     }
 
@@ -121,6 +151,7 @@ impl Channel {
         match self {
             Self::Bot(ch) => ch.send(message).await,
             Self::Personal(ch) => ch.send(message).await,
+            Self::Oa(ch) => ch.send(message).await,
         }
     }
 
@@ -132,20 +163,28 @@ impl Channel {
         match self {
             Self::Bot(ch) => ch.typing(conversation_id, metadata).await,
             Self::Personal(ch) => ch.typing(conversation_id, metadata).await,
+            Self::Oa(ch) => ch.typing(conversation_id, metadata).await,
         }
     }
 
     pub fn as_bot(&self) -> Option<&Arc<ZaloBotChannel>> {
         match self {
             Self::Bot(ch) => Some(ch),
-            Self::Personal(_) => None,
+            Self::Personal(_) | Self::Oa(_) => None,
         }
     }
 
     pub fn as_personal(&self) -> Option<&Arc<ZaloPersonalChannel>> {
         match self {
-            Self::Bot(_) => None,
             Self::Personal(ch) => Some(ch),
+            Self::Bot(_) | Self::Oa(_) => None,
+        }
+    }
+
+    pub fn as_oa(&self) -> Option<&Arc<ZaloOaChannel>> {
+        match self {
+            Self::Oa(ch) => Some(ch),
+            Self::Bot(_) | Self::Personal(_) => None,
         }
     }
 }

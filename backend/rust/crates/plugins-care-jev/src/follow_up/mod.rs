@@ -70,6 +70,9 @@ impl AgentPlugin for FollowUpPlugin {
     }
 
     async fn register(&self, ctx: PluginContext) -> anyhow::Result<PluginBundle> {
+        if ctx.services.token_meter().is_none() {
+            tracing::warn!(plugin = PLUGIN_NAME, "no token meter: model calls run outside the daily token budget");
+        }
         let settings = FollowUpSettings::of(&ctx.config)?;
         let seed_channels = SeedChannelsJob {
             services: ctx.services.clone(),

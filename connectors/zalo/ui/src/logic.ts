@@ -30,7 +30,8 @@ export const CHANNEL_HINT: Record<ChannelKind, string> = {
   zalo_bot:
     "Token từ Zalo Bot Creator. Không gửi được file, không thả cảm xúc, không tag và không đọc được thành viên " +
     "nhóm - giới hạn của Zalo Bot API. Đổi lại không có rủi ro bị khóa.",
-  zalo_oa: "Official Account: lưu được khóa OA, nhưng kênh OA chưa chạy ở phiên bản này.",
+  zalo_oa:
+    "Official Account (OpenAPI v3): tự động xoay OAuth2 token (25h), xác thực chữ ký X-ZEvent-Signature, nhận webhook & gửi tin nhắn/tệp CS v3. Không có rủi ro khóa nick.",
 };
 
 /** Bots and OAs start closed, for people and for groups: anyone with the link can write to them, a personal nick needs to be a friend. */

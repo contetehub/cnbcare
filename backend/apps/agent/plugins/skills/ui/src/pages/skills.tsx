@@ -5,12 +5,16 @@ import { choices as readChoices } from "../client";
 import { type Prefill, ChatPage } from "../chat/chat-page";
 import { Tabs } from "../parts";
 import type { Choices, Item } from "../types";
+import { DraftsPage } from "./drafts";
 import { EffectivePage } from "./effective";
 import { ListPage } from "./list";
+import { PersonasPage } from "./personas";
 
 const TABS = [
   { id: "chat", label: "Soạn bằng chat" },
   { id: "list", label: "Danh sách" },
+  { id: "personas", label: "Đa bản thể & Vách ngăn" },
+  { id: "drafts", label: "Nháp chờ duyệt" },
   { id: "effective", label: "Kênh nhận gì" },
 ] as const;
 
@@ -39,6 +43,8 @@ export function SkillsPage() {
         <ChatPage choices={choices} prefill={prefill} />
       </div>
       {tab === "list" && <ListPage choices={choices} onEdit={editWithChat} onWrite={() => setTab("chat")} />}
+      {tab === "personas" && <PersonasPage choices={choices} />}
+      {tab === "drafts" && <DraftsPage />}
       {tab === "effective" && <EffectivePage choices={choices} />}
     </>
   );

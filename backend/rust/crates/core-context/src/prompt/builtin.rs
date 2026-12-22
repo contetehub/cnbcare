@@ -104,6 +104,9 @@ impl SessionSectionProvider for MemorySection {
     }
 
     fn render(&self, env: &PromptEnv, data: &SessionData) -> Option<String> {
+        if data.hide_agent_memory {
+            return None;
+        }
         let can_save = env.tool_names.iter().any(|t| t == "memory");
         if data.agent_notes.is_empty() && !can_save {
             return None;
@@ -142,6 +145,9 @@ impl SessionSectionProvider for UserMemorySection {
     }
 
     fn render(&self, env: &PromptEnv, data: &SessionData) -> Option<String> {
+        if data.hide_user_memory {
+            return None;
+        }
         let can_save = env.tool_names.iter().any(|t| t == "memory");
         if data.user_notes.is_empty() && !can_save {
             return None;

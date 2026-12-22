@@ -17,10 +17,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use agent_proto::{
-    in_group, Budget, CaseCodeNodeRunner, CaseDecision, CaseNode, CaseServicePort, CaseSpec,
+    in_group, session_id_for, Budget, CaseCodeNodeRunner, CaseDecision, CaseNode, CaseServicePort, CaseSpec,
     ChatHistoryReader, Edge, EdgeOn, LlmRequest, Message, MessageObserver, ModelRouter,
-    ObservedMessage, Origin, ReasoningEffort, ServiceHub, StopRules, Trigger, TriggerKind, WaitFor,
-    PROACTIVE,
+    ObservedMessage, Origin, ReasoningEffort, ServiceHub, StopRules, TokenBudgetSpentError, Trigger,
+    TriggerKind, WaitFor, PROACTIVE,
 };
 use anyhow::Context;
 use async_trait::async_trait;
@@ -411,7 +411,21 @@ impl FollowUps {
                 ..CaseDecision::default()
             });
         }
-        let (verdict, how) = self.verdict(&judged_text(&transcript, now, policy)).await?;
+        let text = judged_text(&transcript, now, policy);
+        let (verdict, how) = match self.verdict(case, &text).await {
+            Ok(judged) => judged,
+            // Not an error of the case: three of those would end it before the day is over.
+            Err(err) if err.is::<TokenBudgetSpentError>() => {
+                return Ok(CaseDecision {
+                    next: Some("quiet".to_string()),
+                    wait_for: Some(WaitFor::Clock),
+                    wake_at: Some(next_day(now, policy)),
+                    note: "token_budget".to_string(),
+                    ..CaseDecision::default()
+                });
+            }
+            Err(err) => return Err(err),
+        };
         let outcome = decide(&verdict, now, case.last_sent_at, policy);
         let patch = patch_of(&[
             ("judged_at", json!(now)),
@@ -504,7 +518,7 @@ impl FollowUps {
     }
 
     /// Jev's judgement when it is on and sure, else the chat model's; and who judged, for the log.
-    async fn verdict(&self, text: &str) -> anyhow::Result<(Verdict, String)> {
+    async fn verdict(&self, case: &FollowUpCase, text: &str) -> anyhow::Result<(Verdict, String)> {
         let mut note = "jev off".to_string();
         let judge = if self.settings.judge_with_jev {
             self.services.judge()
@@ -541,8 +555,18 @@ impl FollowUps {
             max_output_tokens: 400,
             reasoning: Some(ReasoningEffort::Off),
         };
+        let session_id = session_id_for(PLUGIN_NAME, &case.channel, &case.conversation_id, 0)?;
+        let meter = self.services.token_meter();
+        if let Some(meter) = &meter {
+            meter.check(&session_id).await?;
+        }
+        let started_at = Utc::now();
         let model = self.models.current().await?;
         let result = model.complete(&request, None).await?;
+        if let Some(meter) = &meter {
+            let usage = result.message.usage.clone().unwrap_or_default();
+            meter.record(&session_id, started_at, 1, usage).await;
+        }
         let verdict = match parse_verdict(&result.message.text()) {
             Some(verdict) => verdict,
             None => {
@@ -640,7 +664,7 @@ fn initial_state() -> Value {
 }
 
 /// `quiet` → `judge` → `check` → `write`; back to `quiet` after a message (`unanswered`, two end
-/// the case) or when the customer wrote first; a send that raised goes back through `check`.
+/// the case), when the customer wrote first, or when the day's tokens are spent (`looks`); a send that raised goes back through `check`.
 pub fn follow_up_case(follow_ups: Arc<FollowUps>) -> CaseSpec {
     let policy = follow_ups.settings.policy.clone();
     let mut counters = BTreeMap::new();
@@ -688,6 +712,7 @@ pub fn follow_up_case(follow_ups: Arc<FollowUps>) -> CaseSpec {
             edge("quiet", "judge", None, EdgeOn::Ok),
             edge("quiet", "quiet", Some("looks"), EdgeOn::Ok),
             edge("judge", "check", None, EdgeOn::Ok),
+            edge("judge", "quiet", Some("looks"), EdgeOn::Ok),
             edge("judge", "quiet", Some("retries"), EdgeOn::Error),
             edge("check", "write", None, EdgeOn::Ok),
             edge("check", "check", Some("looks"), EdgeOn::Ok),

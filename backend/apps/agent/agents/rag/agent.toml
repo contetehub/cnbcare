@@ -80,3 +80,5 @@ enabled = ["web", "knowledge", "jev", "skills", "conversations", "follow_up", "c
 
 [plugins.skills]
 agent_writes = false
+# Learning each contact's style from chats is off; set true (then restart the agent) to turn it back on.
+auto_persona = false

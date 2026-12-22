@@ -72,17 +72,23 @@ const mentionSchema = z.object({
 export const MAX_MENTIONS = 20;
 export const MAX_ATTACHMENTS = 5;
 export const MAX_ATTACHMENT_BASE64_CHARS = 28_000_000; // ~20 MB binary
+export const MAX_ATTACHMENT_FILE_BYTES = 50 * 1024 * 1024;
 
-export const attachmentInputSchema = z.object({
-  filename: z
-    .string()
-    .min(3)
-    .max(180)
-    // eslint-disable-next-line no-control-regex
-    .regex(/^[^/\\:*?"<>|\x00-\x1f]+\.[A-Za-z0-9]{1,16}$/, "filename must have an extension"),
-  data_base64: z.string().min(1).max(MAX_ATTACHMENT_BASE64_CHARS),
-  mime_type: z.string().max(120).optional(),
-});
+export const attachmentInputSchema = z
+  .object({
+    filename: z
+      .string()
+      .min(3)
+      .max(180)
+      // eslint-disable-next-line no-control-regex
+      .regex(/^[^/\\:*?"<>|\x00-\x1f]+\.[A-Za-z0-9]{1,16}$/, "filename must have an extension"),
+    data_base64: z.string().min(1).max(MAX_ATTACHMENT_BASE64_CHARS).optional(),
+    file_path: z.string().min(1).max(1024).optional(),
+    mime_type: z.string().max(120).optional(),
+  })
+  .refine((v) => Boolean(v.data_base64 || v.file_path), {
+    message: "data_base64 or file_path is required",
+  });
 export type AttachmentInput = z.infer<typeof attachmentInputSchema>;
 
 export const sendBodySchema = sendTargetSchema
