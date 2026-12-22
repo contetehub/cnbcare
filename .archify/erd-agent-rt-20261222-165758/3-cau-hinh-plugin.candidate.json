@@ -1,0 +1,431 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "Schema agent_rt (3/4): cấu hình agent, model và plugin",
+    "locale": "vi",
+    "output": ".archify/erd-agent-rt-20261222-165758/3-cau-hinh-plugin.html",
+    "quality_profile": "standard"
+  },
+  "layout": {
+    "mode": "grid"
+  },
+  "entities": [
+    {
+      "id": "agent_settings",
+      "label": "agent_settings",
+      "tag": "cài đặt",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "timezone",
+          "type": "text"
+        },
+        {
+          "name": "failure_reply",
+          "type": "text"
+        },
+        {
+          "name": "variables",
+          "type": "jsonb"
+        },
+        {
+          "name": "persona",
+          "type": "text"
+        },
+        {
+          "name": "rules",
+          "type": "text"
+        },
+        {
+          "name": "memory_enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "memory_agent_chars",
+          "type": "integer"
+        },
+        {
+          "name": "memory_user_chars",
+          "type": "integer"
+        },
+        {
+          "name": "tools",
+          "type": "jsonb"
+        },
+        {
+          "name": "version",
+          "type": "integer"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "updated_by",
+          "type": "text"
+        },
+        {
+          "name": "cases_enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "proactive_per_person_per_day",
+          "type": "integer"
+        },
+        {
+          "name": "tokens_per_session_per_day",
+          "type": "bigint"
+        },
+        {
+          "name": "tokens_per_day",
+          "type": "bigint"
+        },
+        {
+          "name": "max_steps",
+          "type": "integer"
+        },
+        {
+          "name": "max_output_tokens",
+          "type": "integer"
+        },
+        {
+          "name": "max_turn_s",
+          "type": "double"
+        },
+        {
+          "name": "max_turn_tokens",
+          "type": "integer"
+        },
+        {
+          "name": "stop_after_repeats",
+          "type": "integer"
+        },
+        {
+          "name": "error_streak_stop",
+          "type": "integer"
+        },
+        {
+          "name": "compact_at",
+          "type": "double"
+        },
+        {
+          "name": "keep_recent_ratio",
+          "type": "double"
+        },
+        {
+          "name": "max_parallel_tools",
+          "type": "integer"
+        },
+        {
+          "name": "max_tool_calls_per_step",
+          "type": "integer"
+        }
+      ]
+    },
+    {
+      "id": "agent_model_settings",
+      "label": "agent_model_settings",
+      "tag": "model",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "provider",
+          "type": "text"
+        },
+        {
+          "name": "model",
+          "type": "text"
+        },
+        {
+          "name": "base_url",
+          "type": "text"
+        },
+        {
+          "name": "reasoning",
+          "type": "text"
+        },
+        {
+          "name": "dialect",
+          "type": "text"
+        },
+        {
+          "name": "api_key_enc",
+          "type": "text"
+        },
+        {
+          "name": "version",
+          "type": "integer"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "entry_id",
+          "type": "text"
+        },
+        {
+          "name": "window_tokens",
+          "type": "integer"
+        }
+      ]
+    },
+    {
+      "id": "agent_model_entry",
+      "label": "agent_model_entry",
+      "tag": "model",
+      "row": 1,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "label",
+          "type": "text"
+        },
+        {
+          "name": "provider",
+          "type": "text"
+        },
+        {
+          "name": "model",
+          "type": "text"
+        },
+        {
+          "name": "base_url",
+          "type": "text"
+        },
+        {
+          "name": "reasoning",
+          "type": "text"
+        },
+        {
+          "name": "dialect",
+          "type": "text"
+        },
+        {
+          "name": "api_key_enc",
+          "type": "text"
+        },
+        {
+          "name": "window_tokens",
+          "type": "integer"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "agent_plugin",
+      "label": "agent_plugin",
+      "tag": "plugin",
+      "row": 0,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "config",
+          "type": "jsonb"
+        },
+        {
+          "name": "secrets_enc",
+          "type": "text"
+        },
+        {
+          "name": "install",
+          "type": "jsonb"
+        },
+        {
+          "name": "last_error",
+          "type": "text"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "agent_plugin_record",
+      "label": "agent_plugin_record",
+      "tag": "plugin",
+      "row": 1,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "plugin",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "key",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "value",
+          "type": "jsonb"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "agent_plugin_migration",
+      "label": "agent_plugin_migration",
+      "tag": "nâng cấp",
+      "row": 0,
+      "col": 3,
+      "attributes": [
+        {
+          "name": "plugin",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "key": "pk"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "checksum",
+          "type": "text"
+        },
+        {
+          "name": "table_prefix",
+          "type": "text"
+        },
+        {
+          "name": "applied_at",
+          "type": "timestamptz"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "settings-entry",
+      "from": "agent_model_settings",
+      "to": "agent_model_entry",
+      "label": "entry_id",
+      "fromCardinality": "one",
+      "toCardinality": "one",
+      "identifying": false,
+      "variant": "dashed",
+      "fromOptional": true,
+      "toOptional": true
+    },
+    {
+      "id": "record-plugin",
+      "from": "agent_plugin_record",
+      "to": "agent_plugin",
+      "label": "tên plugin",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "identifying": false,
+      "variant": "dashed",
+      "toOptional": true
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Dữ liệu nhạy cảm",
+      "items": [
+        "api_key_enc và secrets_enc lưu bản đã mã hóa"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Cách đọc",
+      "items": [
+        "Nét liền là FK thật (ON DELETE CASCADE); nét đứt chỉ khớp theo giá trị, DB không ràng buộc",
+        "agent_plugin_record giữ kho ghi của plugin: vai theo kênh (assign:), nháp và sổ của phanh gửi tin (sg:)"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Nguồn",
+      "items": [
+        "Bản làm việc chưa commit trên nhánh feat/nhan-su-ao-plugin (gốc df7590bb); đọc từ mã, chưa đối chiếu với DB đang chạy",
+        "Bảng lõi: backend/rust/crates/runtime-store/src/db_roles.rs dòng 66 tới 418"
+      ]
+    }
+  ]
+}

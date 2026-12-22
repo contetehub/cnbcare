@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "9b6e7785-1680-4a67-a124-92470fbc9628",
+  "status": "current",
+  "command": "deliver",
+  "type": "erd",
+  "input": "E:\\Desktop\\cnbcare\\.archify\\erd-agent-rt-20261222-165758\\2-loi-hoi-thoai.candidate.json",
+  "output": "E:\\Desktop\\cnbcare\\.archify\\erd-agent-rt-20261222-165758\\2-loi-hoi-thoai.html",
+  "specification": {
+    "sha256": "ba4846dc7bbd87cd286a76200e8ae0f995d5f312b64ab8962999632d329c2d4c",
+    "bytes": 13688
+  },
+  "artifact": {
+    "sha256": "ea032cb438277e462c787528e3937cbd31f40915d44cd6a3649ae900623db2bf",
+    "bytes": 1011903
+  }
+}

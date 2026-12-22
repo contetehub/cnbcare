@@ -1,0 +1,656 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "Schema agent_rt (1/4): bản thể theo liên hệ và kỹ năng, plugin skills",
+    "locale": "vi",
+    "output": ".archify/erd-agent-rt-20261222-165758/1-ban-the-ky-nang.html",
+    "quality_profile": "standard"
+  },
+  "layout": {
+    "mode": "grid"
+  },
+  "entities": [
+    {
+      "id": "sk_contact_persona",
+      "label": "sk_contact_persona",
+      "tag": "bản thể",
+      "row": 0,
+      "col": 0,
+      "change": "added",
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "channel",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "peer_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "user_id",
+          "type": "text"
+        },
+        {
+          "name": "is_group",
+          "type": "boolean"
+        },
+        {
+          "name": "display_name",
+          "type": "text"
+        },
+        {
+          "name": "group_role",
+          "type": "text"
+        },
+        {
+          "name": "role_locked",
+          "type": "boolean"
+        },
+        {
+          "name": "persona_mode",
+          "type": "text"
+        },
+        {
+          "name": "self_pronoun",
+          "type": "text"
+        },
+        {
+          "name": "peer_pronoun",
+          "type": "text"
+        },
+        {
+          "name": "persona_summary",
+          "type": "text"
+        },
+        {
+          "name": "autonomy",
+          "type": "text"
+        },
+        {
+          "name": "memory_access",
+          "type": "text"
+        },
+        {
+          "name": "own_msg_count",
+          "type": "integer"
+        },
+        {
+          "name": "inbound_msg_count",
+          "type": "integer"
+        },
+        {
+          "name": "last_cloned_own_count",
+          "type": "integer"
+        },
+        {
+          "name": "dirty",
+          "type": "boolean"
+        },
+        {
+          "name": "last_own_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "last_inbound_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "sk_persona_sample",
+      "label": "sk_persona_sample",
+      "tag": "bản thể",
+      "row": 1,
+      "col": 0,
+      "change": "added",
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": [
+            "pk",
+            "uk"
+          ]
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": [
+            "pk",
+            "uk"
+          ]
+        },
+        {
+          "name": "seq",
+          "type": "bigint identity",
+          "key": "pk"
+        },
+        {
+          "name": "channel",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "peer_id",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "message_id",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "origin",
+          "type": "text"
+        },
+        {
+          "name": "sender_name",
+          "type": "text"
+        },
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "sk_persona_draft",
+      "label": "sk_persona_draft",
+      "tag": "bản thể",
+      "row": 0,
+      "col": 1,
+      "change": "added",
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "ingress_id",
+          "type": "bigint"
+        },
+        {
+          "name": "channel",
+          "type": "text"
+        },
+        {
+          "name": "conversation_id",
+          "type": "text"
+        },
+        {
+          "name": "user_id",
+          "type": "text"
+        },
+        {
+          "name": "sender_name",
+          "type": "text"
+        },
+        {
+          "name": "group_role",
+          "type": "text"
+        },
+        {
+          "name": "inbound_text",
+          "type": "text"
+        },
+        {
+          "name": "draft_reply",
+          "type": "text"
+        },
+        {
+          "name": "reason",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "resolved_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "metadata",
+          "type": "jsonb"
+        },
+        {
+          "name": "reply_to",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "sk_role_policy",
+      "label": "sk_role_policy",
+      "tag": "bản thể",
+      "row": 1,
+      "col": 1,
+      "change": "added",
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "group_role",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "label",
+          "type": "text"
+        },
+        {
+          "name": "default_persona",
+          "type": "text"
+        },
+        {
+          "name": "memory_access",
+          "type": "text"
+        },
+        {
+          "name": "allow_agent_memory",
+          "type": "boolean"
+        },
+        {
+          "name": "allow_user_memory",
+          "type": "boolean"
+        },
+        {
+          "name": "allow_kb",
+          "type": "boolean"
+        },
+        {
+          "name": "kb_doc_prefixes",
+          "type": "text[]"
+        },
+        {
+          "name": "allow_scenarios",
+          "type": "boolean"
+        },
+        {
+          "name": "autonomy",
+          "type": "text"
+        },
+        {
+          "name": "sensitive_keywords",
+          "type": "text[]"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "agent_ingress",
+      "label": "agent_ingress",
+      "tag": "hàng đợi",
+      "row": 0,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint identity",
+          "key": "pk"
+        },
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "channel",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "external_id",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "conversation_id",
+          "type": "text"
+        },
+        {
+          "name": "user_id",
+          "type": "text"
+        },
+        {
+          "name": "session_id",
+          "type": "text"
+        },
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "metadata",
+          "type": "jsonb"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "attempts",
+          "type": "integer"
+        },
+        {
+          "name": "error_kind",
+          "type": "text"
+        },
+        {
+          "name": "reply",
+          "type": "jsonb"
+        },
+        {
+          "name": "received_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "started_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "finished_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "delivery",
+          "type": "text"
+        },
+        {
+          "name": "delivery_attempts",
+          "type": "integer"
+        },
+        {
+          "name": "delivered_parts",
+          "type": "integer"
+        },
+        {
+          "name": "delivery_error",
+          "type": "text"
+        },
+        {
+          "name": "delivery_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "delivery_after",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "sk_item",
+      "label": "sk_item",
+      "tag": "kỹ năng",
+      "row": 0,
+      "col": 3,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": [
+            "pk",
+            "uk"
+          ]
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": [
+            "pk",
+            "uk"
+          ]
+        },
+        {
+          "name": "id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "origin",
+          "type": "text"
+        },
+        {
+          "name": "scopes",
+          "type": "text[]"
+        },
+        {
+          "name": "meta",
+          "type": "jsonb"
+        },
+        {
+          "name": "usage",
+          "type": "jsonb"
+        },
+        {
+          "name": "version",
+          "type": "integer"
+        },
+        {
+          "name": "updated_by",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "sk_item_version",
+      "label": "sk_item_version",
+      "tag": "kỹ năng",
+      "row": 1,
+      "col": 3,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "sk_item.tenant_id"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "sk_item.agent"
+        },
+        {
+          "name": "item_id",
+          "type": "text",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "sk_item.id"
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "key": "pk"
+        },
+        {
+          "name": "snapshot",
+          "type": "jsonb"
+        },
+        {
+          "name": "changed_by",
+          "type": "text"
+        },
+        {
+          "name": "reason",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "draft-ingress",
+      "from": "sk_persona_draft",
+      "to": "agent_ingress",
+      "label": "ingress_id",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "identifying": false,
+      "variant": "dashed",
+      "toOptional": true
+    },
+    {
+      "id": "draft-contact",
+      "from": "sk_persona_draft",
+      "to": "sk_contact_persona",
+      "label": "kênh, người",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "identifying": false,
+      "variant": "dashed",
+      "toOptional": true
+    },
+    {
+      "id": "sample-contact",
+      "from": "sk_persona_sample",
+      "to": "sk_contact_persona",
+      "label": "channel, peer_id",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "identifying": false,
+      "variant": "dashed"
+    },
+    {
+      "id": "contact-policy",
+      "from": "sk_contact_persona",
+      "to": "sk_role_policy",
+      "label": "group_role",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "identifying": false,
+      "variant": "dashed"
+    },
+    {
+      "id": "itemversion-item",
+      "from": "sk_item_version",
+      "to": "sk_item",
+      "label": "FK, xóa theo",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "violet",
+      "title": "Mới ở migration 0003 và 0004",
+      "items": [
+        "Bốn bảng bản thể, không bảng nào khai FK",
+        "0004 thêm metadata, reply_to vào sk_persona_draft: lấy từ agent_ingress để tin duyệt đi ra đúng như tin bị giữ",
+        "sk_role_policy có sẵn 6 nhóm; nhóm còn y bản gốc và liên hệ chưa ai đặt thì không có hiệu lực"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Cách đọc",
+      "items": [
+        "Nét liền là FK thật (ON DELETE CASCADE); nét đứt chỉ khớp theo giá trị, DB không ràng buộc",
+        "Nháp của phanh gửi tin không ở đây: nằm trong agent_plugin_record, khóa sg:"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Nguồn",
+      "items": [
+        "Bản làm việc chưa commit trên nhánh feat/nhan-su-ao-plugin (gốc df7590bb); đọc từ mã, chưa đối chiếu với DB đang chạy",
+        "backend/apps/agent/plugins/skills/migrations: 0001_items, 0003_persona_facets, 0004_draft_delivery",
+        "Bảng lõi: backend/rust/crates/runtime-store/src/db_roles.rs dòng 66 tới 418"
+      ]
+    }
+  ]
+}

@@ -12,7 +12,7 @@ CNB Agent là sản phẩm trợ lý AI độc lập, không gắn với hệ th
 - **L2, L3.** (Không còn áp dụng.) Tiến trình agent không giữ khóa, mật khẩu hay tài khoản của hệ thống nào khác.
 - **L4. Dữ liệu vào agent theo một đường:** tài liệu quản trị viên đã duyệt trong kho tri thức. Người đang chat là kênh và ID
   của cuộc chat do mã gắn, model không chọn được. Nhân sự của một lượt do code chọn theo kênh; model không chọn được.
-  Kênh connector đăng ký với `require_role = true` (Zalo quét QR) chỉ hoạt động khi quản trị viên đã gán vai trên bảng
+  Kênh connector đăng ký với `require_role = true` (Zalo quét QR, Zalo OA) chỉ hoạt động khi quản trị viên đã gán vai trên bảng
   điều khiển; chưa gán, hoặc vai không còn bật, thì mã của plugin `connectors` bỏ tin trước khi tới model. Vai Điều hành
   chỉ mở cho tin nhắn riêng từ người trong danh sách của kênh; người khác không được trả lời. Model và connector không
   đặt được vai.
@@ -45,12 +45,22 @@ CNB Agent là sản phẩm trợ lý AI độc lập, không gắn với hệ th
   `zalo_send_group_message`, `zalo_list_capabilities`, `zalo_call_api`, `zalo_recent_events` (chủ duyệt ngày
   22/12/2026). Điều hành phục vụ kênh nội bộ `http-ops` của bảng điều khiển (chỉ quản trị viên đã đăng nhập mở được) và
   kênh `ops-*` (chủ nhắn riêng từ Zalo, chủ duyệt ngày 22/12/2026).
-  Khách trên Zalo quét QR ra Lễ tân chỉ khi tài khoản đó được gán vai Lễ tân. Khách trên các kênh `zalo*` khác (bot, OA)
+  Khách trên Zalo quét QR và Zalo OA ra Lễ tân chỉ khi tài khoản đó được gán vai Lễ tân. Khách trên kênh Zalo Bot
   và các kênh `qc-*`, `http`, `cli` vẫn ra Lễ tân. Chăm sóc bật tắt theo từng kênh connector, mặc định tắt (chủ duyệt
   ngày 22/12/2026).
   Hồ sơ `rag` đặt `[agent] require_roles = true`: thiếu nhân sự thì agent không khởi động. Thêm nhân sự,
   thêm công cụ cho một nhân sự, ghi đè `[plugins.<nhân sự>.role]`, thêm tiến trình con hay biến môi trường cho agent là
   đổi kế hoạch, chủ duyệt. Không bao giờ có tool đọc file, chạy lệnh hay chạy mã trong tiến trình agent.
+  **Bản thể theo liên hệ** (plugin `skills`, chủ yêu cầu đưa vào ngày 22/12/2026). Quy tắc, giọng điệu và kỹ năng gắn
+  theo 5 bậc phạm vi, từ chung đến riêng: agent, plugin, kênh, nhóm quan hệ, từng liên hệ. Bản thể chỉ có hiệu lực khi
+  quản trị viên đã cấu hình liên hệ đó hoặc đã sửa chính sách của nhóm; chưa cấu hình thì không chèn lời nhắc, không
+  chặn công cụ, không giữ tin. Kênh nội bộ (`http`, `cli`, `http-*`, `cli-*`, `ops-*`) không áp bản thể. Bản thể chỉ bớt
+  công cụ của vai, không bao giờ thêm. Học giọng tự động (`auto_persona`) mặc định tắt ở hồ sơ `rag`.
+  Vách ngăn: plugin điền tên công cụ phải bớt vào `PersonaFacetDecision.blocked_tools`, lõi bớt đúng các tên đó khỏi
+  lượt; lõi không ghi tên công cụ của plugin nào.
+  Câu trả lời bị bản thể giữ lại (quyết định `Hold`) nằm ở danh sách riêng `sk_persona_draft`, tách khỏi nháp của phanh
+  gửi tin ở (d). Quản trị viên duyệt thì tin đi qua kênh connector, `check_may_reply` vẫn kiểm vai lúc gửi. Tin chủ động
+  của Chăm sóc và kênh nội bộ không bị giữ.
   **Chủ quyết ngày 21/12/2026:**
   (1) 11 tool Zalo tách thành plugin `zalo_tools`; profile `rag` không bật plugin này. *(Vế "profile `rag` không bật"
   và số 11 tool đã thay ngày 22/12/2026, xem (b).)*

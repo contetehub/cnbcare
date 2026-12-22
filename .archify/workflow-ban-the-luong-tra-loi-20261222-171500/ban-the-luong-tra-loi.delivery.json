@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "dfee3220-4878-40d8-9a29-b7dc11a06aeb",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "E:\\Desktop\\cnbcare\\.archify\\workflow-ban-the-luong-tra-loi-20261222-171500\\candidate.json",
+  "output": "E:\\Desktop\\cnbcare\\.archify\\workflow-ban-the-luong-tra-loi-20261222-171500\\ban-the-luong-tra-loi.html",
+  "specification": {
+    "sha256": "c1a2f95dfb283c1dca5945cb3d645b8a0362ec92d5cd458f586478cc7729ae94",
+    "bytes": 11868
+  },
+  "artifact": {
+    "sha256": "95ac865c81412d84b64bdf6f9b72d899d29bae08e008b2e310a96d8f4a86fdf3",
+    "bytes": 971053
+  }
+}
