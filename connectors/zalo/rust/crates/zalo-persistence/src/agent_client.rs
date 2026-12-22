@@ -143,6 +143,7 @@ impl AgentClient {
         rules: &str,
         disabled_tools: &[String],
         markdown: bool,
+        require_role: bool,
     ) {
         let mut sorted_tools = disabled_tools.to_vec();
         sorted_tools.sort();
@@ -153,6 +154,7 @@ impl AgentClient {
             "markdown": markdown,
             "rules": rules,
             "disabled_tools": sorted_tools,
+            "require_role": require_role,
         });
         let changed = {
             let mut state = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());

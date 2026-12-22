@@ -29,6 +29,26 @@ export interface Account {
 
 export type AccountUpdate = Partial<Omit<Account, "id" | "channel" | "running" | "has_credentials" | "warning">>;
 
+/** What a channel does with a message, from its role: answer customers, obey the listed people only, or stay silent. */
+export type ChannelMode = "customers" | "owners_only" | "silent";
+
+/** The role given to one channel (`/v1/plugins/connectors/assignments/:channel`, the agent's route). */
+export interface Assignment {
+  channel: string;
+  registered: boolean;
+  role: string | null;
+  proactive: boolean;
+  mode: ChannelMode;
+  /** Why the role cannot work, in the words the person reads. */
+  problem: string | null;
+  /** Empty when the channel takes no role (a bot, an OA). */
+  options: { role: string; title: string; mode: ChannelMode }[];
+  /** Null when no role writes first: there is nothing to switch. */
+  proactive_title: string | null;
+  /** How many people may give orders on the channel. */
+  owners: number;
+}
+
 export interface OaKeys {
   app_id: string;
   app_secret: string;

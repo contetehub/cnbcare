@@ -1185,6 +1185,7 @@ impl ZaloService {
             rules,
             &account.disabled_tools,
             channel.capabilities().markdown,
+            account.channel == ChannelKind::ZaloPersonal,
         );
     }
 

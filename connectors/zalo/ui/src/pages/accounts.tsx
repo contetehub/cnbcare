@@ -1,12 +1,13 @@
 /** The connector's Zalo accounts: add, switch on or off, log in by QR, change, delete. */
 import { useEffect, useState } from "react";
 
-import { messageOf, skillsPluginOn, zalo } from "../client";
+import { assignments, messageOf, skillsPluginOn, zalo } from "../client";
 import { CHANNEL_LABEL } from "../logic";
 import { useAccounts } from "../parts";
 import { ui } from "../sdk";
 import type { Account } from "../types";
 import { AccountDrawer } from "./account-drawer";
+import { AccountRole } from "./account-role";
 import { AccountSkills } from "./account-skills";
 import { QrLogin } from "./qr-login";
 
@@ -110,7 +111,20 @@ function AccountCard({
 
   function remove() {
     if (!window.confirm(`Xóa tài khoản "${account.label}"? Phiên đăng nhập và token đã lưu cũng bị xóa.`)) return;
-    void run(() => zalo.remove(account.id));
+    void run(async () => {
+      // The role outlives the account on the agent: take it away first, so the same id starts without one.
+      try {
+        await assignments.save(`zalo-${account.id}`, { role: null, proactive: false });
+      } catch (err) {
+        throw new Error(`Chưa gỡ được vai nên chưa xóa tài khoản. ${messageOf(err)}`);
+      }
+      try {
+        await zalo.remove(account.id);
+      } catch (err) {
+        onChanged(); // the role is gone already: the card reads it again
+        throw err;
+      }
+    });
   }
 
   const [has, lacks] = CREDENTIAL[account.channel];
@@ -146,6 +160,7 @@ function AccountCard({
             ? "Trả lời trong mọi nhóm"
             : `Chỉ trả lời trong ${account.group_allowlist.group_ids.length} nhóm trong danh sách`}
       </p>
+      <AccountRole account={account} disabled={busy} />
       {account.warning && (
         <div className="mt-3">
           <ui.Notice tone="warning">{account.warning}</ui.Notice>
