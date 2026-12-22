@@ -43,6 +43,8 @@ cho harness. Mọi tính năng (RAG, kỹ năng, chăm sóc lại…) là **plug
   mọi ca (động cơ đếm, plugin hỏi qua giao diện `room_today`); trần token mỗi phiên và mỗi agent mỗi ngày
   (`TokenBudget`, kiểm trước `run_turn`); công tắc khẩn `cases_enabled`. Không plugin nào tự đếm một trần trùng với trần
   của harness theo cách khác, vì hai cách đếm lệch nhau sẽ làm ca kẹt ở nút gửi.
+  Phanh gửi tin `SendGuard` (L7 (d)) không trùng trần của harness vì nó đếm tin Zalo gửi qua Kết nối nhanh và công cụ
+  của agent, còn tin của ca (Chăm sóc) và câu trả lời của Lễ tân nằm ngoài phạm vi (chủ duyệt ngày 22/12/2026).
 - **H7. Trạng thái bền nằm trong DB, không trong RAM.** Ca, quyết định của tool điều khiển (`agent_case.pending`, theo
   mã lượt `case:<id>:<lượt>`), nhật ký (`agent_case_event`). Khởi động lại hay tiến trình khác vớt lượt thì không mất
   gì, không gửi hai lần (mã tin là khóa chống trùng của hàng đợi).
@@ -50,11 +52,18 @@ cho harness. Mọi tính năng (RAG, kỹ năng, chăm sóc lại…) là **plug
   với tin khách; lượt của khách không điều khiển được ca. Động cơ không giữ khóa phiên (lượt giữ).
 - **H9. Prompt và cache không đổi khi không cần.** Tool điều khiển chỉ có trong registry khi một plugin đang bật khai
   báo ca. Thêm gì vào prompt hay danh sách tool là đổi vân tay cache: cân nhắc và ghi lý do.
+  Mô tả một công cụ không quá `MAX_TOOL_DESCRIPTION_CHARS` (300 ký tự Unicode); vượt thì agent cảnh báo lúc khởi động.
+  Mô tả viết cho model và ngắn; hướng dẫn dài để trong kết quả công cụ hoặc lời dặn của nhân sự (chủ duyệt ngày
+  22/12/2026).
 - **H10. Khái niệm mới ở lõi phải chung.** Chỉ thêm vào lõi (`agent-proto`, `core-loop`) hay động cơ (`runtime-cases-plugins`)
   một khái niệm dùng được cho mọi ca (cạnh lỗi, `room_today`, **nhân sự theo kênh `RoleSpec`**…), không phải một ngoại
   lệ cho một plugin. Một nhu cầu riêng của plugin thì giải ở plugin (nút mã, state, cách đặt khóa ca). Nhân sự chọn theo
   tiền tố kênh và theo làn (trả lời khách / chủ động), dùng chung cho mọi kênh và mọi plugin. Không thêm cách chọn riêng
-  cho một kênh hay một plugin.
+  cho một kênh hay một plugin. Gán vai cho kênh không đổi cách chọn nhân sự: nó chỉ quyết định tin nào được vào kênh nào.
+  Công cụ khai đối tượng dùng bằng `ToolHandler::audience()`: mặc định `Anyone`, `Internal` cho công cụ chỉ dành nội
+  bộ. Lúc dựng bảng nhân sự, `check_tool_audience` từ chối khi nhân sự mặc định, chủ động hoặc không khai kênh được cấp
+  công cụ `Internal`, hoặc khi có công cụ `Internal` mà một làn chưa có nhân sự. Luật chỉ đọc dữ liệu nhân sự, không
+  biết tên nhân sự hay plugin (chủ duyệt ngày 22/12/2026).
 - **H11. Plan trước, code sau.** Thay đổi lớn (khái niệm lõi, động cơ, đổi hành vi cho khách) viết vào kế hoạch, chờ chủ
   nói "go". Tool mới cho profile `rag` là đổi L7: chủ duyệt bằng văn bản.
 

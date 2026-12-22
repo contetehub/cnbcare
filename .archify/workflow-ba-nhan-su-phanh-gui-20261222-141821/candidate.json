@@ -1,0 +1,450 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Ba nhân sự và phanh gửi tin: chọn nhân sự theo kênh → Điều hành gửi qua SendGuard",
+    "locale": "vi",
+    "quality_profile": "showcase",
+    "output": ".archify/workflow-ba-nhan-su-phanh-gui-20261222-141821/ba-nhan-su-phanh-gui.html"
+  },
+  "lanes": [
+    {
+      "id": "scope",
+      "label": "Ngoài phanh"
+    },
+    {
+      "id": "dash",
+      "label": "Bảng điều khiển: Chat thử"
+    },
+    {
+      "id": "role",
+      "label": "Nhân sự và công cụ (code chọn)"
+    },
+    {
+      "id": "zalo",
+      "label": "Cửa Zalo (connector)"
+    },
+    {
+      "id": "guard",
+      "label": "Phanh SendGuard: duyệt và gửi"
+    },
+    {
+      "id": "dbtn",
+      "label": "Bảng điều khiển: duyệt nháp"
+    },
+    {
+      "id": "qc",
+      "label": "Cửa Kết nối nhanh"
+    }
+  ],
+  "phases": [
+    {
+      "id": "p_in",
+      "label": "Cửa vào và kiểm",
+      "fromCol": 0,
+      "toCol": 1,
+      "variant": "security"
+    },
+    {
+      "id": "p_pick",
+      "label": "Chọn nhân sự",
+      "fromCol": 2,
+      "toCol": 3
+    },
+    {
+      "id": "p_guard",
+      "label": "Phanh gửi",
+      "fromCol": 4,
+      "toCol": 5,
+      "variant": "emphasis"
+    }
+  ],
+  "mainPath": [
+    "z_in",
+    "z_owner",
+    "r_pick",
+    "r_dh",
+    "g_mode",
+    "g_draft"
+  ],
+  "nodes": [
+    {
+      "id": "z_in",
+      "lane": "zalo",
+      "col": 0,
+      "type": "external",
+      "label": "Tin Zalo vào",
+      "sublabel": "POST inbound đã ký",
+      "tag": "zalo*",
+      "explanation": "plugins-auth-conn/src/connectors/routes.rs dòng 403–507 (handle_inbound): kiểm chữ ký (verify_signed), kiểm connector sở hữu kênh (check_owns), đọc thân tin (sai thì 400), tìm kênh (channel_of, không có thì 404). Tin rỗng trả 200 và dừng. Chỉ sau các bước này mới xét tin của chủ."
+    },
+    {
+      "id": "z_owner",
+      "lane": "zalo",
+      "col": 1,
+      "type": "security",
+      "label": "Tin riêng của chủ?",
+      "sublabel": "is_owner_dm",
+      "tag": "code quyết",
+      "explanation": "plugins-auth-conn/src/connectors/owners.rs dòng 101–116: đủ bốn điều kiện mới là tin của chủ: thread_type = user; user_id khác rỗng và conversation_id = user_id; metadata observe khác \"1\"; cặp (kênh gốc, user_id) nằm trong danh sách chủ (đặt trên bảng điều khiển, mặc định trống). routes.rs dòng 456 gọi is_owner_dm; dòng 476 đổi đích sang ops-<kênh> (ops_channel_name, owners.rs dòng 48). Tin của chủ không phải câu lệnh thì vào ops-<kênh>; tin của người khác giữ kênh gốc. routes.rs dòng 483–485, 493–498: tin của chủ mà kênh ops-<kênh> chưa đăng ký thì trả 503 kèm Retry-After 3, không đẩy về kênh gốc hay Lễ tân."
+    },
+    {
+      "id": "z_cmd",
+      "lane": "zalo",
+      "col": 2,
+      "type": "backend",
+      "label": "Câu lệnh duyệt / hủy",
+      "sublabel": "parse_draft_command",
+      "tag": "trước model",
+      "explanation": "routes.rs dòng 459–472: tin của chủ khớp parse_draft_command (send_guard.rs dòng 1365, chấp nhận các cách viết duyệt/hủy) thì owner_command_reply chạy và trả 200, không tới model. owner_command_reply (routes.rs dòng 644–701) chỉ nhận nháp có source_name = ops-<kênh> này; nháp khác trả \"Không có nháp … trong cuộc chat này.\" Hủy gọi guard.reject_draft; duyệt đi run_draft_approval như nút Gửi. Câu trả lời do code soạn, gửi lại đúng cuộc chat (mã gửi ops-cmd:<tên>:<mã tin>), không tính vào trần."
+    },
+    {
+      "id": "z_notify",
+      "lane": "zalo",
+      "col": 5,
+      "type": "backend",
+      "label": "Báo nháp cho chủ",
+      "sublabel": "notify_owner_draft",
+      "tag": "không tính trần",
+      "explanation": "plugins-auth-conn/src/connectors/plugin.rs dòng 234–263: chỉ gửi khi kênh của lượt bắt đầu bằng ops-, kênh chủ đã đăng ký và người trong cuộc chat vẫn là chủ (is_owner). Nội dung do code soạn (draft_notice_text, send_guard.rs dòng 1391), mã gửi draft:<mã nháp>. Trên http-ops không báo qua Zalo; nháp hiện ở bảng điều khiển. Câu trả lời của công cụ cho model ghi CHƯA GỬI (tools.rs dòng 455–500)."
+    },
+    {
+      "id": "d_admin",
+      "lane": "dash",
+      "col": 0,
+      "type": "frontend",
+      "label": "Chat thử của quản trị",
+      "sublabel": "sub_channel = ops",
+      "tag": "đã đăng nhập",
+      "explanation": "Trang Chat thử chọn Lễ tân hoặc Điều hành (frontend/src/components/agent/pages/chat-page.tsx). Điều hành dùng sub_channel ops, cổng ghép thành kênh http-ops."
+    },
+    {
+      "id": "d_gate",
+      "lane": "dash",
+      "col": 1,
+      "type": "security",
+      "label": "Kiểm kênh phụ",
+      "sublabel": "422 → 400 → 403 → 404",
+      "tag": "L4",
+      "explanation": "agent-server/src/gateway.rs dòng 885–905: kiểm thân yêu cầu trước (422), rồi sub_channel_of (dòng 301–329): sai dạng (1–16 ký tự a-z0-9) trả 400, không phải quản trị viên hoặc là khóa Kết nối nhanh trả 403; rồi ensure_channel_served (dòng 331–356) so bằng tên kênh với has_exact_channel (agent-proto/src/roles.rs dòng 277–282), không nhân sự nào khai thì 404. Cùng mẫu ở dòng 946 và 1021. gateway.rs dòng 301–356: thứ tự dạng (400), quyền (403), rồi kênh (404). Trước đó thân sai trả 422 (dòng 885–905)."
+    },
+    {
+      "id": "d_btn",
+      "lane": "dbtn",
+      "col": 2,
+      "type": "frontend",
+      "label": "Nút Gửi / Hủy nháp",
+      "sublabel": "/send-guard/drafts/{id}",
+      "tag": "chủ duyệt",
+      "explanation": "plugins-auth-conn/src/web/routes.rs dòng 1213 (approve) và 1249 (reject): POST /send-guard/drafts/{id}/approve và /reject. Duyệt đi run_draft_approval (dòng 1145–1211); hủy gọi reject_draft. Danh sách nháp ở frontend/src/components/agent/send-guard-drafts.tsx, sổ gửi ở send-log-page.tsx."
+    },
+    {
+      "id": "qc_in",
+      "lane": "qc",
+      "col": 0,
+      "type": "external",
+      "label": "Kết nối nhanh",
+      "sublabel": "/connect/v1/zalo/send, /call",
+      "tag": "khóa riêng",
+      "explanation": "plugins-auth-conn/src/quick_connect.rs dòng 670–680 mở hai đường công khai /connect/v1/zalo/send và /connect/v1/zalo/call; xử lý ở web/routes.rs dòng 295 và 300. Cửa này không tạo nháp, chỉ chịu trần và sổ."
+    },
+    {
+      "id": "b_check",
+      "lane": "role",
+      "col": 0,
+      "type": "security",
+      "label": "Dựng bảng nhân sự",
+      "sublabel": "luật 1–7; sai thì không khởi động",
+      "tag": "lúc khởi động",
+      "explanation": "agent-server/src/runtime.rs dòng 51–73 (role_table): luật 1 missing_requires (dòng 59–63) → check_roles (dòng 65–70; agent-proto/src/roles.rs dòng 127–201, luật 2–6) → check_tool_audience (dòng 71; roles.rs dòng 203–251). Luật 7: có công cụ Internal thì cả hai làn phải có nhân sự; nhân sự cầm công cụ Internal không được là mặc định, không chủ động, và phải khai kênh. Đối tượng công cụ lấy từ known_tool_audience (assembly.rs dòng 445–459), trùng tên thì lấy hẹp nhất (Internal). ToolAudience ở agent-proto/src/lib.rs dòng 641–661. agent-server/src/runtime.rs dòng 51–73: lỗi của missing_requires, check_roles hoặc check_tool_audience làm role_table trả lỗi; hồ sơ rag đặt require_roles = true nên agent dừng."
+    },
+    {
+      "id": "r_pick",
+      "lane": "role",
+      "col": 2,
+      "type": "backend",
+      "label": "RoleTable::pick",
+      "sublabel": "tiền tố dài nhất trong làn",
+      "tag": "model không chọn",
+      "explanation": "agent-proto/src/roles.rs dòng 258–275: trong cùng làn (trả lời khách hoặc chủ động), nhân sự có tiền tố kênh dài nhất khớp starts_with thắng; không khớp thì về nhân sự mặc định của làn. runtime-dispatch/src/live.rs dòng 86–88 (for_turn) gọi pick(channel, proactive); dòng 108 chọn môi trường theo làn trả lời."
+    },
+    {
+      "id": "r_dh",
+      "lane": "role",
+      "col": 3,
+      "type": "backend",
+      "label": "Điều hành",
+      "sublabel": "http-ops, ops-",
+      "tag": "16 công cụ",
+      "explanation": "plugins-roles/src/dieu_hanh.rs dòng 9–26 (16 công cụ: 10 của Lễ tân và 6 công cụ zalo_*) và dòng 55–64 (RoleSpec: channels [http-ops, ops-], default = false, proactive = false, turn_graph = false). Sáu công cụ zalo_* khai Internal: tools.rs dòng 241, 1033, 1940; zalo_actions_core.rs dòng 560, 673, 1117. zalo_actions_core.rs dòng 725–733: trên kênh ops-*, thao tác loại Write bị từ chối: \"Thao tác này chỉ làm được trên bảng điều khiển.\" Kênh http-ops không bị chặn điều này."
+    },
+    {
+      "id": "g_mode",
+      "lane": "role",
+      "col": 4,
+      "type": "security",
+      "label": "Công cụ gửi của agent",
+      "sublabel": "agent_send_guard",
+      "tag": "duyệt mặc định bật",
+      "explanation": "zalo_send_group_message (tools.rs dòng 1130–1240) và zalo_call_api (zalo_actions_core.rs dòng 701–830). Loại thao tác lấy từ danh mục, model không đặt (dòng 701–723). Thao tác không phải send và 3 tín hiệu sendTypingEvent, sendSeenEvent, sendDeliveredEvent chạy thẳng, không nháp, không trần, không sổ (dòng 735–746, 849–853). Thao tác send lấy SendGuard qua agent_send_guard (tools.rs dòng 385–409); agent_requires_approval mặc định true (send_guard.rs dòng 132–160). tools.rs dòng 385–409: không lấy được SendGuard hoặc cấu hình lỗi thì công cụ từ chối gửi, không bao giờ gửi bỏ qua phanh (L7 (d))."
+    },
+    {
+      "id": "g_draft",
+      "lane": "role",
+      "col": 5,
+      "type": "database",
+      "label": "Tạo nháp",
+      "sublabel": "create_draft → chờ duyệt",
+      "tag": "sg: · 24 giờ",
+      "explanation": "send_guard.rs dòng 1121–1193: kiểm dữ liệu (422), quá 50 nháp chờ thì 429, nháp hết hạn sau 24 giờ, sổ ghi một dòng Drafted. Chế độ nháp từ chối tệp đính kèm (tools.rs dòng 1130–1183; zalo_actions_core.rs dòng 765–790). Lưu trong kho ghi của plugin web, khóa tiền tố sg:. Vòng đời nháp: sơ đồ lifecycle-nhap-gui-tin."
+    },
+    {
+      "id": "s_reserve",
+      "lane": "qc",
+      "col": 4,
+      "type": "security",
+      "label": "Giữ chỗ trong trần",
+      "sublabel": "reserve / reserve_all",
+      "tag": "5 người · 20 nhóm",
+      "explanation": "send_guard.rs dòng 740–766 (reserve): trần theo người nhận mỗi ngày giờ Việt Nam, đếm chung mọi nguồn theo cặp tài khoản Zalo và người nhận; mặc định 5 tin tới một người, 20 tin tới một nhóm. Kết nối nhanh: send giữ chỗ với SendSource::Qc (web/routes.rs dòng 1836–1850); call loại send không phải tín hiệu đi reserve_all, tối đa 100 người nhận (dòng 1266–1285, 2192–2225). Công cụ agent khi tắt duyệt cũng reserve từng người nhận (zalo_actions_core.rs dòng 792–830; tools.rs dòng 1224–1240)."
+    },
+    {
+      "id": "s_approve",
+      "lane": "guard",
+      "col": 3,
+      "type": "security",
+      "label": "Duyệt nháp",
+      "sublabel": "429 / 403 / 503: nháp vẫn chờ",
+      "tag": "code duyệt",
+      "explanation": "web/routes.rs dòng 1145–1211: tạm dừng toàn cục trả 403, thiếu connector trả 503, cả hai kiểm trước approve_draft nên nháp vẫn chờ. approve_draft (send_guard.rs dòng 1226–1282) trả 404, 409 (hết hạn, không còn chờ, mất tham số) hoặc 429 (vượt trần, nháp vẫn chờ); qua thì cấp SendPermit, nháp sang Approving và xóa nội dung. Model không tự duyệt được. reserve (send_guard.rs dòng 740–766) vượt trần ghi Refused và trả 429. Trên đường duyệt, 429 (try_hold trong approve_draft), 403 tạm dừng và 503 thiếu connector đều để nháp vẫn chờ (web/routes.rs dòng 1145–1211; câu trả lời \"Nháp vẫn chờ…\" ở routes.rs dòng 644–701)."
+    },
+    {
+      "id": "s_out",
+      "lane": "guard",
+      "col": 4,
+      "type": "external",
+      "label": "Gửi qua connector",
+      "sublabel": "Zalo",
+      "tag": "một lần",
+      "explanation": "Duyệt nháp: action zalo.send dùng dạng tham số A, còn lại dạng B (web/routes.rs dòng 1145–1211). Sau khi gửi gọi permit.sent() hoặc permit.failed() (send_guard.rs dòng 545–595). Lỗi gửi không tự gửi lại (routes.rs dòng 644–701)."
+    },
+    {
+      "id": "s_ledger",
+      "lane": "guard",
+      "col": 5,
+      "type": "database",
+      "label": "Sổ gửi",
+      "sublabel": "không lưu nội dung",
+      "tag": "30 ngày",
+      "explanation": "send_guard.rs dòng 1–14 và dòng 267–274: mỗi lần gửi ghi một dòng Sent, Refused, Failed hoặc Drafted, nguồn Qc hoặc Agent (dòng 258–265); giữ 30 ngày (LEDGER_RETENTION_DAYS); không lưu nội dung tin. permit.sent() chốt lượt đếm; Drop chỉ trả chỗ."
+    },
+    {
+      "id": "r_lt",
+      "lane": "scope",
+      "col": 3,
+      "type": "backend",
+      "label": "Lễ tân trả lời khách",
+      "sublabel": "mặc định làn khách",
+      "tag": "10 công cụ",
+      "explanation": "plugins-roles/src/le_tan.rs dòng 37–41: channels rỗng, default = true, proactive = false. Kênh không khớp tiền tố nào (zalo*, qc-*, http, cli) về Lễ tân. Câu trả lời của Lễ tân cho khách nằm ngoài SendGuard (L7 (d), H6). Lễ tân không có công cụ zalo_*."
+    },
+    {
+      "id": "r_cs",
+      "lane": "scope",
+      "col": 4,
+      "type": "backend",
+      "label": "Chăm sóc (ca)",
+      "sublabel": "làn chủ động",
+      "tag": "trần riêng",
+      "explanation": "plugins-care-jev/src/follow_up/mod.rs dòng 54–60: default = true, proactive = true; là nhân sự duy nhất của làn chủ động nên mọi lượt ca ra Chăm sóc. Tin của ca chịu trần của harness (room_today), không qua SendGuard (H6)."
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_z_owner",
+      "from": "z_in",
+      "to": "z_owner",
+      "label": "kênh gốc",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_owner_pick",
+      "from": "z_owner",
+      "to": "r_pick",
+      "label": "ops-<kênh> / kênh gốc",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_pick_dh",
+      "from": "r_pick",
+      "to": "r_dh",
+      "label": "http-ops, ops-*",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_dh_tool",
+      "from": "r_dh",
+      "to": "g_mode",
+      "label": "công cụ send",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_mode_draft",
+      "from": "g_mode",
+      "to": "g_draft",
+      "label": "duyệt bật",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_draft_notify",
+      "from": "g_draft",
+      "to": "z_notify",
+      "label": "ops-*: báo chủ",
+      "role": "async",
+      "variant": "dashed"
+    },
+    {
+      "id": "e_owner_cmd",
+      "from": "z_owner",
+      "to": "z_cmd",
+      "label": "duyệt / hủy <mã>",
+      "role": "branch"
+    },
+    {
+      "id": "e_cmd_approve",
+      "from": "z_cmd",
+      "to": "s_approve",
+      "label": "duyệt",
+      "role": "branch"
+    },
+    {
+      "id": "e_admin_gate",
+      "from": "d_admin",
+      "to": "d_gate",
+      "label": "sub_channel",
+      "role": "branch"
+    },
+    {
+      "id": "e_gate_pick",
+      "from": "d_gate",
+      "to": "r_pick",
+      "label": "http-ops",
+      "role": "branch"
+    },
+    {
+      "id": "e_btn_approve",
+      "from": "d_btn",
+      "to": "s_approve",
+      "label": "Gửi",
+      "role": "branch"
+    },
+    {
+      "id": "e_qc_reserve",
+      "from": "qc_in",
+      "to": "s_reserve",
+      "label": "SendSource::Qc",
+      "role": "branch"
+    },
+    {
+      "id": "e_reserve_out",
+      "from": "s_reserve",
+      "to": "s_out",
+      "label": "trong trần",
+      "role": "branch"
+    },
+    {
+      "id": "e_approve_out",
+      "from": "s_approve",
+      "to": "s_out",
+      "label": "có permit",
+      "role": "branch",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_mode_out",
+      "from": "g_mode",
+      "to": "s_out",
+      "label": "duyệt tắt · tín hiệu",
+      "role": "branch",
+      "variant": "dashed"
+    },
+    {
+      "id": "e_out_ledger",
+      "from": "s_out",
+      "to": "s_ledger",
+      "label": "sent / failed",
+      "role": "branch"
+    },
+    {
+      "id": "e_boot_pick",
+      "from": "b_check",
+      "to": "r_pick",
+      "label": "bảng nhân sự",
+      "role": "branch",
+      "variant": "security"
+    },
+    {
+      "id": "e_pick_lt",
+      "from": "r_pick",
+      "to": "r_lt",
+      "label": "kênh khác",
+      "role": "branch"
+    },
+    {
+      "id": "e_pick_cs",
+      "from": "r_pick",
+      "to": "r_cs",
+      "label": "làn chủ động",
+      "role": "branch"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Ba nhân sự",
+      "items": [
+        "Lễ tân: làn khách, mặc định, không khai kênh; 10 công cụ (le_tan.rs dòng 37–41)",
+        "Chăm sóc: làn chủ động, mặc định; 5 công cụ (follow_up/mod.rs dòng 54–60)",
+        "Điều hành: làn khách, kênh http-ops và ops-; 16 công cụ (dieu_hanh.rs dòng 9–26, 55–64)"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Luật 7 lúc dựng bảng",
+      "items": [
+        "Có công cụ Internal thì làn khách và làn chủ động đều phải có nhân sự",
+        "Nhân sự cầm công cụ Internal: không mặc định, không chủ động, phải khai kênh",
+        "6 công cụ Internal: zalo_list_groups, zalo_get_group_messages, zalo_send_group_message, zalo_list_capabilities, zalo_call_api, zalo_recent_events"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Ngoài phanh SendGuard",
+      "items": [
+        "Câu trả lời của Lễ tân cho khách trên kênh Zalo",
+        "Tin của Chăm sóc (trần riêng của harness)",
+        "3 tín hiệu sendTypingEvent, sendSeenEvent, sendDeliveredEvent",
+        "Thông báo nháp và câu trả lời câu lệnh do code soạn: không tính trần"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "Bị từ chối",
+      "items": [
+        "Sai luật 1–7 lúc dựng bảng nhân sự: agent không khởi động",
+        "Kênh phụ: 422, rồi 400 (dạng), 403 (quyền), 404 (không nhân sự nào khai kênh)",
+        "Tin của chủ mà kênh ops-<kênh> chưa đăng ký: 503 Retry-After 3, không đẩy về Lễ tân",
+        "Trên ops-*: zalo_call_api từ chối thao tác sửa, chỉ đọc và gửi",
+        "Vượt trần: 429 và ghi sổ Refused; không lấy được SendGuard: từ chối gửi"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Nguồn",
+      "items": [
+        "Bản làm việc chưa commit trên nhánh feat/nhan-su-ao-plugin (gốc 9c020511); số dòng ghi trong phần giải thích của từng nút",
+        "Đường dẫn tính từ backend/rust/crates/ trừ khi ghi khác"
+      ]
+    }
+  ]
+}

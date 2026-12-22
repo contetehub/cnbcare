@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "cf3c8649-4217-4c98-8f73-55c45685eed9",
+  "status": "current",
+  "command": "deliver",
+  "type": "lifecycle",
+  "input": "E:\\Desktop\\cnbcare\\.archify\\lifecycle-nhap-gui-tin-20261222-141821\\candidate.json",
+  "output": "E:\\Desktop\\cnbcare\\.archify\\lifecycle-nhap-gui-tin-20261222-141821\\nhap-gui-tin.html",
+  "specification": {
+    "sha256": "c38f8ec337b3f29d12142821aa6eeb6e9de12797352580eda9107238847cb9c1",
+    "bytes": 6814
+  },
+  "artifact": {
+    "sha256": "92c75e89c7d8166d09e60d6f2500a7afb7312f6725373e2dbd24ded2140f0a1a",
+    "bytes": 949568
+  }
+}
