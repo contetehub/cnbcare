@@ -10,8 +10,8 @@ use agent_proto::{
     AssistantResult, Block, ChannelAdapter, ChannelHost, CompactedHistory, CompactionRecord,
     ContextCompactor, HookContext, HookPipelinePort, LlmRequest, MemoryBackend, Message,
     ModelClient, ObservedMessage, PromptEngine, PromptEnv, SessionData, StepInfo, StoredPrompt,
-    ToolContext, ToolExecutionResult, ToolExecutorPort, ToolHandler, ToolSchema, ToolSpecMeta,
-    TurnInfo,
+    ToolAudience, ToolContext, ToolExecutionResult, ToolExecutorPort, ToolHandler, ToolSchema,
+    ToolSpecMeta, TurnInfo,
 };
 use async_trait::async_trait;
 use core_context::{
@@ -416,6 +416,54 @@ impl DynamicToolExecutor {
         // 4. Plugin tools, disabled ones included.
         names.extend(contributions.tools.iter().map(|t| t.spec().name.clone()));
         names
+    }
+
+    /// Mọi handler ứng với đúng tập `known_tool_names`, theo tên: công cụ lõi và bộ nhớ lấy từ
+    /// registry đang dựng, công cụ ca và công cụ plugin (kể cả công cụ đang tắt) lấy thẳng từ nguồn.
+    fn known_tool_handlers(&self) -> Vec<(String, Vec<Arc<dyn ToolHandler>>)> {
+        let contributions = self.plugin_host.contributions();
+        let mut sources: Vec<Arc<dyn ToolHandler>> = Vec::new();
+        if !contributions.cases.is_empty() {
+            sources.extend(self.cases.tools());
+        }
+        sources.extend(contributions.tools.iter().cloned());
+        let (registry, _) = self.get_or_build();
+        self.known_tool_names()
+            .into_iter()
+            .map(|name| {
+                let mut found: Vec<Arc<dyn ToolHandler>> = registry.get(&name).into_iter().collect();
+                for h in sources.iter().filter(|h| h.spec().name == name) {
+                    if !found.iter().any(|f| Arc::ptr_eq(f, h)) {
+                        found.push(Arc::clone(h));
+                    }
+                }
+                (name, found)
+            })
+            .collect()
+    }
+
+    /// Đối tượng dùng của từng công cụ trong `known_tool_names` (luật 7 của bảng nhân sự).
+    /// Trùng tên ở nhiều nguồn thì lấy `Internal` (hẹp nhất).
+    pub fn known_tool_audience(&self) -> BTreeMap<String, ToolAudience> {
+        self.known_tool_handlers()
+            .into_iter()
+            .map(|(name, handlers)| {
+                let audience = handlers
+                    .iter()
+                    .map(|h| h.audience())
+                    .max()
+                    .unwrap_or_default();
+                (name, audience)
+            })
+            .collect()
+    }
+
+    /// Spec của từng công cụ trong `known_tool_names` (một spec mỗi tên), để kiểm trần mô tả (H9).
+    pub fn known_tool_specs(&self) -> Vec<ToolSpecMeta> {
+        self.known_tool_handlers()
+            .into_iter()
+            .filter_map(|(_, handlers)| handlers.first().map(|h| h.spec().clone()))
+            .collect()
     }
 }
 

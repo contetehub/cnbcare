@@ -2,14 +2,14 @@
 //! `PreToolHook`s (`"channel_tools"` for `connectors`, `"zalo_channel_tools"` for `zalo_tools`),
 //! and startup `"restore"` background job for `connectors`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::{Duration as StdDuration, Instant};
 
 use agent_proto::{
     valid_channel_name, ChannelAdapter, HookContext, ObservedMessage, PluginContext,
     PluginJobRunner, PreToolHook, PromptEnv, ServiceHub, ToolDecision, ToolSpecMeta, TurnInfo,
-    TurnSectionProvider,
+    TurnSectionProvider, THREAD_TYPE,
 };
 use async_trait::async_trait;
 use chrono::{SecondsFormat, Utc};
@@ -20,18 +20,25 @@ use thiserror::Error;
 use tokio::sync::Mutex;
 use tracing::warn;
 
+use crate::connectors::assignments::{AssignmentStore, ChannelMode, NotReady};
 use crate::connectors::channel::{ChannelSettings, ConnectorChannel, ConnectorKeyLookup};
+use crate::connectors::owners::{
+    is_owner, normalize_owners, ops_channel_name, validate_owners, OpsOwner, OwnerChannel,
+    OPS_CHANNEL_PREFIX, OPS_OWNERS_KEY,
+};
 use crate::connectors::signing::new_key;
+use crate::send_guard::DraftView;
 use crate::quick_connect::{
     lookup_service, text_triggers_tag_all, QuickConnectStore, QC_CHANNEL_PREFIX,
     QUICK_CONNECT_SERVICE,
 };
 
 pub const SEEN_EVERY_S: f64 = 60.0;
-const MAX_STORAGE_LIST: usize = 1000;
-const CONNECTOR_PREFIX: &str = "connector:";
-const CHANNEL_PREFIX: &str = "channel:";
+pub(super) const MAX_STORAGE_LIST: usize = 1000;
+pub(super) const CONNECTOR_PREFIX: &str = "connector:";
+pub(super) const CHANNEL_PREFIX: &str = "channel:";
 const PLUGIN_NAME: &str = "connectors";
+const ASSIGNMENTS_RETRY: StdDuration = StdDuration::from_secs(5);
 
 pub fn connector_name_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -39,17 +46,25 @@ pub fn connector_name_regex() -> &'static Regex {
 }
 
 /// Connector names that would let an external connector own an internal channel family:
-/// `http` / `http-*` (dashboard chat, e.g. `http-ops`), `cli` / `cli-*`, `qc-*` (Quick Connect).
+/// `http` / `http-*` (dashboard chat, e.g. `http-ops`), `cli` / `cli-*`, `qc-*` (Quick Connect),
+/// `ops-*` (owner channels, chosen by code from the owner list, L4).
 /// Channel names pick the staff role (L4), so an outside connector must never claim these.
-const RESERVED_CONNECTOR_NAMES: &[&str] = &["http", "cli", "qc"];
+/// `assignments` is a static segment of the admin routes, next to `/:name/...`.
+const RESERVED_CONNECTOR_NAMES: &[&str] = &["http", "cli", "qc", "ops", "assignments"];
+
+/// Reserved names, plus any name inside the `ops-*` family: a connector `ops-x` would otherwise
+/// own channels `ops-x-*`, which are owner channel names.
+fn is_reserved_connector_name(name: &str) -> bool {
+    RESERVED_CONNECTOR_NAMES.contains(&name) || name.starts_with(OPS_CHANNEL_PREFIX)
+}
 
 pub fn is_valid_connector_name(name: &str) -> bool {
-    connector_name_regex().is_match(name) && !RESERVED_CONNECTOR_NAMES.contains(&name)
+    connector_name_regex().is_match(name) && !is_reserved_connector_name(name)
 }
 
 /// A connector may register only the channel named like itself or starting with `<connector>-`.
 pub fn owns_channel(connector: &str, channel: &str) -> bool {
-    if RESERVED_CONNECTOR_NAMES.contains(&connector) {
+    if is_reserved_connector_name(connector) {
         return false;
     }
     channel == connector
@@ -87,6 +102,14 @@ pub struct ChannelSummary {
     pub listening: bool,
 }
 
+/// A base connector channel an owner may be set on (`GET /ops-owners`).
+#[derive(Debug, Clone, Serialize)]
+pub struct OpsChannelOption {
+    pub name: String,
+    pub connector: String,
+    pub listening: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ConnectorSummary {
     pub name: String,
@@ -104,7 +127,13 @@ pub struct ConnectorsState {
     services: Arc<ServiceHub>,
     channels: RwLock<HashMap<String, Arc<ConnectorChannel>>>,
     seen_written: RwLock<HashMap<String, Instant>>,
-    op_lock: Mutex<()>,
+    /// Owner list (RAM copy of storage key `ops:owners`); empty = owner channels off.
+    ops_owners: RwLock<Vec<OpsOwner>>,
+    /// Registered owner channels by name (`ops-<base>`).
+    owner_channels: RwLock<HashMap<String, Arc<OwnerChannel>>>,
+    /// Role of each channel (RAM copy of the `assign:*` keys).
+    pub(super) assignments: RwLock<AssignmentStore>,
+    pub(super) op_lock: Mutex<()>,
 }
 
 impl ConnectorsState {
@@ -115,7 +144,197 @@ impl ConnectorsState {
             services,
             channels: RwLock::new(HashMap::new()),
             seen_written: RwLock::new(HashMap::new()),
+            ops_owners: RwLock::new(Vec::new()),
+            owner_channels: RwLock::new(HashMap::new()),
+            assignments: RwLock::new(AssignmentStore::default()),
             op_lock: Mutex::new(()),
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // Owner channels (`ops-<base>`), L4 / L7 (e)
+    // ------------------------------------------------------------------------
+
+    /// Loads the owner list from storage into RAM (at plugin registration). A missing or broken
+    /// record leaves the list empty, i.e. the feature off.
+    pub async fn load_ops_owners(&self) {
+        let owners = match self.ctx.storage.get(OPS_OWNERS_KEY).await {
+            Ok(Some(value)) => value
+                .get("owners")
+                .cloned()
+                .and_then(|v| serde_json::from_value::<Vec<OpsOwner>>(v).ok())
+                .map(normalize_owners)
+                .filter(|list| validate_owners(list).is_ok())
+                .unwrap_or_else(|| {
+                    warn!("the stored owner list is unreadable; owner channels stay off");
+                    Vec::new()
+                }),
+            Ok(None) => Vec::new(),
+            Err(err) => {
+                warn!(error = %err, "the owner list could not be loaded; owner channels stay off");
+                Vec::new()
+            }
+        };
+        *self.ops_owners.write().unwrap_or_else(|e| e.into_inner()) = owners;
+    }
+
+    /// Current owner list (RAM copy).
+    pub fn ops_owners(&self) -> Vec<OpsOwner> {
+        self.ops_owners
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// Replaces the whole owner list (dashboard only): validates (422), stores under
+    /// `ops:owners`, updates RAM, then registers / unregisters `ops-*` channels to match.
+    pub async fn set_ops_owners(
+        &self,
+        owners: Vec<OpsOwner>,
+    ) -> Result<Vec<OpsOwner>, ConnectorError> {
+        let owners = normalize_owners(owners);
+        validate_owners(&owners).map_err(|detail| ConnectorError::new(422, detail))?;
+
+        let _guard = self.op_lock.lock().await;
+        self.ctx
+            .storage
+            .put(OPS_OWNERS_KEY, &json!({ "owners": owners }))
+            .await
+            .map_err(|e| ConnectorError::new(500, format!("Không lưu được danh sách chủ: {e}")))?;
+        *self.ops_owners.write().unwrap_or_else(|e| e.into_inner()) = owners.clone();
+        self.sync_owner_channels().await;
+        Ok(owners)
+    }
+
+    /// Base connector channels an owner may be set on: every stored channel row, with whether
+    /// it is currently listening.
+    pub async fn ops_channel_options(&self) -> Result<Vec<OpsChannelOption>, ConnectorError> {
+        let mut out: Vec<OpsChannelOption> = self
+            .channel_rows()
+            .await?
+            .into_iter()
+            .filter(|(name, _)| !name.starts_with(OPS_CHANNEL_PREFIX))
+            .map(|(name, row)| OpsChannelOption {
+                listening: self.channel_by_name(&name).is_some_and(|ch| ch.listening()),
+                connector: row
+                    .get("connector")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
+                name,
+            })
+            .collect();
+        out.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(out)
+    }
+
+    /// The registered owner channel `name` (`ops-<base>`), if any.
+    pub fn owner_channel(&self, name: &str) -> Option<Arc<OwnerChannel>> {
+        self.owner_channels
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(name)
+            .cloned()
+    }
+
+    /// Tells the owner, in their own private chat, that a draft waits for approval. Sends only
+    /// when `ch` is a registered `ops-*` channel and `conv` is a listed owner of its base channel
+    /// (a private chat is keyed by the owner's user id). Code-written text
+    /// (`draft_notice_text`), sent through the base channel with delivery id `draft:<id>`; not
+    /// counted against the send caps. Returns `true` once the connector took the message.
+    pub async fn notify_owner_draft(&self, ch: &str, conv: &str, d: &DraftView) -> bool {
+        let Some(base) = ch.strip_prefix(OPS_CHANNEL_PREFIX) else {
+            return false;
+        };
+        let Some(owner_ch) = self.owner_channel(ch) else {
+            return false;
+        };
+        if !is_owner(&self.ops_owners(), base, conv) {
+            return false;
+        }
+        let text = crate::send_guard::draft_notice_text(d);
+        let mut metadata = BTreeMap::new();
+        metadata.insert(THREAD_TYPE.to_string(), "user".to_string());
+        match owner_ch
+            .base()
+            .send_proactive_message(&format!("draft:{}", d.id), conv, &text, metadata)
+            .await
+        {
+            Ok(_) => true,
+            Err(err) => {
+                warn!(channel = %ch, draft_id = %d.id, error = %err, "the draft notice was not delivered to the owner");
+                false
+            }
+        }
+    }
+
+    /// Makes the registered `ops-*` channels match the owner list and the live base channels:
+    /// one owner channel per live base channel that has at least one owner. Callers hold
+    /// `op_lock` (or run at a point where no other lifecycle change can interleave).
+    async fn sync_owner_channels(&self) {
+        let wanted_bases: HashSet<String> = self
+            .ops_owners()
+            .into_iter()
+            .map(|o| o.channel)
+            .collect();
+
+        // Plan without holding a std lock across `.await`.
+        let (to_drop, to_add) = {
+            let channels = self.channels.read().unwrap_or_else(|e| e.into_inner());
+            let owners = self.owner_channels.read().unwrap_or_else(|e| e.into_inner());
+            let to_drop: Vec<String> = owners
+                .iter()
+                .filter(|(_, oc)| {
+                    let base_name = oc.base().name();
+                    !wanted_bases.contains(base_name)
+                        || !channels
+                            .get(base_name)
+                            .is_some_and(|live| Arc::ptr_eq(live, oc.base()))
+                })
+                .map(|(name, _)| name.clone())
+                .collect();
+            let to_add: Vec<Arc<ConnectorChannel>> = wanted_bases
+                .iter()
+                .filter_map(|base| channels.get(base))
+                .filter(|live| {
+                    let ops_name = ops_channel_name(live.name());
+                    to_drop.contains(&ops_name) || !owners.contains_key(&ops_name)
+                })
+                .cloned()
+                .collect();
+            (to_drop, to_add)
+        };
+
+        for name in to_drop {
+            let removed = self
+                .owner_channels
+                .write()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&name);
+            if removed.is_some() {
+                let _ = self.ctx.channels.unregister_channel(PLUGIN_NAME, &name).await;
+            }
+        }
+
+        for base in to_add {
+            let owner_ch = Arc::new(OwnerChannel::new(base));
+            let name = owner_ch.name().to_string();
+            match self
+                .ctx
+                .channels
+                .register_channel(PLUGIN_NAME, owner_ch.clone())
+                .await
+            {
+                Ok(()) => {
+                    self.owner_channels
+                        .write()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .insert(name, owner_ch);
+                }
+                Err(err) => {
+                    warn!(channel = %name, error = %err, "the owner channel was not registered");
+                }
+            }
         }
     }
 
@@ -129,6 +348,12 @@ impl ConnectorsState {
 
     pub(crate) fn quick_connect(&self) -> Option<Arc<QuickConnectStore>> {
         lookup_service::<QuickConnectStore>(&self.services, QUICK_CONNECT_SERVICE)
+    }
+
+    /// Phanh cho tin gửi đi (`crate::send_guard`), nằm trong store Kết nối nhanh của plugin `web`.
+    /// `None` khi plugin `web` chưa bật: công cụ gửi của agent phải từ chối, không gửi bỏ qua phanh.
+    pub(crate) fn send_guard(&self) -> Option<Arc<crate::send_guard::SendGuard>> {
+        self.quick_connect().map(|store| store.send_guard())
     }
 
     /// Creates a new connector, seals its key in storage, and returns the plaintext key once.
@@ -443,6 +668,8 @@ impl ConnectorsState {
         settings: ChannelSettings,
     ) -> Result<(), ConnectorError> {
         let _guard = self.op_lock.lock().await;
+        // Before this channel is stored, or it would pass for one that existed before the upgrade.
+        self.ensure_assignments().await?;
         let storage_key = format!("{CHANNEL_PREFIX}{name}");
         if let Ok(Some(Value::Object(existing))) = self.ctx.storage.get(&storage_key).await {
             if existing.get("connector").and_then(Value::as_str) != Some(connector) {
@@ -522,6 +749,8 @@ impl ConnectorsState {
     /// Restores stored channels whose connectors are neither revoked nor disabled into `ctx.channels`.
     pub async fn restore_stored_channels(self: &Arc<Self>) {
         let _guard = self.op_lock.lock().await;
+        // On failure the channels still come back; the `restore` job tries again.
+        let _ = self.ensure_assignments().await;
         let rows = match self.channel_rows().await {
             Ok(r) => r,
             Err(err) => {
@@ -579,6 +808,7 @@ impl ConnectorsState {
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .insert(name.to_string(), channel);
+        self.sync_owner_channels().await;
         Ok(())
     }
 
@@ -598,10 +828,11 @@ impl ConnectorsState {
                 .channels
                 .unregister_channel(PLUGIN_NAME, name)
                 .await;
+            self.sync_owner_channels().await;
         }
     }
 
-    async fn channel_rows(&self) -> Result<Vec<(String, Map<String, Value>)>, ConnectorError> {
+    pub(super) async fn channel_rows(&self) -> Result<Vec<(String, Map<String, Value>)>, ConnectorError> {
         let rows = self
             .ctx
             .storage
@@ -628,9 +859,16 @@ impl ConnectorKeyLookup for ConnectorsState {
     async fn key(&self, connector: &str) -> Option<String> {
         ConnectorsState::key(self, connector).await
     }
+
+    fn may_reply(&self, channel: &str) -> Result<bool, NotReady> {
+        match channel.strip_prefix(OPS_CHANNEL_PREFIX) {
+            Some(base) => Ok(self.channel_mode(base)? != ChannelMode::Silent),
+            None => Ok(self.channel_mode(channel)? == ChannelMode::Customers),
+        }
+    }
 }
 
-fn is_truthy_str(v: Option<&Value>) -> bool {
+pub(super) fn is_truthy_str(v: Option<&Value>) -> bool {
     match v {
         Some(Value::String(s)) => !s.is_empty(),
         Some(Value::Bool(b)) => *b,
@@ -638,7 +876,7 @@ fn is_truthy_str(v: Option<&Value>) -> bool {
     }
 }
 
-fn settings_from_map(row: &Map<String, Value>) -> Option<ChannelSettings> {
+pub(super) fn settings_from_map(row: &Map<String, Value>) -> Option<ChannelSettings> {
     let connector = row.get("connector")?.as_str()?.to_string();
     let callback_url = row.get("callback_url")?.as_str()?.to_string();
     let max_text_chars = row
@@ -664,6 +902,10 @@ fn settings_from_map(row: &Map<String, Value>) -> Option<ChannelSettings> {
                 .collect()
         })
         .unwrap_or_default();
+    let require_role = row
+        .get("require_role")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
 
     Some(ChannelSettings {
         connector,
@@ -672,6 +914,7 @@ fn settings_from_map(row: &Map<String, Value>) -> Option<ChannelSettings> {
         markdown,
         rules,
         disabled_tools,
+        require_role,
     })
 }
 
@@ -982,6 +1225,10 @@ impl RestoreChannelsJob {
 impl PluginJobRunner for RestoreChannelsJob {
     async fn run(&self) {
         self.state.restore_stored_channels().await;
+        while !self.state.assignments_ready() {
+            tokio::time::sleep(ASSIGNMENTS_RETRY).await;
+            self.state.retry_assignments().await;
+        }
         // Park until cancelled on shutdown.
         std::future::pending::<()>().await;
     }

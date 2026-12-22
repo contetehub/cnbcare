@@ -16,10 +16,10 @@ pub const STORAGE_TOOL_TIMEOUT_S: f64 = 30.0;
 pub const MEMORY_TOOL_MAX_RESULT_CHARS: usize = 4_000;
 
 pub const MEMORY_TOOL_DESCRIPTION: &str =
-    "Keep a note for later sessions. target 'agent': your notes about the work and its environment; \
+    "Keep a note for later sessions. target 'agent': notes about the work; \
 target 'user': notes about the person you are talking to. action 'add' needs content; 'replace' needs \
-old_text (a unique part of an existing note) and content; 'remove' needs old_text. Saved notes reach \
-your prompt in the next session.";
+old_text (a unique part of a note) and content; 'remove' needs old_text. Saved notes reach \
+your prompt next session.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

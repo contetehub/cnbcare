@@ -288,3 +288,281 @@ export async function setQuickConnectChannelKinds(
   );
   return normalizeChannel(res.channel);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Phanh gửi tin (`/quick-connect/send-guard/*`): sổ mọi lần gửi Zalo (Kết nối nhanh và agent), trần theo người
+// nhận mỗi ngày (giờ Việt Nam), và nháp chờ chủ duyệt cho công cụ gửi của agent. Sổ không lưu nội dung tin.
+// ---------------------------------------------------------------------------------------------------------------
+
+export const SEND_GUARD_BASE = `${QUICK_CONNECT_BASE}/send-guard`;
+
+export type SendGuardSource = "qc" | "agent";
+export type SendGuardRecipientKind = "person" | "group" | "unknown";
+export type SendGuardStatus = "sent" | "refused" | "failed" | "drafted";
+export type SendGuardDraftStatus =
+  | "pending"
+  | "approving"
+  | "sent"
+  | "rejected"
+  | "expired"
+  | "failed";
+
+/** Trần mỗi ngày nhận số nguyên trong khoảng này (máy chủ trả 422 nếu ngoài khoảng). */
+export const SEND_GUARD_LIMIT_MIN = 1;
+export const SEND_GUARD_LIMIT_MAX = 500;
+
+export interface SendGuardSettings {
+  per_person_daily: number;
+  per_group_daily: number;
+  agent_requires_approval: boolean;
+}
+
+export interface SendGuardLedgerEntry {
+  id: string;
+  at: string;
+  source: SendGuardSource;
+  /** Tên khóa Kết nối nhanh (nguồn `qc`); trống với agent. */
+  source_name: string | null;
+  account_id: string;
+  action: string;
+  recipient_id: string;
+  recipient_kind: SendGuardRecipientKind;
+  recipient_name: string | null;
+  status: SendGuardStatus;
+  reason: string | null;
+  text_chars: number;
+}
+
+export interface SendGuardTotal {
+  account_id: string;
+  recipient_id: string;
+  recipient_name: string | null;
+  recipient_kind: SendGuardRecipientKind;
+  sent: number;
+  limit: number;
+}
+
+export interface SendGuardLedger {
+  day: string;
+  entries: SendGuardLedgerEntry[];
+  totals: SendGuardTotal[];
+  /** Số dòng không ghi được vì sổ của ngày đã đầy. */
+  dropped: number;
+}
+
+export interface SendGuardDraft {
+  id: string;
+  created_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  session_id: string | null;
+  source_name: string | null;
+  account_id: string;
+  action: string;
+  recipient_id: string;
+  recipient_kind: SendGuardRecipientKind;
+  recipient_name: string | null;
+  /** Chỉ còn khi nháp đang `pending`; nháp đã xử lý thì nội dung đã xóa khỏi kho. */
+  text: string | null;
+  text_chars: number;
+  /** Số tệp đính kèm. */
+  attachments: number;
+  status: SendGuardDraftStatus;
+  reason: string | null;
+}
+
+export interface SendGuardRejectResult {
+  ok: boolean;
+  draft: SendGuardDraft | null;
+}
+
+export interface SendGuardApproveResult {
+  ok: boolean;
+  draft: SendGuardDraft;
+  result: unknown;
+}
+
+export const SEND_GUARD_SOURCE_LABELS: Record<SendGuardSource, string> = {
+  qc: "Kết nối nhanh",
+  agent: "Agent",
+};
+
+export const SEND_GUARD_KIND_LABELS: Record<SendGuardRecipientKind, string> = {
+  person: "Người",
+  group: "Nhóm",
+  unknown: "Chưa rõ",
+};
+
+export const SEND_GUARD_STATUS_LABELS: Record<SendGuardStatus, string> = {
+  sent: "Đã gửi",
+  refused: "Bị chặn",
+  failed: "Lỗi",
+  drafted: "Thành nháp",
+};
+
+export const SEND_GUARD_DRAFT_STATUS_LABELS: Record<SendGuardDraftStatus, string> = {
+  pending: "Chờ duyệt",
+  approving: "Đang gửi",
+  sent: "Đã gửi",
+  rejected: "Đã hủy",
+  expired: "Hết hạn",
+  failed: "Gửi lỗi",
+};
+
+/** Hôm nay theo giờ Việt Nam, dạng `YYYY-MM-DD` (ngày của trần và của sổ). */
+export function vietnamToday(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+function asString(value: unknown): string {
+  return typeof value === "string" ? value : value === null || value === undefined ? "" : String(value);
+}
+
+function asOptString(value: unknown): string | null {
+  return typeof value === "string" && value !== "" ? value : null;
+}
+
+function asNumber(value: unknown, fallback = 0): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function asKind(value: unknown): SendGuardRecipientKind {
+  return value === "person" || value === "group" ? value : "unknown";
+}
+
+type Raw = Record<string, unknown>;
+
+function normalizeLedgerEntry(raw: Raw): SendGuardLedgerEntry {
+  const status = raw.status;
+  return {
+    id: asString(raw.id),
+    at: asString(raw.at),
+    source: raw.source === "qc" ? "qc" : "agent",
+    source_name: asOptString(raw.source_name),
+    account_id: asString(raw.account_id),
+    action: asString(raw.action),
+    recipient_id: asString(raw.recipient_id),
+    recipient_kind: asKind(raw.recipient_kind),
+    recipient_name: asOptString(raw.recipient_name),
+    status:
+      status === "sent" || status === "refused" || status === "failed" || status === "drafted"
+        ? status
+        : "failed",
+    reason: asOptString(raw.reason),
+    text_chars: asNumber(raw.text_chars),
+  };
+}
+
+function normalizeTotal(raw: Raw): SendGuardTotal {
+  return {
+    account_id: asString(raw.account_id),
+    recipient_id: asString(raw.recipient_id),
+    recipient_name: asOptString(raw.recipient_name),
+    recipient_kind: asKind(raw.recipient_kind),
+    sent: asNumber(raw.sent),
+    limit: asNumber(raw.limit),
+  };
+}
+
+function normalizeDraft(raw: Raw): SendGuardDraft {
+  const status = raw.status;
+  const text = typeof raw.text === "string" ? raw.text : null;
+  return {
+    id: asString(raw.id),
+    created_at: asString(raw.created_at),
+    expires_at: asString(raw.expires_at),
+    decided_at: asOptString(raw.decided_at),
+    session_id: asOptString(raw.session_id),
+    source_name: asOptString(raw.source_name),
+    account_id: asString(raw.account_id),
+    action: asString(raw.action),
+    recipient_id: asString(raw.recipient_id),
+    recipient_kind: asKind(raw.recipient_kind),
+    recipient_name: asOptString(raw.recipient_name),
+    text,
+    text_chars: asNumber(raw.text_chars, text === null ? 0 : [...text].length),
+    attachments: asNumber(raw.attachments),
+    reason: asOptString(raw.reason),
+    status:
+      status === "pending" ||
+      status === "approving" ||
+      status === "sent" ||
+      status === "rejected" ||
+      status === "expired" ||
+      status === "failed"
+        ? status
+        : "pending",
+  };
+}
+
+function rawList(value: unknown): Raw[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is Raw => typeof item === "object" && item !== null)
+    : [];
+}
+
+function normalizeSettings(raw: Raw): SendGuardSettings {
+  return {
+    per_person_daily: asNumber(raw.per_person_daily, 5),
+    per_group_daily: asNumber(raw.per_group_daily, 20),
+    agent_requires_approval: raw.agent_requires_approval !== false,
+  };
+}
+
+export async function getSendGuardSettings(): Promise<SendGuardSettings> {
+  return normalizeSettings(await agentApi.get<Raw>(`${SEND_GUARD_BASE}/settings`));
+}
+
+export async function saveSendGuardSettings(input: SendGuardSettings): Promise<SendGuardSettings> {
+  const raw = await agentApi.put<Raw>(`${SEND_GUARD_BASE}/settings`, {
+    per_person_daily: input.per_person_daily,
+    per_group_daily: input.per_group_daily,
+    agent_requires_approval: input.agent_requires_approval,
+  });
+  return normalizeSettings(raw);
+}
+
+export async function getSendGuardLedger(day: string, limit = 200): Promise<SendGuardLedger> {
+  const params = new URLSearchParams({ day, limit: String(limit) });
+  const raw = await agentApi.get<Raw>(`${SEND_GUARD_BASE}/ledger?${params.toString()}`);
+  return {
+    day: typeof raw.day === "string" ? raw.day : day,
+    entries: rawList(raw.entries).map(normalizeLedgerEntry),
+    totals: rawList(raw.totals).map(normalizeTotal),
+    dropped: asNumber(raw.dropped),
+  };
+}
+
+/** Nháp theo trạng thái; không truyền `status` thì lấy mọi nháp còn trong kho (cả nháp đã xử lý gần đây). */
+export async function listSendGuardDrafts(status?: SendGuardDraftStatus): Promise<SendGuardDraft[]> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  const raw = await agentApi.get<Raw>(`${SEND_GUARD_BASE}/drafts${query}`);
+  return rawList(raw.drafts).map(normalizeDraft);
+}
+
+/** Gửi thật một nháp. Lỗi 409 (nháp không còn chờ) và 429 (vượt trần) ném `ApiError` kèm câu của máy chủ. */
+export async function approveSendGuardDraft(draftId: string): Promise<SendGuardApproveResult> {
+  const raw = await agentApi.post<Raw>(
+    `${SEND_GUARD_BASE}/drafts/${encodeURIComponent(draftId)}/approve`,
+  );
+  const draft = typeof raw.draft === "object" && raw.draft !== null ? (raw.draft as Raw) : {};
+  return { ok: raw.ok === true, draft: normalizeDraft(draft), result: raw.result };
+}
+
+export async function rejectSendGuardDraft(draftId: string): Promise<SendGuardRejectResult> {
+  const raw = await agentApi.post<Raw>(
+    `${SEND_GUARD_BASE}/drafts/${encodeURIComponent(draftId)}/reject`,
+  );
+  const draft = typeof raw.draft === "object" && raw.draft !== null ? normalizeDraft(raw.draft as Raw) : null;
+  return { ok: raw.ok === true, draft };
+}
+
+/** Tên người nhận để hiện: tên nếu biết, không thì mã. */
+export function recipientLabel(item: { recipient_id: string; recipient_name: string | null }): string {
+  return item.recipient_name ?? item.recipient_id;
+}

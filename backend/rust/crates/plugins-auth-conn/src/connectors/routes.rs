@@ -1,6 +1,8 @@
 //! HTTP routes for the `connectors` plugin:
 //! - Admin routes (`/v1/plugins/connectors`):
-//!   `GET /`, `POST /`, `DELETE /:name`, `POST /:name/enable`, `POST /:name/disable`, `POST /:name/remove`
+//!   `GET /`, `POST /`, `DELETE /:name`, `POST /:name/enable`, `POST /:name/disable`, `POST /:name/remove`,
+//!   `GET /ops-owners`, `PUT /ops-owners` (owner list for `ops-*` channels, L4),
+//!   `GET /assignments/:channel`, `PUT /assignments/:channel` (role of a channel, L4)
 //! - Hook routes (`/v1/hooks/connectors`):
 //!   `PUT /channels/:name`, `DELETE /channels/:name`,
 //!   `POST /channels/:name/inbound`, `POST /channels/:name/observed`, `POST /channels/:name/typing`
@@ -22,11 +24,17 @@ use serde_json::json;
 use sqlx::Row;
 use tracing::error;
 
+use crate::connectors::assignments::{ChannelMode, NotReady};
 use crate::connectors::channel::{ChannelInboundError, ChannelSettings};
+use crate::connectors::owners::{
+    is_owner, is_owner_dm, normalize_owners, ops_channel_name, validate_owners, OpsOwner,
+};
 use crate::connectors::plugin::{
     is_valid_connector_name, owns_channel, ConnectorError, ConnectorsState,
 };
 use crate::connectors::signing::{connector_of, verify};
+use crate::send_guard::{parse_draft_command, DraftCommand};
+use crate::web::routes::{run_draft_approval, DraftRun};
 
 pub const PROTOCOL: i64 = 1;
 pub const MAX_BODY_BYTES: usize = 1_000_000;
@@ -45,6 +53,22 @@ struct CreateBody {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OpsOwnersBody {
+    owners: Vec<OpsOwner>,
+}
+
+/// Both fields are required; `role` may be `null` (`deserialize_with` turns off serde's
+/// "missing means `None`").
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AssignmentBody {
+    #[serde(deserialize_with = "Option::deserialize")]
+    role: Option<String>,
+    proactive: bool,
+}
+
+#[derive(Debug, Deserialize)]
 struct ChannelBody {
     protocol: i64,
     callback_url: String,
@@ -56,6 +80,8 @@ struct ChannelBody {
     rules: String,
     #[serde(default)]
     disabled_tools: Vec<String>,
+    #[serde(default)]
+    require_role: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -101,7 +127,16 @@ fn json_error(status: StatusCode, detail: impl Into<String>) -> Response {
 
 fn connector_error_response(err: ConnectorError) -> Response {
     let status = StatusCode::from_u16(err.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    json_error(status, err.message)
+    let mut resp = json_error(status, err.message);
+    if status == StatusCode::SERVICE_UNAVAILABLE {
+        resp.headers_mut()
+            .insert("Retry-After", HeaderValue::from_static("3"));
+    }
+    resp
+}
+
+fn starting_response() -> Response {
+    connector_error_response(ConnectorError::new(503, "channel is starting"))
 }
 
 fn valid_id(value: &str) -> bool {
@@ -133,6 +168,12 @@ fn parse_moment(text: &str) -> DateTime<Utc> {
 pub fn connector_admin_routes(state: Arc<ConnectorsState>) -> Router {
     Router::new()
         .route("/", get(list_connectors).post(create_connector))
+        // Static segment: axum (matchit) matches it before the `/:name` parameter route.
+        .route("/ops-owners", get(get_ops_owners).put(put_ops_owners))
+        .route(
+            "/assignments/:channel",
+            get(get_assignment).put(put_assignment),
+        )
         .route("/:name", delete(revoke_connector))
         .route("/:name/enable", post(enable_connector))
         .route("/:name/disable", post(disable_connector))
@@ -221,6 +262,65 @@ async fn remove_connector(
     match state.remove(&name).await {
         Ok(true) => (StatusCode::OK, Json(json!({ "name": name }))).into_response(),
         Ok(false) => json_error(StatusCode::NOT_FOUND, "Không có connector này."),
+        Err(err) => connector_error_response(err),
+    }
+}
+
+/// `GET /ops-owners`: the owner list and the base channels an owner may be set on.
+async fn get_ops_owners(State(state): State<Arc<ConnectorsState>>) -> Response {
+    match state.ops_channel_options().await {
+        Ok(channels) => (
+            StatusCode::OK,
+            Json(json!({ "owners": state.ops_owners(), "channels": channels })),
+        )
+            .into_response(),
+        Err(err) => connector_error_response(err),
+    }
+}
+
+/// `PUT /ops-owners`: replaces the whole owner list (`{ "owners": [...] }`); 422 `{detail}`
+/// on a bad list. Dashboard only: no model tool and no connector can reach this route.
+async fn put_ops_owners(State(state): State<Arc<ConnectorsState>>, body: Bytes) -> Response {
+    let req: OpsOwnersBody = match serde_json::from_slice(&body) {
+        Ok(v) => v,
+        Err(_) => return json_error(StatusCode::UNPROCESSABLE_ENTITY, "Dữ liệu không hợp lệ"),
+    };
+    let owners = normalize_owners(req.owners);
+    if let Err(detail) = validate_owners(&owners) {
+        return json_error(StatusCode::UNPROCESSABLE_ENTITY, detail);
+    }
+    match state.set_ops_owners(owners).await {
+        Ok(saved) => (StatusCode::OK, Json(json!({ "owners": saved }))).into_response(),
+        Err(err) => connector_error_response(err),
+    }
+}
+
+/// `GET /assignments/:channel`: the role of one channel and the roles it can take.
+async fn get_assignment(
+    State(state): State<Arc<ConnectorsState>>,
+    Path(channel): Path<String>,
+) -> Response {
+    match state.assignment_view(&channel).await {
+        Ok(view) => (StatusCode::OK, Json(view)).into_response(),
+        Err(err) => connector_error_response(err),
+    }
+}
+
+/// `PUT /assignments/:channel`. Dashboard only: no model tool and no connector can reach it.
+async fn put_assignment(
+    State(state): State<Arc<ConnectorsState>>,
+    Path(channel): Path<String>,
+    body: Bytes,
+) -> Response {
+    let req: AssignmentBody = match serde_json::from_slice(&body) {
+        Ok(v) => v,
+        Err(_) => return json_error(StatusCode::UNPROCESSABLE_ENTITY, "Dữ liệu không hợp lệ"),
+    };
+    match state
+        .set_assignment(&channel, req.role, req.proactive)
+        .await
+    {
+        Ok(view) => (StatusCode::OK, Json(view)).into_response(),
         Err(err) => connector_error_response(err),
     }
 }
@@ -326,6 +426,7 @@ async fn put_channel(
         markdown: req.markdown,
         rules: req.rules,
         disabled_tools: req.disabled_tools,
+        require_role: req.require_role,
     };
 
     if let Err(err) = state.put_channel(&connector, &name, settings).await {
@@ -397,7 +498,7 @@ async fn handle_inbound(
     }
 
     let external_id = req.message_id.replace('\0', "");
-    let inbound = InboundMessage {
+    let mut inbound = InboundMessage {
         channel: name.clone(),
         conversation_id: req.conversation_id,
         user_id: req.user_id,
@@ -407,16 +508,59 @@ async fn handle_inbound(
         trusted: None,
     };
 
-    if let Err(err) = channel.handle_inbound(inbound).await {
-        return match err {
-            ChannelInboundError::NotStarted(_) => {
-                let mut resp = json_error(StatusCode::SERVICE_UNAVAILABLE, "channel is starting");
-                resp.headers_mut()
-                    .insert("Retry-After", HeaderValue::from_static("3"));
-                resp
+    // Owner channel (L4, L7 (e)): a private message from a listed owner of this channel. The
+    // user id comes from the signed body of the connector owning this channel; group and
+    // observe messages never qualify.
+    let owner_dm = is_owner_dm(&state.ops_owners(), &name, &inbound);
+    let ops_name = ops_channel_name(&name);
+    // The channel's role decides who is answered at all; anything else stops here, unstored.
+    let accepted = match state.channel_mode(&name) {
+        Ok(ChannelMode::Customers) => true,
+        Ok(ChannelMode::OwnersOnly) => owner_dm,
+        Ok(ChannelMode::Silent) => false,
+        Err(NotReady) => return starting_response(),
+    };
+    if !accepted {
+        return (StatusCode::OK, Json(json!({ "ingress_id": null }))).into_response();
+    }
+    if owner_dm {
+        // Draft commands are handled by code here, before the hub: no model turn runs.
+        if let Some(command) = parse_draft_command(&inbound.text) {
+            let reply = owner_command_reply(&state, &ops_name, command).await;
+            let mut metadata = BTreeMap::new();
+            metadata.insert(agent_proto::THREAD_TYPE.to_string(), "user".to_string());
+            let delivery_id = format!("ops-cmd:{name}:{}", inbound.message_id);
+            if let Err(err) = channel
+                .send_proactive_message(&delivery_id, &inbound.conversation_id, &reply, metadata)
+                .await
+            {
+                error!(channel = %name, error = %err, "the reply to an owner command was not delivered");
             }
+            return (StatusCode::OK, Json(json!({ "ingress_id": null }))).into_response();
+        }
+    }
+
+    // The channel the message is handed to; the ingress lookup below uses the same name.
+    let target_name = if owner_dm { ops_name.clone() } else { name.clone() };
+    let handed = if owner_dm {
+        match state.owner_channel(&ops_name) {
+            Some(owner_ch) => {
+                inbound.channel = ops_name.clone();
+                owner_ch.handle_inbound(inbound).await
+            }
+            // Owner listed but the owner channel is not registered yet: never fall back to
+            // another channel; let the connector retry.
+            None => Err(ChannelInboundError::NotStarted(ops_name.clone())),
+        }
+    } else {
+        channel.handle_inbound(inbound).await
+    };
+
+    if let Err(err) = handed {
+        return match err {
+            ChannelInboundError::NotStarted(_) => starting_response(),
             ChannelInboundError::Receive(inner) => {
-                error!(channel = %name, error = %inner, "failed to enqueue inbound message");
+                error!(channel = %target_name, error = %inner, "failed to enqueue inbound message");
                 json_error(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "failed to accept inbound message",
@@ -433,7 +577,7 @@ async fn handle_inbound(
     )
     .bind(&ctx.tenant_id)
     .bind(&ctx.agent_name)
-    .bind(&name)
+    .bind(&target_name)
     .bind(&external_id)
     .fetch_optional(&ctx.db)
     .await
@@ -441,7 +585,7 @@ async fn handle_inbound(
         Ok(Some(row)) => row.try_get::<i64, _>("id").ok(),
         Ok(None) => None,
         Err(err) => {
-            error!(channel = %name, error = %err, "failed to query ingress_id");
+            error!(channel = %target_name, error = %err, "failed to query ingress_id");
             None
         }
     };
@@ -485,6 +629,14 @@ async fn handle_observed(
         return json_error(StatusCode::NOT_FOUND, "channel not registered");
     }
     state.touch(&name).await;
+
+    match state.channel_mode(&name) {
+        Ok(ChannelMode::Customers) => {}
+        Ok(ChannelMode::OwnersOnly | ChannelMode::Silent) => {
+            return (StatusCode::OK, Json(json!({}))).into_response()
+        }
+        Err(NotReady) => return starting_response(),
+    }
 
     state
         .observe(ObservedMessage {
@@ -536,7 +688,92 @@ async fn handle_typing(
         return json_error(StatusCode::NOT_FOUND, "channel not registered");
     };
     state.touch(&name).await;
-    channel.handle_typing(req.conversation_id);
+    // A typing signal is not worth a retry: not ready counts as silent.
+    let mode = state.channel_mode(&name).unwrap_or(ChannelMode::Silent);
+    if mode == ChannelMode::Silent {
+        return (StatusCode::OK, Json(json!({}))).into_response();
+    }
+    // A private chat is keyed by the peer's user id: an owner typing to this channel belongs
+    // to the owner channel's conversation.
+    if is_owner(&state.ops_owners(), &name, &req.conversation_id) {
+        if let Some(owner_ch) = state.owner_channel(&ops_channel_name(&name)) {
+            owner_ch.handle_typing(req.conversation_id);
+            return (StatusCode::OK, Json(json!({}))).into_response();
+        }
+    }
+    if mode == ChannelMode::Customers {
+        channel.handle_typing(req.conversation_id);
+    }
 
     (StatusCode::OK, Json(json!({}))).into_response()
+}
+
+// ============================================================================
+// Owner draft commands (`duyệt <mã>` / `hủy <mã>` in an `ops-*` private chat)
+// ============================================================================
+
+const OWNER_CMD_NOT_READY: &str = "Chưa xử lý được: phanh gửi tin chưa sẵn sàng.";
+
+/// `detail` without a trailing period, so the reply does not end in "..".
+fn clean_detail(detail: &str) -> &str {
+    detail.trim().trim_end_matches('.')
+}
+
+/// Runs one owner command and writes the reply text (code-written; never starts with a command
+/// word). Only drafts created by this very owner channel (`source_name == ops-<base>`) are
+/// touched; any other draft answers exactly like a missing one.
+async fn owner_command_reply(state: &ConnectorsState, ops_name: &str, command: DraftCommand) -> String {
+    let Some(qc) = state.quick_connect() else {
+        return OWNER_CMD_NOT_READY.to_string();
+    };
+    let guard = qc.send_guard();
+    let id = match &command {
+        DraftCommand::Approve(id) | DraftCommand::Reject(id) => id.clone(),
+    };
+    let not_found = format!("Không có nháp {id} trong cuộc chat này.");
+
+    match guard.get_draft(&id).await {
+        Ok(Some(draft)) if draft.source_name.as_deref() == Some(ops_name) => {}
+        Ok(_) => return not_found,
+        Err(err) => {
+            return format!("Chưa xử lý được nháp {id}: {}.", clean_detail(&err.message));
+        }
+    }
+
+    match command {
+        DraftCommand::Reject(_) => match guard.reject_draft(&id).await {
+            Ok(_) => format!("Đã hủy nháp {id}."),
+            Err(err) if err.status == 404 => not_found,
+            Err(err) if err.status == 409 => {
+                format!("Nháp {id} không còn chờ duyệt: {}.", clean_detail(&err.message))
+            }
+            Err(err) => format!("Chưa hủy được nháp {id}: {}.", clean_detail(&err.message)),
+        },
+        DraftCommand::Approve(_) => match run_draft_approval(&qc, &id).await {
+            DraftRun::Sent { draft, .. } => {
+                let to = draft
+                    .recipient_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or(draft.recipient_id.as_str());
+                format!("Đã gửi nháp {id} tới {to}.")
+            }
+            DraftRun::SendFailed { detail, .. } => format!(
+                "Đã duyệt nháp {id} nhưng gửi lỗi: {}. Không tự gửi lại.",
+                clean_detail(&detail)
+            ),
+            DraftRun::Refused { status: 404, .. } => not_found,
+            DraftRun::Refused { status: 409, detail } => {
+                format!("Nháp {id} không còn chờ duyệt: {}.", clean_detail(&detail))
+            }
+            DraftRun::Refused { status: 429, detail } => format!(
+                "Chưa gửi nháp {id}: {}. Nháp vẫn chờ; duyệt lại sau hoặc nâng trần trên bảng điều khiển.",
+                clean_detail(&detail)
+            ),
+            DraftRun::Refused { detail, .. } => {
+                format!("Chưa gửi nháp {id}: {}. Nháp vẫn chờ.", clean_detail(&detail))
+            }
+        },
+    }
 }

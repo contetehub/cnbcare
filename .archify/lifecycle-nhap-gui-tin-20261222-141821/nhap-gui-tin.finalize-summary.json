@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "lifecycle",
+  "quality": "showcase",
+  "specification": {
+    "path": "E:\\Desktop\\cnbcare\\.archify\\lifecycle-nhap-gui-tin-20261222-141821\\candidate.json",
+    "sha256": "c38f8ec337b3f29d12142821aa6eeb6e9de12797352580eda9107238847cb9c1",
+    "bytes": 6814
+  },
+  "artifact": {
+    "path": "E:\\Desktop\\cnbcare\\.archify\\lifecycle-nhap-gui-tin-20261222-141821\\nhap-gui-tin.html",
+    "sha256": "92c75e89c7d8166d09e60d6f2500a7afb7312f6725373e2dbd24ded2140f0a1a",
+    "bytes": 949568
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [
+    {
+      "code": "i18n/locale-fallback",
+      "severity": "warning",
+      "message": "meta.locale \"vi\" has no bundled catalog and no usable meta.translations; the Viewer chrome and <html lang> fall back to English.",
+      "subject": {
+        "diagramType": "lifecycle",
+        "path": "/meta/locale"
+      },
+      "evidence": {
+        "locale": "vi",
+        "bundledLocales": [
+          "en",
+          "zh-CN",
+          "zh-TW",
+          "es",
+          "ko",
+          "ar",
+          "ru"
+        ]
+      },
+      "supportedFixes": [
+        "Supply meta.translations for this locale.",
+        "Use a bundled locale: en, zh-CN, zh-TW, es, ko, ar, ru."
+      ]
+    }
+  ],
+  "diagnosticSummary": {
+    "total": 1,
+    "shown": 1,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "E:\\Desktop\\cnbcare\\.archify\\lifecycle-nhap-gui-tin-20261222-141821\\nhap-gui-tin.finalize.json",
+    "summaryReceipt": "E:\\Desktop\\cnbcare\\.archify\\lifecycle-nhap-gui-tin-20261222-141821\\nhap-gui-tin.finalize-summary.json",
+    "browserCheckReceipt": "E:\\Desktop\\cnbcare\\.archify\\lifecycle-nhap-gui-tin-20261222-141821\\nhap-gui-tin.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "not-declared",
+    "count": 0,
+    "guidance": "For a repository diagram, pin meta.repository and cite the source ranges on its primary elements, then rerun finalize."
+  },
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.3.2",
+    "availableVersion": "3.4.0",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.4.0",
+    "severity": "normal",
+    "summary": "Ships offline Direct Edit, four hand-drawn presets, Direction 1 icons, .pptx/.excalidraw export, Big-3 layout upgrades, and Kotlin/TS fixes.",
+    "checkedAt": "2026-12-21T09:34:03.011Z",
+    "source": "cache",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.3.2 → 3.4.0. A previous check at 2026-12-21T09:34:03.011Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.4.0. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:559015d0ad1e863ad381d6fe42c0b7362a966a5d3ac41b161681603213dfa799"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 2863,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

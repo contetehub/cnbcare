@@ -1,7 +1,9 @@
 //! The `connectors` plugin: signed HTTP protocol (`docs/CONNECTOR-PROTOCOL.md`) bridging
 //! external chat connectors (Zalo, Facebook, Telegram, ...) with the agent channel hub.
 
+pub mod assignments;
 pub mod channel;
+pub mod owners;
 pub mod plugin;
 pub mod routes;
 pub mod signing;
@@ -16,10 +18,13 @@ use std::sync::Arc;
 use agent_proto::{AgentPlugin, PluginBackgroundJob, PluginBundle, PluginContext};
 use async_trait::async_trait;
 
+pub use assignments::{Assignment, AssignmentView, ChannelMode, RoleOption};
 pub use channel::{ChannelInboundError, ChannelSettings, ConnectorChannel, ConnectorKeyLookup};
+pub use owners::{is_owner_dm, OpsOwner, OwnerChannel, OPS_CHANNEL_PREFIX};
 pub use plugin::{
     is_valid_connector_name, owns_channel, ChannelDisabledToolsHook, ChannelRulesSection,
-    ChannelSummary, ChannelToolsHook, ConnectorError, ConnectorSummary, ConnectorsState, RestoreChannelsJob,
+    ChannelSummary, ChannelToolsHook, ConnectorError, ConnectorSummary, ConnectorsState,
+    OpsChannelOption, RestoreChannelsJob,
 };
 pub use zalo_tools::ZaloToolsPlugin;
 
@@ -42,6 +47,10 @@ impl AgentPlugin for ConnectorsPlugin {
     async fn register(&self, ctx: PluginContext) -> anyhow::Result<PluginBundle> {
         let services = ctx.services.clone();
         let state = Arc::new(ConnectorsState::new(ctx));
+        // Owner list (RAM copy); `ops-*` channels register as their base channels come up.
+        state.load_ops_owners().await;
+        state.load_assignments().await;
+        services.provide_channel_policy(state.clone());
         services.provide_raw(
             crate::quick_connect::CONNECTORS_STATE_SERVICE,
             Arc::new(state.clone()),

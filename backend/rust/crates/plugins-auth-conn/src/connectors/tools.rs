@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
-use agent_proto::{ToolContext, ToolHandler, ToolNetwork, ToolOutput, ToolSpecMeta};
+use agent_proto::{ToolAudience, ToolContext, ToolHandler, ToolNetwork, ToolOutput, ToolSpecMeta};
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -27,10 +27,16 @@ use crate::quick_connect::{
     text_triggers_tag_all, zalo_sent_audit_detail, QuickConnectPolicy, QuickConnectStore,
     QC_CHANNEL_PREFIX,
 };
+use crate::send_guard::{
+    count_chars, DraftView, NewDraft, Recipient, RecipientKind, SendGuard, SendGuardError,
+    SendRequest, SendSource,
+};
 
 const ZALO_CONNECTOR: &str = "zalo";
 const MAX_ATTACHMENTS: usize = 5;
 const MAX_ATTACHMENT_B64_CHARS: usize = 28_000_000;
+/// Tên thao tác của nháp / sổ gửi cho `zalo_send_group_message` (dạng A, chạy lại qua `POST /connect/zalo/send`).
+pub(crate) const AGENT_GROUP_SEND_ACTION: &str = "zalo.send";
 
 /// Blocks group-originated turns from inspecting or forwarding messages to other Zalo groups
 /// (mitigates prompt injection from arbitrary group members).
@@ -232,6 +238,10 @@ impl ToolHandler for ZaloListGroupsTool {
         &self.spec
     }
 
+    fn audience(&self) -> ToolAudience {
+        ToolAudience::Internal
+    }
+
     async fn call(&self, args: Value, ctx: &ToolContext) -> ToolOutput {
         if let Err(out) = check_caller_allowed(ctx) {
             return out;
@@ -365,6 +375,139 @@ impl ZaloSendError {
             | Self::Upstream(m) => m,
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Phanh cho tin gửi đi của công cụ agent (việc 1, kế hoạch 22/12/2026)
+// ---------------------------------------------------------------------------
+
+/// Phanh gửi và chế độ hiện tại cho một lần gửi từ công cụ của agent.
+pub(crate) struct AgentSendGuard {
+    pub guard: Arc<SendGuard>,
+    /// `true`: không gửi, tạo nháp chờ chủ duyệt. `false`: gửi thật qua `reserve`.
+    pub requires_approval: bool,
+}
+
+/// Lấy phanh gửi và công tắc `agent_requires_approval`. Không có phanh (thiếu plugin `web`)
+/// hay đọc cấu hình lỗi thì từ chối: không bao giờ gửi bỏ qua phanh.
+pub(crate) async fn agent_send_guard(state: &ConnectorsState) -> Result<AgentSendGuard, ToolOutput> {
+    let Some(guard) = state.send_guard() else {
+        return Err(ToolOutput::err(
+            "Chưa gửi: phanh gửi tin chưa sẵn sàng (plugin web chưa bật) nên công cụ của agent không được gửi tin Zalo.",
+        ));
+    };
+    match guard.config().await {
+        Ok(cfg) => Ok(AgentSendGuard {
+            guard,
+            requires_approval: cfg.agent_requires_approval,
+        }),
+        Err(err) => Err(ToolOutput::err(format!(
+            "Chưa gửi: không đọc được cấu hình phanh gửi tin ({}).",
+            err.message
+        ))),
+    }
+}
+
+/// Mã phiên của lượt (rỗng thì bỏ).
+pub(crate) fn agent_session_id(ctx: &ToolContext) -> Option<String> {
+    let v = ctx.session_id.trim();
+    (!v.is_empty()).then(|| v.to_string())
+}
+
+/// Tên nguồn ghi vào sổ gửi / nháp: tên khóa Kết nối nhanh nếu lượt chạy trên kênh `qc-*`,
+/// không thì tên kênh của lượt (ví dụ `http-ops`).
+pub(crate) fn agent_source_name(ctx: &ToolContext, qc_policy: Option<&QuickConnectPolicy>) -> Option<String> {
+    if let Some(policy) = qc_policy {
+        let name = policy.name.trim();
+        if !name.is_empty() {
+            return Some(name.to_string());
+        }
+    }
+    ctx.channel
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+/// Lỗi của phanh (429 vượt trần, 422, 500…) thành kết quả lỗi cho model, kèm mã trạng thái.
+pub(crate) fn send_guard_error_output(err: SendGuardError) -> ToolOutput {
+    let detail = json!({ "ok": false, "sent": false, "status": err.status });
+    ToolOutput::err(err.message).with_detail(detail)
+}
+
+/// Câu từ chối khi model định gửi kèm tệp lúc đang bật duyệt nháp.
+pub(crate) const DRAFT_ATTACHMENTS_UNSUPPORTED: &str = "Chưa gửi và chưa tạo nháp: tin kèm tệp chưa duyệt được qua nháp (nháp chỉ nhận chữ). Hãy báo chủ tự gửi tệp bằng tay, hoặc gửi lại bản chỉ có chữ (không kèm tệp).";
+
+/// Báo chủ mã nháp trong cuộc chat riêng `ops-*` của lượt (kênh và cuộc chat do mã gắn vào
+/// `ToolContext`, model không chọn). Kênh khác, thiếu cuộc chat hay gửi lỗi thì `false`.
+pub(crate) async fn notify_owner_of_draft(
+    state: &ConnectorsState,
+    ctx: &ToolContext,
+    draft: &DraftView,
+) -> bool {
+    let (Some(ch), Some(conv)) = (ctx.channel.as_deref(), ctx.conversation_id.as_deref()) else {
+        return false;
+    };
+    state.notify_owner_draft(ch, conv, draft).await
+}
+
+/// Kết quả trả model khi đã tạo nháp: rõ là CHƯA GỬI. `told_owner`: hệ thống đã gửi mã nháp
+/// cho chủ trong cuộc chat `ops-*`; không thì chủ phải bấm "Gửi" trên bảng điều khiển.
+pub(crate) fn draft_created_output(draft: &DraftView, recipients: usize, told_owner: bool) -> ToolOutput {
+    let who = match draft.recipient_name.as_deref() {
+        Some(name) => format!("{name} (mã {})", draft.recipient_id),
+        None => format!("mã {}", draft.recipient_id),
+    };
+    let kind_vi = match draft.recipient_kind {
+        RecipientKind::Group => "nhóm",
+        RecipientKind::Person => "người",
+        RecipientKind::Unknown => "người nhận",
+    };
+    let more = if recipients > 1 {
+        format!(" (cùng {} người nhận khác trong lần gọi này)", recipients - 1)
+    } else {
+        String::new()
+    };
+    let expires = draft
+        .expires_at
+        .with_timezone(&Ho_Chi_Minh)
+        .format("%H:%M ngày %d/%m/%Y")
+        .to_string();
+    let text = if told_owner {
+        format!(
+            "CHƯA GỬI. Đã tạo nháp {id} chờ chủ duyệt: {action} tới {kind_vi} {who}{more} qua tài khoản Zalo {acc}; nháp hết hạn lúc {expires} (giờ Việt Nam). \
+Hệ thống đã gửi mã nháp cho chủ; không chép lại mã hay nội dung. \
+Không được báo là tin đã gửi. Không tạo lại nháp cho cùng nội dung này.",
+            id = draft.id,
+            action = draft.action,
+            acc = draft.account_id,
+        )
+    } else {
+        format!(
+            "CHƯA GỬI. Đã tạo nháp {id} chờ chủ duyệt: {action} tới {kind_vi} {who}{more} qua tài khoản Zalo {acc}. \
+Chủ phải bấm \"Gửi\" trên bảng điều khiển (trang Sổ gửi tin hoặc khối nháp ở trang Chat thử) thì tin mới đi; nháp hết hạn lúc {expires} (giờ Việt Nam). \
+Không được báo là tin đã gửi. Không tạo lại nháp cho cùng nội dung này; chỉ cần báo chủ vào duyệt nháp {id}.",
+            id = draft.id,
+            action = draft.action,
+            acc = draft.account_id,
+        )
+    };
+    let detail = json!({
+        "ok": true,
+        "sent": false,
+        "status": "drafted",
+        "draft_id": draft.id,
+        "action": draft.action,
+        "account_id": draft.account_id,
+        "recipient_id": draft.recipient_id,
+        "recipient_kind": draft.recipient_kind,
+        "recipient_name": draft.recipient_name,
+        "recipients": recipients,
+        "expires_at": draft.expires_at.to_rfc3339_opts(SecondsFormat::Secs, true),
+        "told_owner": told_owner,
+    });
+    ToolOutput::ok(text).with_detail(detail)
 }
 
 #[derive(Debug, Deserialize)]
@@ -521,20 +664,19 @@ fn prepare_wire_attachments(
     Ok((wire, filenames))
 }
 
-/// Validates request inputs, enforces Quick Connect group/report/tag_all policy when `qc_policy`
-/// is provided, and dispatches a proactive message (or attachments) to a Zalo group.
-pub(crate) async fn send_zalo_group_message(
-    state: &ConnectorsState,
-    req: ZaloSendRequest,
+/// Checks a group send request (thread id, text or attachments, Quick Connect tag_all/group
+/// policy) and encodes its attachments. Returns `(thread_id, wire_attachments, filenames)`.
+pub(crate) fn prepare_group_send(
+    req: &ZaloSendRequest,
     qc_policy: Option<&QuickConnectPolicy>,
-) -> Result<ZaloSendOutcome, ZaloSendError> {
+) -> Result<(String, Vec<Value>, Vec<String>), ZaloSendError> {
     let thread_id = req.thread_id.trim().to_string();
     if thread_id.is_empty() {
         return Err(ZaloSendError::BadInput(
             "Thiếu mã thread_id của nhóm Zalo nhận tin.".to_string(),
         ));
     }
-    let text = req.text;
+    let text = &req.text;
     if text.trim().is_empty() && req.attachments.is_empty() {
         return Err(ZaloSendError::BadInput(
             "Cần cung cấp nội dung tin nhắn (text) hoặc ít nhất một file đính kèm (attachments)."
@@ -548,7 +690,7 @@ pub(crate) async fn send_zalo_group_message(
                 "Kênh Quick Connect hiện không được phép gửi tin Zalo.".to_string(),
             ));
         }
-        if !policy.allow_tag_all && (req.tag_all || text_triggers_tag_all(&text)) {
+        if !policy.allow_tag_all && (req.tag_all || text_triggers_tag_all(text)) {
             return Err(ZaloSendError::Forbidden(
                 "Kênh Quick Connect này không được phép dùng @All (tag_all).".to_string(),
             ));
@@ -562,13 +704,60 @@ pub(crate) async fn send_zalo_group_message(
 
     let (wire_attachments, attachment_filenames) =
         prepare_wire_attachments(&req.attachments).map_err(ZaloSendError::BadInput)?;
+    Ok((thread_id, wire_attachments, attachment_filenames))
+}
+
+/// Validates request inputs, enforces Quick Connect group/report/tag_all policy when `qc_policy`
+/// is provided, and dispatches a proactive message (or attachments) to a Zalo group.
+pub(crate) async fn send_zalo_group_message(
+    state: &ConnectorsState,
+    req: ZaloSendRequest,
+    qc_policy: Option<&QuickConnectPolicy>,
+) -> Result<ZaloSendOutcome, ZaloSendError> {
+    let (thread_id, wire_attachments, attachment_filenames) = prepare_group_send(&req, qc_policy)?;
+    let text = req.text.clone();
 
     let requested_account_id = req
         .account_id
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
+    let target = resolve_zalo_group_target(state, &thread_id, requested_account_id, qc_policy).await?;
+    dispatch_zalo_group_message(
+        &target,
+        &text,
+        req.tag_all,
+        &wire_attachments,
+        attachment_filenames,
+    )
+    .await
+}
 
+/// A Zalo group resolved for sending: owning running account, display name and target channel.
+pub(crate) struct ZaloGroupTarget {
+    pub thread_id: String,
+    pub account_id: String,
+    pub group_name: String,
+    pub channel_name: String,
+    pub channel: Arc<ConnectorChannel>,
+}
+
+impl ZaloGroupTarget {
+    /// The group's real name, if the connector knows one (not just the thread id).
+    pub fn known_name(&self) -> Option<String> {
+        (self.group_name != self.thread_id).then(|| self.group_name.clone())
+    }
+}
+
+/// Looks up the target group on the Zalo connector (refreshing once if missing), applies the
+/// Quick Connect / report-whitelist / running checks and returns the resolved target. Sends nothing.
+pub(crate) async fn resolve_zalo_group_target(
+    state: &ConnectorsState,
+    thread_id: &str,
+    requested_account_id: Option<&str>,
+    qc_policy: Option<&QuickConnectPolicy>,
+) -> Result<ZaloGroupTarget, ZaloSendError> {
+    let thread_id = thread_id.trim().to_string();
     let Some(any_zalo_ch) = pick_zalo_channel(state) else {
         return Err(ZaloSendError::Unavailable(
             "Chưa có tài khoản Zalo nào đang hoạt động trên connector Zalo.".to_string(),
@@ -696,17 +885,37 @@ pub(crate) async fn send_zalo_group_message(
         )));
     };
 
+    Ok(ZaloGroupTarget {
+        thread_id,
+        account_id: target_account_id,
+        group_name,
+        channel_name: target_channel_name,
+        channel: target_ch,
+    })
+}
+
+/// Dispatches a proactive message (or attachments) to an already-resolved Zalo group.
+pub(crate) async fn dispatch_zalo_group_message(
+    target: &ZaloGroupTarget,
+    text: &str,
+    tag_all: bool,
+    wire_attachments: &[Value],
+    attachment_filenames: Vec<String>,
+) -> Result<ZaloSendOutcome, ZaloSendError> {
+    let thread_id = target.thread_id.clone();
+    let group_name = target.group_name.clone();
+    let target_ch = &target.channel;
     let delivery_id = format!("zalo-grp-{}", Uuid::new_v4());
     let mut metadata = BTreeMap::new();
     metadata.insert("thread_type".to_string(), "group".to_string());
     metadata.insert("proactive".to_string(), "1".to_string());
-    if req.tag_all {
+    if tag_all {
         metadata.insert("tag_all".to_string(), "1".to_string());
     }
 
     let resp = if wire_attachments.is_empty() {
         target_ch
-            .send_proactive_message(&delivery_id, &thread_id, &text, metadata)
+            .send_proactive_message(&delivery_id, &thread_id, text, metadata)
             .await
             .map_err(|err| {
                 ZaloSendError::Upstream(format!(
@@ -718,8 +927,8 @@ pub(crate) async fn send_zalo_group_message(
             .send_proactive_attachments(
                 &delivery_id,
                 &thread_id,
-                &text,
-                &wire_attachments,
+                text,
+                wire_attachments,
                 metadata,
             )
             .await
@@ -732,11 +941,11 @@ pub(crate) async fn send_zalo_group_message(
 
     Ok(ZaloSendOutcome {
         delivery_id,
-        channel: target_channel_name,
-        account_id: target_account_id,
+        channel: target.channel_name.clone(),
+        account_id: target.account_id.clone(),
         thread_id,
         group_name,
-        tag_all: req.tag_all,
+        tag_all,
         sent_parts: resp.get("sent").cloned(),
         attachments_sent: attachment_filenames,
         msg_id: resp.get("msg_id").cloned(),
@@ -753,7 +962,7 @@ impl ZaloSendGroupMessageTool {
     pub fn new(state: Arc<ConnectorsState>) -> Self {
         let spec = ToolSpecMeta {
             name: "zalo_send_group_message".to_string(),
-            description: "Gửi báo cáo, tin nhắn thông báo hoặc file báo cáo đính kèm (.csv chuẩn Excel UTF-8 BOM, .md, .html, .pdf, .xlsx, ảnh...) vào một nhóm Zalo cụ thể (theo thread_id lấy từ zalo_list_groups) thông qua tài khoản Zalo cá nhân.".to_string(),
+            description: "Gửi báo cáo, tin nhắn thông báo hoặc file báo cáo đính kèm (.csv chuẩn Excel UTF-8 BOM, .md, .html, .pdf, .xlsx, ảnh...) vào một nhóm Zalo cụ thể (theo thread_id lấy từ zalo_list_groups) thông qua tài khoản Zalo cá nhân. Khi chủ bật duyệt, lệnh gửi chỉ thành nháp chờ chủ duyệt, chưa gửi.".to_string(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -821,6 +1030,10 @@ impl ToolHandler for ZaloSendGroupMessageTool {
         &self.spec
     }
 
+    fn audience(&self) -> ToolAudience {
+        ToolAudience::Internal
+    }
+
     async fn call(&self, args: Value, ctx: &ToolContext) -> ToolOutput {
         if let Err(out) = check_caller_allowed(ctx) {
             return out;
@@ -843,7 +1056,9 @@ impl ToolHandler for ZaloSendGroupMessageTool {
         let text = parsed.text.unwrap_or_default();
         let raw_attachments = parsed.attachments.unwrap_or_default();
 
-        let quota_permit = if let Some((ref store, ref policy)) = qc_guard {
+        // Existing Quick Connect checks run before the send guard, so a draft never holds a
+        // send the key could not make.
+        if let Some((ref store, ref policy)) = qc_guard {
             if !policy.allow_tag_all && (parsed.tag_all || text_triggers_tag_all(&text)) {
                 store
                     .record_event(
@@ -874,6 +1089,101 @@ impl ToolHandler for ZaloSendGroupMessageTool {
                     "Kênh Quick Connect không có quyền gửi tin vào nhóm Zalo '{thread_id}'."
                 ));
             }
+        }
+
+        // Send guard: no guard → refuse, never send around it.
+        let sg = match agent_send_guard(&self.state).await {
+            Ok(v) => v,
+            Err(out) => return out,
+        };
+        let policy_ref = qc_guard.as_ref().map(|(_, p)| p);
+        let source_name = agent_source_name(ctx, policy_ref);
+
+        let send_req = ZaloSendRequest {
+            thread_id: thread_id.clone(),
+            text,
+            account_id: parsed.account_id,
+            tag_all: parsed.tag_all,
+            attachments: raw_attachments,
+        };
+
+        // Records a Quick Connect denial for a Forbidden error, then turns the error into a tool error.
+        let deny = |err: ZaloSendError| {
+            let qc = qc_guard.as_ref();
+            async move {
+                if let (Some((store, policy)), ZaloSendError::Forbidden(ref reason)) = (qc, &err) {
+                    store
+                        .record_event(
+                            "zalo_send_denied",
+                            Some(&policy.channel_id),
+                            None,
+                            Some(&policy.name),
+                            None,
+                            Some(reason),
+                        )
+                        .await;
+                }
+                ToolOutput::err(err.into_message())
+            }
+        };
+
+        if sg.requires_approval {
+            // Draft mode: files cannot be drafted yet (drafts hold at most 32 KB of args).
+            if !send_req.attachments.is_empty() {
+                return ToolOutput::err(DRAFT_ATTACHMENTS_UNSUPPORTED);
+            }
+            if let Err(err) = prepare_group_send(&send_req, policy_ref) {
+                return deny(err).await;
+            }
+            let requested_account = send_req
+                .account_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let target = match resolve_zalo_group_target(
+                &self.state,
+                &thread_id,
+                requested_account,
+                policy_ref,
+            )
+            .await
+            {
+                Ok(t) => t,
+                Err(err) => return deny(err).await,
+            };
+            // Shape A: exactly the body fields of `POST /connect/zalo/send`, without attachments.
+            let draft_args = json!({
+                "thread_id": target.thread_id,
+                "text": send_req.text,
+                "account_id": target.account_id,
+                "tag_all": send_req.tag_all,
+            });
+            let draft = NewDraft {
+                session_id: agent_session_id(ctx),
+                source_name,
+                account_id: target.account_id.clone(),
+                action: AGENT_GROUP_SEND_ACTION.to_string(),
+                args: draft_args,
+                recipient: Recipient::new(
+                    target.thread_id.clone(),
+                    RecipientKind::Group,
+                    target.known_name(),
+                ),
+                text: Some(send_req.text.clone()),
+                text_chars: None,
+                attachments: 0,
+            };
+            return match sg.guard.create_draft(draft).await {
+                Ok(view) => {
+                    let told_owner = notify_owner_of_draft(&self.state, ctx, &view).await;
+                    draft_created_output(&view, 1, told_owner)
+                }
+                Err(err) => send_guard_error_output(err),
+            };
+        }
+
+        // Direct mode: Quick Connect key quota (qc-* turns), then the per-recipient guard.
+        let quota_permit = if let Some((ref store, ref policy)) = qc_guard {
             match store.reserve_send_quota(&policy.channel_id).await {
                 Ok(permit) => Some(permit),
                 Err(err) => {
@@ -894,32 +1204,66 @@ impl ToolHandler for ZaloSendGroupMessageTool {
             None
         };
 
-        let send_req = ZaloSendRequest {
-            thread_id: thread_id.clone(),
-            text,
-            account_id: parsed.account_id,
-            tag_all: parsed.tag_all,
-            attachments: raw_attachments,
+        let (thread_id, wire_attachments, attachment_filenames) =
+            match prepare_group_send(&send_req, policy_ref) {
+                Ok(v) => v,
+                Err(err) => return deny(err).await,
+            };
+        let requested_account = send_req
+            .account_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let target =
+            match resolve_zalo_group_target(&self.state, &thread_id, requested_account, policy_ref)
+                .await
+            {
+                Ok(t) => t,
+                Err(err) => return deny(err).await,
+            };
+        let permit = match sg
+            .guard
+            .reserve(SendRequest {
+                source: SendSource::Agent,
+                source_name,
+                account_id: target.account_id.clone(),
+                action: AGENT_GROUP_SEND_ACTION.to_string(),
+                recipient: Recipient::new(
+                    target.thread_id.clone(),
+                    RecipientKind::Group,
+                    target.known_name(),
+                ),
+                text_chars: count_chars(&send_req.text),
+            })
+            .await
+        {
+            Ok(p) => p,
+            Err(err) => return send_guard_error_output(err),
         };
-        let policy_ref = qc_guard.as_ref().map(|(_, p)| p);
-        let outcome = match send_zalo_group_message(&self.state, send_req, policy_ref).await {
-            Ok(out) => out,
+
+        let outcome = match dispatch_zalo_group_message(
+            &target,
+            &send_req.text,
+            send_req.tag_all,
+            &wire_attachments,
+            attachment_filenames,
+        )
+        .await
+        {
+            Ok(out) => {
+                permit.sent().await;
+                out
+            }
             Err(err) => {
-                if let (Some((store, policy)), ZaloSendError::Forbidden(ref reason)) =
-                    (&qc_guard, &err)
-                {
-                    store
-                        .record_event(
-                            "zalo_send_denied",
-                            Some(&policy.channel_id),
-                            None,
-                            Some(&policy.name),
-                            None,
-                            Some(reason),
-                        )
-                        .await;
-                }
-                return ToolOutput::err(err.into_message());
+                let reason = match &err {
+                    ZaloSendError::BadInput(_) => "bad_input",
+                    ZaloSendError::Forbidden(_) => "forbidden",
+                    ZaloSendError::NotFound(_) => "not_found",
+                    ZaloSendError::Unavailable(_) => "unavailable",
+                    ZaloSendError::Upstream(_) => "upstream",
+                };
+                permit.failed(reason).await;
+                return deny(err).await;
             }
         };
 
@@ -940,6 +1284,7 @@ impl ToolHandler for ZaloSendGroupMessageTool {
 
         let result_json = json!({
             "ok": true,
+            "sent": true,
             "delivery_id": outcome.delivery_id,
             "channel": outcome.channel,
             "account_id": outcome.account_id,
@@ -1590,6 +1935,10 @@ impl ZaloGetGroupMessagesTool {
 impl ToolHandler for ZaloGetGroupMessagesTool {
     fn spec(&self) -> &ToolSpecMeta {
         &self.spec
+    }
+
+    fn audience(&self) -> ToolAudience {
+        ToolAudience::Internal
     }
 
     async fn call(&self, args: Value, ctx: &ToolContext) -> ToolOutput {

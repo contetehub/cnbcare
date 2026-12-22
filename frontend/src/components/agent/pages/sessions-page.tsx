@@ -35,6 +35,8 @@ export function SessionsPage() {
   const [query, setQuery] = useState(params.get("q") ?? "");
   const [channel, setChannel] = useState(ALL_CHANNELS);
   const [channels, setChannels] = useState<string[]>([]);
+  // Channels seen in the listed sessions (e.g. `http-ops`), which the channel-plugin list does not name.
+  const [seenChannels, setSeenChannels] = useState<string[]>([]);
   const [page, setPage] = useState(0);
   const [openId, setOpenId] = useState<string | null>(params.get("session"));
   const [error, setError] = useState("");
@@ -49,6 +51,12 @@ export function SessionsPage() {
         listPath(SESSIONS_PATH, { channel, q: query.trim(), page }),
       );
       setRows(listing.items);
+      setSeenChannels((now) => {
+        const fresh = listing.items
+          .map((row) => row.channel)
+          .filter((name): name is string => !!name && !now.includes(name));
+        return fresh.length === 0 ? now : [...now, ...new Set(fresh)];
+      });
       setHasMore(listing.has_more);
       setSelected([]);
       setError("");
@@ -67,6 +75,10 @@ export function SessionsPage() {
       .then((answer) => setChannels(answer.channels.map((c) => c.name)))
       .catch(() => setChannels([]));
   }, []);
+
+  const channelOptions = [...new Set([...channels, ...seenChannels, channel])]
+    .filter((name) => name !== ALL_CHANNELS)
+    .sort();
 
   const allSelected = rows.length > 0 && selected.length === rows.length;
 
@@ -123,7 +135,7 @@ export function SessionsPage() {
             }}
             options={[
               { value: ALL_CHANNELS, label: "Mọi kênh" },
-              ...channels.map((name) => ({ value: name, label: name })),
+              ...channelOptions.map((name) => ({ value: name, label: name })),
             ]}
           />
         }

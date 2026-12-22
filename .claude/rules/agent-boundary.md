@@ -12,8 +12,18 @@ CNB Agent là sản phẩm trợ lý AI độc lập, không gắn với hệ th
 - **L2, L3.** (Không còn áp dụng.) Tiến trình agent không giữ khóa, mật khẩu hay tài khoản của hệ thống nào khác.
 - **L4. Dữ liệu vào agent theo một đường:** tài liệu quản trị viên đã duyệt trong kho tri thức. Người đang chat là kênh và ID
   của cuộc chat do mã gắn, model không chọn được. Nhân sự của một lượt do code chọn theo kênh; model không chọn được.
+  Kênh connector đăng ký với `require_role = true` (Zalo quét QR) chỉ hoạt động khi quản trị viên đã gán vai trên bảng
+  điều khiển; chưa gán, hoặc vai không còn bật, thì mã của plugin `connectors` bỏ tin trước khi tới model. Vai Điều hành
+  chỉ mở cho tin nhắn riêng từ người trong danh sách của kênh; người khác không được trả lời. Model và connector không
+  đặt được vai.
   Kênh `http-<tên>` do cổng HTTP đặt theo yêu cầu của quản trị viên đã đăng nhập, không do model.
+  Cổng chỉ nhận kênh phụ `http-<tên>` (trường `sub_channel`) khi có nhân sự khai đúng tên kênh đó (so bằng, không so
+  tiền tố); kênh không nhân sự nào khai thì trả 404. Cổng kiểm theo thứ tự: dạng (400), quyền (403), rồi mới tới kênh (404).
   Không tool nào tra người khác.
+  Tin nhắn riêng (không phải nhóm) tới một kênh connector, từ mã người dùng nằm trong danh sách chủ của kênh đó, được mã
+  của plugin `connectors` đưa sang kênh `ops-<kênh gốc>` và do Điều hành phục vụ. Danh sách chủ chỉ đặt trên bảng điều
+  khiển, mặc định trống (tắt). Model và connector không chọn được kênh `ops-*`; không connector nào được mang tên `ops`
+  hay tên bắt đầu bằng `ops-`.
 - **L5. Muốn mở đường mới thì chủ hệ thống quyết**, bằng văn bản trong kế hoạch riêng; đường mới phải hẹp và có giới hạn.
   Nối agent với một hệ thống ngoài (CRM, lịch, thanh toán…), mở thêm endpoint, quyền hay trường dữ liệu cho agent là đổi kế
   hoạch. Không tự thêm vì "tiện".
@@ -33,8 +43,12 @@ CNB Agent là sản phẩm trợ lý AI độc lập, không gắn với hệ th
   21/12/2026); Điều hành 16 công cụ: `get_datetime`, `memory`, `web_search`, `web_fetch`, `kb_search`, `kb_read`,
   `scenario_search`, `skill_list`, `skill_view`, `skill_search`, `zalo_list_groups`, `zalo_get_group_messages`,
   `zalo_send_group_message`, `zalo_list_capabilities`, `zalo_call_api`, `zalo_recent_events` (chủ duyệt ngày
-  22/12/2026). Điều hành chỉ phục vụ kênh nội bộ `http-ops` của bảng điều khiển, chỉ quản trị viên đã đăng nhập mở được.
-  Khách trên `zalo*` và các kênh `qc-*`, `http`, `cli` vẫn ra Lễ tân. Hồ sơ `rag` đặt `[agent] require_roles = true`: thiếu nhân sự thì agent không khởi động. Thêm nhân sự,
+  22/12/2026). Điều hành phục vụ kênh nội bộ `http-ops` của bảng điều khiển (chỉ quản trị viên đã đăng nhập mở được) và
+  kênh `ops-*` (chủ nhắn riêng từ Zalo, chủ duyệt ngày 22/12/2026).
+  Khách trên Zalo quét QR ra Lễ tân chỉ khi tài khoản đó được gán vai Lễ tân. Khách trên các kênh `zalo*` khác (bot, OA)
+  và các kênh `qc-*`, `http`, `cli` vẫn ra Lễ tân. Chăm sóc bật tắt theo từng kênh connector, mặc định tắt (chủ duyệt
+  ngày 22/12/2026).
+  Hồ sơ `rag` đặt `[agent] require_roles = true`: thiếu nhân sự thì agent không khởi động. Thêm nhân sự,
   thêm công cụ cho một nhân sự, ghi đè `[plugins.<nhân sự>.role]`, thêm tiến trình con hay biến môi trường cho agent là
   đổi kế hoạch, chủ duyệt. Không bao giờ có tool đọc file, chạy lệnh hay chạy mã trong tiến trình agent.
   **Chủ quyết ngày 21/12/2026:**
@@ -50,9 +64,28 @@ CNB Agent là sản phẩm trợ lý AI độc lập, không gắn với hệ th
   `cnb-zalo` vẫn giữ, chạy song song.
   (b) Hồ sơ `rag` bật `zalo_tools`. Plugin này chỉ còn 6 công cụ: `zalo_list_groups`, `zalo_get_group_messages`,
   `zalo_send_group_message`, `zalo_list_capabilities`, `zalo_call_api`, `zalo_recent_events`; chỉ cấp cho Điều hành.
+  6 công cụ này khai `Internal`: agent không khởi động nếu nhân sự mặc định hay chủ động được cấp một trong số chúng.
   Bỏ 5 tool lớn cũ; thao tác của chúng gọi qua `zalo_call_api`. Thay vế "profile `rag` không bật" của quyết định (1)
   ngày 21/12.
   (c) Bộ chặn công cụ theo kênh do `zalo_tools` đăng ký; `connectors` chỉ làm kênh.
+  (d) Phanh gửi tin. Mọi thao tác Zalo loại `send` đi qua cửa Kết nối nhanh (`/connect/v1/zalo/send`,
+  `/connect/v1/zalo/call`) hoặc qua công cụ của agent (`zalo_send_group_message`, `zalo_call_api`) phải qua
+  `SendGuard` (`plugins-auth-conn::send_guard`): trần theo người nhận mỗi ngày (mặc định 5 tin tới một người, 20 tin
+  tới một nhóm, không rõ loại thì tính là người; đếm chung mọi nguồn theo cặp tài khoản Zalo và người nhận, ngày theo
+  giờ Việt Nam), vượt trần thì từ chối; mỗi lần gửi ghi một dòng sổ gửi, giữ 30 ngày. Sổ không lưu nội dung tin.
+  Công cụ của agent không tự gửi: tạo nháp, chủ duyệt trên bảng điều khiển hoặc bằng câu lệnh trong cuộc chat `ops-*`
+  (xem (e)) mới gửi (công tắc `agent_requires_approval`,
+  mặc định bật). Việc duyệt do mã xử lý, model không tự duyệt được. Nháp hết hạn sau 24 giờ; nội dung nháp bị xóa khi
+  nháp đã xử lý. Cửa Kết nối nhanh không tạo nháp, chỉ chịu trần và sổ. Không lấy được `SendGuard` thì từ chối gửi
+  (giữ quyền hẹp nhất), không gửi bỏ qua phanh. Ngoài phạm vi: câu trả lời của Lễ tân cho khách trên kênh Zalo và tin
+  của Chăm sóc (có trần riêng). Không thêm bảng: dữ liệu nằm trong kho ghi của plugin `web`, khóa tiền tố `sg:`.
+  Ba thao tác tín hiệu `sendTypingEvent`, `sendSeenEvent`, `sendDeliveredEvent` được miễn phanh (không nháp, không
+  trần, không sổ).
+  (e) Chủ duyệt nháp ngay trên Zalo bằng tin `duyệt <mã>` hoặc `hủy <mã>` trong cuộc chat `ops-*`. Mã của plugin
+  `connectors` nhận câu lệnh trước khi tới model, chỉ cho nháp do chính kênh đó tạo, và đi cùng đường với nút Gửi (vẫn
+  qua trần, sổ, tạm dừng toàn cục). Thông báo nháp và câu trả lời câu lệnh do mã soạn, gửi lại đúng cuộc chat đó, không
+  tính vào trần. Trên kênh `ops-*`, `zalo_call_api` chỉ chạy thao tác đọc và gửi; thao tác sửa bị từ chối, chỉ làm được
+  trên bảng điều khiển.
   **Kênh chat ngoài (Zalo…) là connector, dịch vụ riêng ngoài agent** (`connectors/<tên>`, giao thức
   `docs/CONNECTOR-PROTOCOL.md`): plugin `connectors` của agent chỉ làm kênh, không biết nền tảng nào; tool Zalo nằm ở
   plugin `zalo_tools` (6 công cụ, chỉ Điều hành dùng); connector không có DB agent, chỉ có khóa riêng của nó do

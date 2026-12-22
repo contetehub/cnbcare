@@ -21,7 +21,7 @@ ngữ bất kỳ, không import code của agent. JSON, UTF-8; mọi id là chu�
 
 `a-z0-9_-`, tối đa 64 ký tự. Một connector chỉ được đăng ký kênh tên **đúng bằng tên connector, hoặc bắt đầu bằng
 `<connector>-`** (connector `zalo` được `zalo`, `zalo-botthang`; không được `facebook-x`). Tên kênh là chính tên dùng
-trong session của agent (`agent:kênh:cuộc chat:epoch`) và trong cài đặt (`follow_up.channels`).
+trong session của agent (`agent:kênh:cuộc chat:epoch`). Chăm sóc bật tắt theo từng kênh trên bảng điều khiển.
 
 ## 3. Connector → agent
 
@@ -29,9 +29,9 @@ Gốc: `{AGENT_URL}/v1/hooks/connectors`. Ký như mục 1.
 
 | Gọi | Thân | Trả |
 |---|---|---|
-| `PUT /channels/{name}` | `{"protocol": 1, "callback_url": "http://zalo:8089", "max_text_chars": null, "markdown": false, "rules": "", "disabled_tools": []}` | 200 `{}`. Đăng ký hoặc cập nhật kênh. Gọi lúc khởi động và mỗi khi cài đặt tài khoản đổi. `rules` là đoạn văn thêm vào prompt mỗi lượt của kênh này; `disabled_tools` là tên tool bị tắt cho kênh này; `max_text_chars` không dùng để tách (xem mục 4 `/send`) mà để agent biết giới hạn khi viết |
+| `PUT /channels/{name}` | `{"protocol": 1, "callback_url": "http://zalo:8089", "max_text_chars": null, "markdown": false, "rules": "", "disabled_tools": [], "require_role": false}` | 200 `{}`. Đăng ký hoặc cập nhật kênh. Gọi lúc khởi động và mỗi khi cài đặt tài khoản đổi. `rules` là đoạn văn thêm vào prompt mỗi lượt của kênh này; `disabled_tools` là tên tool bị tắt cho kênh này; `require_role` (boolean, mặc định `false`) là `true` thì kênh im lặng cho tới khi quản trị viên gán vai cho nó trên bảng điều khiển; `max_text_chars` không dùng để tách (xem mục 4 `/send`) mà để agent biết giới hạn khi viết |
 | `DELETE /channels/{name}` | | 200 `{}` |
-| `POST /channels/{name}/inbound` | `{"conversation_id", "user_id", "message_id", "text", "metadata": {}}` | 200 `{"ingress_id": n}`. Agent lưu trước rồi mới trả lời. Cùng `message_id` hai lần trả cùng `ingress_id`, không chạy lại. 404 nếu kênh chưa đăng ký |
+| `POST /channels/{name}/inbound` | `{"conversation_id", "user_id", "message_id", "text", "metadata": {}}` | 200 `{"ingress_id": n}`. Agent lưu trước rồi mới trả lời. `ingress_id` là `null` khi agent không nhận tin (ví dụ kênh chưa được gán vai): tin không được lưu, connector coi như đã giao xong, không gửi lại. Cùng `message_id` hai lần trả cùng `ingress_id`, không chạy lại. 404 nếu kênh chưa đăng ký |
 | `POST /channels/{name}/observed` | `{"conversation_id", "sender_id", "message_id", "text", "origin": "inbound\|own\|agent", "is_group": false, "sender_name": "", "user_id": "", "answered": false, "at": "<ISO 8601>", "metadata": {}}` | 200 `{}`. Tin agent chỉ quan sát (tin nhóm không trả lời, chủ tài khoản gõ từ máy khác, phản ứng) |
 | `POST /channels/{name}/typing` | `{"conversation_id"}` | 200 `{}`. Người dùng đang gõ; agent chờ lâu hơn để gộp tin |
 

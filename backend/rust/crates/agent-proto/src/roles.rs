@@ -7,7 +7,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::valid_channel_name;
+use crate::{valid_channel_name, ToolAudience};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -200,6 +200,56 @@ pub fn check_roles(
     Ok(RoleTable { entries })
 }
 
+/// Luật 7: công cụ nội bộ chỉ nằm ở nhân sự nội bộ. Gọi sau `check_roles`.
+pub fn check_tool_audience(
+    table: &RoleTable,
+    audience: &BTreeMap<String, ToolAudience>,
+) -> Result<(), RoleError> {
+    let internal: Vec<&str> = audience
+        .iter()
+        .filter(|(_, a)| **a == ToolAudience::Internal)
+        .map(|(t, _)| t.as_str())
+        .collect();
+    let Some(first) = internal.first() else {
+        return Ok(());
+    };
+
+    // Làn không có nhân sự thì lượt của làn đó mở mọi công cụ.
+    for proactive in [false, true] {
+        if !table.entries.iter().any(|e| e.spec.proactive == proactive) {
+            return Err(err(format!(
+                "công cụ nội bộ {first} cần nhân sự ở cả hai làn; làn {} chưa có nhân sự nên lượt của làn đó mở mọi công cụ",
+                lane_name(proactive)
+            )));
+        }
+    }
+
+    for t in &internal {
+        for e in &table.entries {
+            if !e.spec.tools.iter().any(|x| x == t) {
+                continue;
+            }
+            let reason = if e.spec.default {
+                Some("mặc định")
+            } else if e.spec.proactive {
+                Some("chủ động")
+            } else if e.spec.channels.is_empty() {
+                Some("không khai kênh")
+            } else {
+                None
+            };
+            if let Some(reason) = reason {
+                return Err(err(format!(
+                    "nhân sự {} ({reason}) được cấp công cụ nội bộ {t}; chỉ nhân sự không mặc định, không chủ động, có khai kênh mới được cầm",
+                    e.plugin
+                )));
+            }
+        }
+    }
+
+    Ok(())
+}
+
 impl RoleTable {
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
@@ -222,5 +272,12 @@ impl RoleTable {
             .max_by_key(|(len, _)| *len)
             .map(|(_, e)| e)
             .or_else(|| lane().find(|e| e.spec.default))
+    }
+
+    /// Đúng khi có nhân sự khai một kênh bằng đúng chuỗi `channel` (so bằng, không so tiền tố).
+    pub fn has_exact_channel(&self, channel: &str) -> bool {
+        self.entries
+            .iter()
+            .any(|e| e.spec.channels.iter().any(|p| p == channel))
     }
 }

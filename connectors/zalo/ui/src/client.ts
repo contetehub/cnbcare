@@ -3,6 +3,7 @@ import { agentApi, api } from "./sdk";
 import type {
   Account,
   AccountUpdate,
+  Assignment,
   Bridge,
   ChannelKind,
   Contact,
@@ -84,6 +85,13 @@ export const skills = {
   effective: (channel: string) => agentApi.get<SkillEffective>(`${SKILLS}/effective${query({ channel })}`),
   setScopes: (item: string, scopes: string[], reason: string) =>
     agentApi.patch<{ item: SkillItem }>(`${SKILLS}/items/${id(item)}`, { scopes, reason }),
+};
+
+/** The role of one account's channel (`zalo-<account id>`); the agent keeps it, so it goes through `agentApi`. */
+export const assignments = {
+  get: (channel: string) => agentApi.get<Assignment>(`/v1/plugins/connectors/assignments/${id(channel)}`),
+  save: (channel: string, body: { role: string | null; proactive: boolean }) =>
+    agentApi.put<Assignment>(`/v1/plugins/connectors/assignments/${id(channel)}`, body),
 };
 
 /** Whether the skills plugin is on; without it an account has no skills tab. */

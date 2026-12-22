@@ -1,0 +1,166 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Vòng đời nháp gửi tin Zalo của agent (SendGuard)",
+    "locale": "vi",
+    "quality_profile": "showcase",
+    "output": ".archify/lifecycle-nhap-gui-tin-20261222-141821/nhap-gui-tin.html"
+  },
+  "mainPath": [
+    "created",
+    "pending",
+    "approving",
+    "sent"
+  ],
+  "states": [
+    {
+      "id": "created",
+      "type": "start",
+      "label": "Công cụ gửi của agent",
+      "sublabel": "duyệt bật: tạo nháp",
+      "tag": "create_draft",
+      "step": "01",
+      "explanation": "zalo_send_group_message (plugins-auth-conn/src/connectors/tools.rs dòng 1130–1183) và zalo_call_api loại send (zalo_actions_core.rs dòng 765–790) khi agent_requires_approval bật (mặc định true, send_guard.rs dòng 132–160). Chế độ nháp từ chối tệp đính kèm. create_draft (send_guard.rs dòng 1121–1193): sai dữ liệu trả 422; đã có 50 nháp chờ thì 429. Cửa Kết nối nhanh không tạo nháp."
+    },
+    {
+      "id": "pending",
+      "type": "waiting",
+      "label": "Chờ duyệt",
+      "sublabel": "giữ nội dung, hạn 24 giờ",
+      "tag": "Pending",
+      "step": "02",
+      "explanation": "send_guard.rs dòng 340–380 (DraftStatus) và 1121–1193: nháp mới ở Pending, expires_at = lúc tạo + 24 giờ, sổ ghi một dòng Drafted. Chỉ ở trạng thái này view() mới hiện nội dung (dòng 467–471). Trên kênh ops-* code báo chủ bằng tin draft_notice_text (dòng 1391; connectors/plugin.rs dòng 234–263)."
+    },
+    {
+      "id": "approving",
+      "type": "active",
+      "label": "Đang gửi",
+      "sublabel": "đã giữ chỗ, nội dung đã xóa",
+      "tag": "Approving",
+      "step": "03",
+      "explanation": "approve_draft (send_guard.rs dòng 1226–1282) cấp SendPermit rồi đưa nháp sang Approving qua leave_pending (dòng 479–488), nên nội dung và tham số đã xóa ngay từ đây. run_draft_approval (web/routes.rs dòng 1145–1211) gửi qua connector bằng tham số approve_draft trả về."
+    },
+    {
+      "id": "sent",
+      "type": "success",
+      "label": "Đã gửi",
+      "sublabel": "sổ ghi Sent",
+      "tag": "Sent",
+      "step": "04",
+      "explanation": "SendPermit::sent() (send_guard.rs dòng 545–595): chốt lượt đếm vào trần theo người nhận, sổ ghi Sent, nháp sang Sent (finalize_draft_locked dòng 1307–1325). Câu trả lời cho chủ: \"Đã gửi nháp\" (connectors/routes.rs dòng 644–701)."
+    },
+    {
+      "id": "rejected",
+      "type": "neutral",
+      "label": "Đã hủy",
+      "sublabel": "lý do: Chủ hủy",
+      "tag": "Rejected",
+      "explanation": "reject_draft (send_guard.rs dòng 1284–1305): nháp hết hạn thì đánh Expired và trả 409; không còn chờ thì 409; còn lại Pending → Rejected. Gọi từ nút Hủy (web/routes.rs dòng 1249) hoặc tin hủy <mã> trong cuộc chat ops-* (connectors/routes.rs dòng 644–701)."
+    },
+    {
+      "id": "expired",
+      "type": "neutral",
+      "label": "Hết hạn",
+      "sublabel": "quá 24 giờ chưa duyệt",
+      "tag": "Expired",
+      "explanation": "Không có đồng hồ riêng: hạn được áp khi quét (sweep_drafts_locked, send_guard.rs dòng 1052–1093), khi liệt kê, tạo, xem (get_draft dòng 1212–1224), duyệt hoặc hủy. Duyệt hay hủy nháp đã quá hạn thì nháp sang Expired và trả 409."
+    },
+    {
+      "id": "failed",
+      "type": "failure",
+      "label": "Thất bại",
+      "sublabel": "không tự gửi lại",
+      "tag": "Failed",
+      "explanation": "Ba đường vào: SendPermit::failed() khi gửi lỗi (send_guard.rs dòng 545–595, sổ ghi Failed); Approving quá 10 phút bị quét đánh Failed với lý do \"Duyệt bị gián đoạn, không rõ đã gửi hay chưa; xem sổ gửi\" (dòng 51, 1052–1093); duyệt nháp mất tham số thì Pending → Failed (\"Nháp mất tham số gửi\", dòng 1226–1282). Câu trả lời cho chủ ghi rõ không tự gửi lại (connectors/routes.rs dòng 644–701)."
+    }
+  ],
+  "transitions": [
+    {
+      "id": "created-pending",
+      "from": "created",
+      "to": "pending",
+      "label": "create_draft",
+      "note": "422 · 429 khi đủ 50 nháp",
+      "variant": "emphasis"
+    },
+    {
+      "id": "pending-approving",
+      "from": "pending",
+      "to": "approving",
+      "label": "duyệt",
+      "note": "403 / 503 / 429: vẫn chờ",
+      "variant": "emphasis"
+    },
+    {
+      "id": "approving-sent",
+      "from": "approving",
+      "to": "sent",
+      "label": "permit.sent()",
+      "variant": "emphasis"
+    },
+    {
+      "id": "approving-failed",
+      "from": "approving",
+      "to": "failed",
+      "label": "gửi lỗi / kẹt quá 10 phút",
+      "variant": "security"
+    },
+    {
+      "id": "pending-failed",
+      "from": "pending",
+      "to": "failed",
+      "label": "mất tham số gửi",
+      "variant": "security"
+    },
+    {
+      "id": "pending-rejected",
+      "from": "pending",
+      "to": "rejected",
+      "label": "hủy"
+    },
+    {
+      "id": "pending-expired",
+      "from": "pending",
+      "to": "expired",
+      "label": "quá 24 giờ",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Ai duyệt",
+      "items": [
+        "Code duyệt; model không tự duyệt được",
+        "Nút Gửi / Hủy trên bảng điều khiển (POST /send-guard/drafts/{id}/approve, /reject)",
+        "Tin duyệt <mã> / hủy <mã> trong cuộc chat ops-*: chỉ nháp do chính kênh đó tạo, cùng đường với nút Gửi",
+        "403 tạm dừng toàn cục, 503 thiếu connector, 429 vượt trần: nháp vẫn ở Chờ duyệt"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Nội dung nháp",
+      "items": [
+        "Chỉ giữ khi Chờ duyệt; rời Chờ duyệt (kể cả sang Đang gửi) thì xóa nội dung và tham số",
+        "Nháp đã xong được dọn sau 30 ngày hoặc khi quá 500 nháp"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Sổ gửi",
+      "items": [
+        "Drafted khi tạo nháp; Sent hoặc Failed sau khi gửi; Refused khi vượt trần",
+        "Không lưu nội dung tin; giữ 30 ngày; khóa tiền tố sg: trong kho của plugin web"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Nguồn",
+      "items": [
+        "Bản làm việc chưa commit trên nhánh feat/nhan-su-ao-plugin (gốc 9c020511); số dòng ghi trong phần giải thích của từng trạng thái",
+        "send_guard.rs nằm ở backend/rust/crates/plugins-auth-conn/src/"
+      ]
+    }
+  ]
+}

@@ -43,10 +43,15 @@ pub const EVENT: &str = "replied";
 pub const HISTORY: usize = 60;
 /// Why a case stops when the customer used a word that means "stop".
 pub const STOP_WORDS: &str = "Khách nhắn đừng liên hệ nữa (từ khóa).";
+/// Why a case ends when following up is switched off for its channel.
+pub const CHANNEL_OFF: &str = "Chăm sóc đã tắt cho kênh này.";
+/// Minutes before asking again whether the channel is followed up, when that is not known yet.
+const POLICY_RETRY_MIN: i64 = 10;
 
 /// The plugin's settings, read from its profile config.
 #[derive(Debug, Clone)]
 pub struct FollowUpSettings {
+    /// The old setting "channels": only seeds the per-channel switches, never decides a message.
     pub channels: Vec<String>,
     pub policy: FollowUpPolicy,
     pub judge_with_jev: bool,
@@ -265,16 +270,40 @@ impl FollowUps {
             .context("the case engine is not running (outside agent serve)")
     }
 
+    /// Whether the channel is followed up; `None` while unknown. Looked up on every call: the plugin
+    /// that provides the policy is registered after this one.
+    fn proactive_on(&self, channel: &str) -> Option<bool> {
+        self.services.channel_policy()?.proactive_on(channel)
+    }
+
+    /// What `node` decides when its channel is not known to be followed up; `None`: carry on.
+    fn channel_gate(&self, case: &FollowUpCase, node: &str, now: DateTime<Utc>) -> Option<CaseDecision> {
+        match self.proactive_on(&case.channel) {
+            Some(true) => None,
+            Some(false) => Some(CaseDecision {
+                done: Some(CHANNEL_OFF.to_string()),
+                ..CaseDecision::default()
+            }),
+            None => Some(CaseDecision {
+                next: Some(node.to_string()),
+                wait_for: Some(WaitFor::Clock),
+                wake_at: Some(now + Duration::minutes(POLICY_RETRY_MIN)),
+                note: "channel policy not known yet".to_string(),
+                ..CaseDecision::default()
+            }),
+        }
+    }
+
     /// The agent's answer to a customer opens the case of the chat, or wakes the one there with the
     /// customer's silence starting again. A message of the agent's own (this case's turn, a
     /// reminder) is not an answer.
     pub async fn heard(&self, message: &ObservedMessage) {
         if message.origin != Origin::Agent
-            || !self.settings.channels.iter().any(|c| c == &message.channel)
             || message.is_group
             || in_group(&message.metadata)
             || message.metadata.get(PROACTIVE).is_some_and(|v| v == "1")
             || message.user_id.is_empty()
+            || self.proactive_on(&message.channel) != Some(true)
         {
             return;
         }
@@ -325,6 +354,9 @@ impl FollowUps {
 
     /// Waits until the customer has been silent long enough since the last answer or message.
     pub async fn quiet(&self, case: &FollowUpCase, now: DateTime<Utc>) -> CaseDecision {
+        if let Some(decision) = self.channel_gate(case, "quiet", now) {
+            return decision;
+        }
         let policy = &self.settings.policy;
         let mut patch = Map::new();
         if let Some(sending) = case.sending_at {
@@ -407,13 +439,16 @@ impl FollowUps {
         Ok(decision)
     }
 
-    /// Right before a message: has the customer written since the judgement, is it time, are the
-    /// hours, the gap and the day's cap kept.
+    /// Right before a message: is the channel still followed up, has the customer written since the
+    /// judgement, is it time, are the hours, the gap and the day's cap kept.
     pub async fn check(
         &self,
         case: &FollowUpCase,
         now: DateTime<Utc>,
     ) -> anyhow::Result<CaseDecision> {
+        if let Some(decision) = self.channel_gate(case, "check", now) {
+            return Ok(decision);
+        }
         let policy = &self.settings.policy;
         if case.judged_at.is_some_and(|judged| case.replied_at > judged) {
             return Ok(CaseDecision {
@@ -456,6 +491,10 @@ impl FollowUps {
                 note: "daily_cap".to_string(),
                 ..CaseDecision::default()
             });
+        }
+        // Again: it may have been switched off while the day's cap was read.
+        if let Some(decision) = self.channel_gate(case, "check", now) {
+            return Ok(decision);
         }
         Ok(CaseDecision {
             next: Some("write".to_string()),

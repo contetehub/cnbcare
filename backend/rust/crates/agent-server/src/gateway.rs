@@ -328,6 +328,33 @@ fn sub_channel_of(sub: Option<&str>, principal: &Principal) -> Result<Option<Str
     Ok(Some(format!("{CHANNEL}-{sub}")))
 }
 
+/// Refuses (404) a `http-<sub>` channel that no virtual staff declares by its exact name, so `ops2` cannot ride the
+/// `http-ops` prefix and `abc` cannot fall back to the default staff. Runs only after [`sub_channel_of`] has checked
+/// the shape (400) and the permission (403), so a caller without the right cannot probe channel names. The gateway
+/// asks the role table only; it never knows staff or plugin names (H1).
+fn ensure_channel_served(state: &GatewayState, channel: Option<&str>) -> Result<(), Response> {
+    let Some(ch) = channel else {
+        return Ok(());
+    };
+    let served = state
+        .runtime
+        .live
+        .current()
+        .roles
+        .as_deref()
+        .is_some_and(|t| t.has_exact_channel(ch));
+    if served {
+        Ok(())
+    } else {
+        Err(api_error(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "no virtual staff serves this sub_channel",
+            None,
+        ))
+    }
+}
+
 // ============================================================================
 // Gateway State & Router Builder
 // ============================================================================
@@ -867,6 +894,9 @@ async fn handle_chat(
         Ok(ch) => ch,
         Err(resp) => return resp,
     };
+    if let Err(resp) = ensure_channel_served(&state, sub_ch.as_deref()) {
+        return resp;
+    }
     let mut inbound = req.to_inbound();
     if let Some(qc_ch) = quick_connect_channel_of(&principal) {
         inbound.channel = qc_ch;
@@ -917,6 +947,9 @@ async fn handle_chat_stream(
         Ok(ch) => ch,
         Err(resp) => return resp,
     };
+    if let Err(resp) = ensure_channel_served(&state, sub_ch.as_deref()) {
+        return resp;
+    }
     let mut inbound = req.to_inbound();
     if let Some(qc_ch) = quick_connect_channel_of(&principal) {
         inbound.channel = qc_ch;
@@ -989,6 +1022,9 @@ async fn handle_reset(
         Ok(ch) => ch,
         Err(resp) => return resp,
     };
+    if let Err(resp) = ensure_channel_served(&state, sub_ch.as_deref()) {
+        return resp;
+    }
     let ch = quick_connect_channel_of(&principal)
         .or(sub_ch)
         .unwrap_or_else(|| CHANNEL.to_string());
