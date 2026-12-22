@@ -784,7 +784,10 @@ impl PluginHost {
         let mut my_channels = BTreeSet::new();
         for ch in &bundle.channels {
             let ch_name = ch.name();
-            if !valid_channel_name(ch_name) || RESERVED_CHANNELS.contains(&ch_name) {
+            if !valid_channel_name(ch_name)
+                || RESERVED_CHANNELS.contains(&ch_name)
+                || ch_name.starts_with("http-")
+            {
                 return Err(PluginError::load(
                     name,
                     format!("invalid channel name {ch_name:?}"),

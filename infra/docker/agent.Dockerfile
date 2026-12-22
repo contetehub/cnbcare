@@ -75,6 +75,7 @@ COPY backend/apps/agent/plugins/follow_up/plugin.toml /app/backend/apps/agent/pl
 COPY backend/apps/agent/plugins/connectors/plugin.toml /app/backend/apps/agent/plugins/connectors/plugin.toml
 COPY backend/apps/agent/plugins/zalo_tools/plugin.toml /app/backend/apps/agent/plugins/zalo_tools/plugin.toml
 COPY backend/apps/agent/plugins/le_tan/plugin.toml /app/backend/apps/agent/plugins/le_tan/plugin.toml
+COPY backend/apps/agent/plugins/dieu_hanh/plugin.toml /app/backend/apps/agent/plugins/dieu_hanh/plugin.toml
 
 COPY backend/apps/agent/plugins/knowledge/migrations /app/backend/apps/agent/plugins/knowledge/migrations
 COPY backend/apps/agent/plugins/skills/migrations /app/backend/apps/agent/plugins/skills/migrations

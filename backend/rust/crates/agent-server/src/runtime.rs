@@ -336,6 +336,7 @@ impl AppRuntime {
                 Arc::new(plugins_auth_conn::ConnectorsPlugin::new()),
                 Arc::new(plugins_auth_conn::ZaloToolsPlugin::new()),
                 Arc::new(plugins_roles::LeTanPlugin::new()),
+                Arc::new(plugins_roles::DieuHanhPlugin::new()),
             ]),
         );
 

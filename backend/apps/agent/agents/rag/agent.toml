@@ -74,7 +74,9 @@ queue_typing_max_wait_s = 5.0
 # channel until its setting "channels" names some, and only while cases_enabled is on);
 # connectors: the chat platforms (Zalo...) that run as their own services and sign in with a key from its page;
 # le_tan: the Receptionist (Lễ tân) virtual staff, default role of the customer-reply lane (its tools come from the code)
-enabled = ["web", "knowledge", "jev", "skills", "conversations", "follow_up", "connectors", "le_tan"]
+# zalo_tools: 6 Zalo tools, granted only to dieu_hanh
+# dieu_hanh: Operations staff (Điều hành), internal dashboard channel `http-ops` only
+enabled = ["web", "knowledge", "jev", "skills", "conversations", "follow_up", "connectors", "le_tan", "zalo_tools", "dieu_hanh"]
 
 [plugins.skills]
 agent_writes = false

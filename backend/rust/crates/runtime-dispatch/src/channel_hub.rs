@@ -1008,7 +1008,10 @@ impl ChannelHost for ChannelHub {
         adapter: Arc<dyn ChannelAdapter>,
     ) -> anyhow::Result<()> {
         let name = adapter.name().to_string();
-        if !valid_channel_name(&name) || RESERVED_CHANNELS.contains(&name.as_str()) {
+        if !valid_channel_name(&name)
+            || RESERVED_CHANNELS.contains(&name.as_str())
+            || name.starts_with("http-")
+        {
             bail!("invalid channel name {name:?}");
         }
         let mut st = self.inner.state.lock().expect("channel hub state poisoned");
