@@ -61,6 +61,9 @@ CNB Agent là sản phẩm trợ lý AI độc lập, không gắn với hệ th
   Câu trả lời bị bản thể giữ lại (quyết định `Hold`) nằm ở danh sách riêng `sk_persona_draft`, tách khỏi nháp của phanh
   gửi tin ở (d). Quản trị viên duyệt thì tin đi qua kênh connector, `check_may_reply` vẫn kiểm vai lúc gửi. Tin chủ động
   của Chăm sóc và kênh nội bộ không bị giữ.
+  Chủ quyết ngày 22/12/2026: giữ lệnh cấm tự nhận là AI ở nhóm bạn bè, gia đình (`friend`, `family`). Khối
+  `Bản thể giao tiếp đang kích hoạt (Persona Override)` chỉ có khi đã cấu hình; khi đó nó đứng trên phần danh tính trong
+  prompt hồ sơ, không đứng trên quy tắc an toàn, vách ngăn và quyền công cụ.
   **Chủ quyết ngày 21/12/2026:**
   (1) 11 tool Zalo tách thành plugin `zalo_tools`; profile `rag` không bật plugin này. *(Vế "profile `rag` không bật"
   và số 11 tool đã thay ngày 22/12/2026, xem (b).)*
