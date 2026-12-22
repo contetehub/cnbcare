@@ -6,12 +6,17 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Maximum allowed size for a shared media file (50 MiB).
 pub const MAX_SHARED_MEDIA_BYTES: u64 = 50 * 1024 * 1024;
 
-const DEFAULT_SUBDIR: &str = "uploads";
+/// Subfolder of files received from customers.
+pub const SHARED_INBOUND_DIR: &str = "inbound";
+/// Subfolder of files uploaded through the internal API.
+pub const SHARED_UPLOADS_DIR: &str = "uploads";
+
+const DEFAULT_SUBDIR: &str = SHARED_UPLOADS_DIR;
 const DEFAULT_FILENAME: &str = "file";
 const MAX_FILENAME_BYTES: usize = 128;
 
@@ -194,6 +199,56 @@ pub fn write_shared_media_bytes(
         size_bytes,
         mime_type,
     })
+}
+
+/// Deletes the files [`write_shared_media_bytes`] wrote (and temporary files it left behind) that
+/// were last modified more than `keep` ago; returns how many. Other files in the shared folder
+/// belong to other programs and stay; links are never followed.
+pub fn prune_shared_media(shared_dir: &Path, keep: Duration) -> usize {
+    let now = SystemTime::now();
+    let mut deleted = 0;
+    for subdir in [SHARED_INBOUND_DIR, SHARED_UPLOADS_DIR] {
+        let dir = shared_dir.join(subdir);
+        if !fs::symlink_metadata(&dir).is_ok_and(|meta| meta.is_dir()) {
+            continue;
+        }
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if !entry.file_name().to_str().is_some_and(is_own_file_name) {
+                continue;
+            }
+            // `DirEntry::metadata` does not follow links.
+            let expired = entry.metadata().is_ok_and(|meta| {
+                meta.is_file()
+                    && meta
+                        .modified()
+                        .ok()
+                        .and_then(|at| now.duration_since(at).ok())
+                        .is_some_and(|age| age > keep)
+            });
+            if expired && fs::remove_file(entry.path()).is_ok() {
+                deleted += 1;
+            }
+        }
+    }
+    deleted
+}
+
+/// `<ts_ms>-<sha256_12>-<name>` or `.tmp-<ts_ms>-<pid>-<seq>-<sha256_12>`.
+fn is_own_file_name(name: &str) -> bool {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let hash = |s: &str| s.len() == 12 && s.bytes().all(|b| b.is_ascii_hexdigit());
+    if let Some(rest) = name.strip_prefix(".tmp-") {
+        let parts: Vec<&str> = rest.split('-').collect();
+        return matches!(parts[..], [ts, pid, seq, sha]
+            if digits(ts) && digits(pid) && digits(seq) && hash(sha));
+    }
+    let mut parts = name.splitn(3, '-');
+    parts.next().is_some_and(|ts| ts.len() == 13 && digits(ts))
+        && parts.next().is_some_and(hash)
+        && parts.next().is_some_and(|rest| !rest.is_empty())
 }
 
 #[cfg(windows)]

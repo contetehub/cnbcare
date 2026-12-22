@@ -13,6 +13,11 @@ services:
       AGENT_URL: "${AGENT_URL:-http://127.0.0.1:8088}"
       CALLBACK_URL: "${CALLBACK_URL:-http://127.0.0.1:8089}"
       CONNECTOR_KEY: "${CONNECTOR_KEY:-}"
+      ZALO_INBOUND_MEDIA_MAX_MB: "${ZALO_INBOUND_MEDIA_MAX_MB:-25}"
+      ZALO_SHARED_MEDIA_KEEP_DAYS: "${ZALO_SHARED_MEDIA_KEEP_DAYS:-7}"
+      ZALO_OA_WEBHOOK_MAX_AGE_S: "${ZALO_OA_WEBHOOK_MAX_AGE_S:-3600}"
+      ZALO_OUTBOX_MAX_AGE_DAYS: "${ZALO_OUTBOX_MAX_AGE_DAYS:-7}"
+      ZALO_OUTBOX_MAX_ROWS: "${ZALO_OUTBOX_MAX_ROWS:-10000}"
     volumes:
       - zalo_standalone_data:/data
       - "${ZALO_HOST_SHARED_MEDIA:-./shared_media}:/data/shared_media"

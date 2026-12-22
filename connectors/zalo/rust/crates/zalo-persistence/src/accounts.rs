@@ -172,6 +172,35 @@ impl AccountStore {
         }
     }
 
+    /// Replaces a stored credential only while it is still one that `same` accepts. `Ok(false)`:
+    /// it was deleted or replaced by another one, and stays as it is.
+    pub async fn renew_secret<F>(
+        &self,
+        account_id: &str,
+        secret: &str,
+        same: F,
+    ) -> Result<bool, String>
+    where
+        F: Fn(&str) -> bool,
+    {
+        let key = format!("{SECRET}{account_id}");
+        let Some(stored) = self.storage.get(&key).await? else {
+            return Ok(false);
+        };
+        let current = stored
+            .as_str()
+            .and_then(|sealed| self.seal.decrypt(sealed).ok());
+        if !current.is_some_and(|clear| same(&clear)) {
+            return Ok(false);
+        }
+        let sealed = Value::String(self.seal.encrypt(secret));
+        if self.storage.swap(&key, &stored, &sealed).await? {
+            Ok(true)
+        } else {
+            Err("the stored credential changed while it was being renewed".to_string())
+        }
+    }
+
     async fn save(&self, account: &AccountConfig) -> Result<(), String> {
         let value = serde_json::to_value(account)
             .map_err(|err| format!("failed to serialize AccountConfig: {err}"))?;

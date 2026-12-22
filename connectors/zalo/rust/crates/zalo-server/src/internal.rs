@@ -17,11 +17,12 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use tracing::info;
 use zalo_channels::channel_name;
 use zalo_crypto_store::Config;
 use zalo_domain::{
     split_reply, write_shared_media_bytes, OutboundMessage, MAX_SHARED_MEDIA_BYTES, PROACTIVE,
-    THREAD_GROUP, THREAD_USER,
+    SHARED_UPLOADS_DIR, THREAD_GROUP, THREAD_USER,
 };
 
 use crate::callback::{OutboundAttachment, SendAttachmentBody, SendBody, Sender};
@@ -33,6 +34,38 @@ const DEFAULT_UPLOAD_FILENAME: &str = "upload.bin";
 const DEFAULT_EVENTS_LIMIT: usize = 50;
 const MAX_EVENTS_LIMIT: usize = 200;
 const MAX_ATTACHMENTS: usize = 5;
+
+/// Writes the one log line of a `/send` request when it is dropped, whatever the outcome (also when
+/// the caller goes away halfway). Never holds the text, file names or error details.
+struct SendLog {
+    account: String,
+    target: String,
+    kind: &'static str,
+    result: &'static str,
+    status: Option<StatusCode>,
+}
+
+impl SendLog {
+    fn finish(&mut self, status: StatusCode) {
+        self.status = Some(status);
+        if !status.is_success() {
+            self.result = "failed";
+        }
+    }
+}
+
+impl Drop for SendLog {
+    fn drop(&mut self) {
+        info!(
+            account = ?self.account,
+            target_id = ?self.target,
+            kind = self.kind,
+            result = self.result,
+            status = self.status.map(|s| s.as_u16()),
+            "internal send"
+        );
+    }
+}
 
 static INTERNAL_DELIVERY_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -235,6 +268,19 @@ fn validate_attachment(item: &OutboundAttachment) -> bool {
 }
 
 async fn send_message(State(state): State<InternalState>, body: Bytes) -> Response {
+    let mut log = SendLog {
+        account: String::new(),
+        target: String::new(),
+        kind: "unknown",
+        result: "interrupted",
+        status: None,
+    };
+    let response = process_send(state, body, &mut log).await;
+    log.finish(response.status());
+    response
+}
+
+async fn process_send(state: InternalState, body: Bytes, log: &mut SendLog) -> Response {
     let parsed: InternalSendBody = match serde_json::from_slice(&body) {
         Ok(val) => val,
         Err(err) => {
@@ -246,6 +292,7 @@ async fn send_message(State(state): State<InternalState>, body: Bytes) -> Respon
     };
 
     let thread_id = parsed.thread_id.trim();
+    log.target = thread_id.chars().take(200).collect();
     if thread_id.is_empty() || thread_id.chars().count() > 200 {
         return error_response(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -263,6 +310,8 @@ async fn send_message(State(state): State<InternalState>, body: Bytes) -> Respon
         Ok(resolved) => resolved,
         Err(resp) => return resp,
     };
+
+    log.account = acc_id.chars().take(200).collect();
 
     let is_group = parsed.is_group.unwrap_or(false);
     let proactive = parsed.proactive.unwrap_or(true);
@@ -321,6 +370,7 @@ async fn send_message(State(state): State<InternalState>, body: Bytes) -> Respon
     }
 
     if !attachments.is_empty() {
+        log.kind = "attachments";
         if attachments.len() > MAX_ATTACHMENTS {
             return error_response(
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -341,9 +391,12 @@ async fn send_message(State(state): State<InternalState>, body: Bytes) -> Respon
             attachments,
             metadata,
         };
-        return state.sender.send_attachment(body).await;
+        let response = state.sender.send_attachment(body).await;
+        log.result = "sent";
+        return response;
     }
 
+    log.kind = "text";
     if text.trim().is_empty() {
         return error_response(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -361,7 +414,10 @@ async fn send_message(State(state): State<InternalState>, body: Bytes) -> Respon
             text,
             metadata,
         };
-        return state.sender.send(body).await;
+        let response = state.sender.send(body).await;
+        // The parts go out in the background.
+        log.result = "queued";
+        return response;
     }
 
     let Some(channel) = state.service.channel_for_account(&acc_id) else {
@@ -417,6 +473,7 @@ async fn send_message(State(state): State<InternalState>, body: Bytes) -> Respon
         }
     }
 
+    log.result = "sent";
     (
         StatusCode::OK,
         Json(json!({
@@ -498,7 +555,7 @@ async fn upload_media(
     let written = match tokio::task::spawn_blocking(move || {
         write_shared_media_bytes(
             &shared_dir,
-            "uploads",
+            SHARED_UPLOADS_DIR,
             &filename_hint,
             &body,
             mime_type.as_deref(),

@@ -5,7 +5,7 @@ pub mod token;
 
 pub use client::{OaProfile, ZaloOaClient, DEFAULT_OA_API_BASE, OA_MAX_TEXT_CHARS};
 pub use parser::{
-    extract_oa_webhook_timestamp, oa_webhook_to_zalo_inbound, parse_oa_webhook,
+    extract_oa_webhook_timestamp, oa_timestamp_age_s, oa_webhook_to_zalo_inbound, parse_oa_webhook,
     OaMediaAttachment, ParsedOaWebhook,
 };
 pub use signature::{

@@ -20,7 +20,7 @@ pub use bot_channel::{
     BotClientFactoryFn, ZaloBotChannel, ZaloBotChannelConfig, DEFAULT_BACKOFF_S,
     DEFAULT_POLL_TIMEOUT_S, WEBHOOK_SECRET_HEADER,
 };
-pub use oa_channel::{ZaloOaChannel, ZaloOaChannelConfig};
+pub use oa_channel::{OaWebhookError, ZaloOaChannel, ZaloOaChannelConfig};
 pub use personal_channel::{
     ZaloPersonalChannel, ZaloPersonalChannelConfig, ECHO_WAIT_S, MAX_TEXT_CHARS, QUOTE,
     SENT_REMEMBERED,
@@ -37,6 +37,24 @@ pub type HeardFn = Arc<dyn Fn(ZaloInbound) -> BoxFuture<'static, ()> + Send + Sy
 
 /// Callback notified of observed messages in watched chats.
 pub type ObserveFn = Arc<dyn Fn(ObservedMessage) -> BoxFuture<'static, ()> + Send + Sync>;
+
+/// Callback telling whether an OA message (account ID, message ID) was already handed over.
+pub type OaSeenFn =
+    Arc<dyn Fn(String, String) -> BoxFuture<'static, Result<bool, String>> + Send + Sync>;
+
+/// One OA message with everything the agent gets of it.
+#[derive(Debug, Clone)]
+pub struct OaHandover {
+    pub account_id: String,
+    pub message_id: String,
+    pub observed: Option<ObservedMessage>,
+    pub inbound: Option<InboundMessage>,
+}
+
+/// Callback storing an [`OaHandover`] and marking its message as seen, both or neither.
+/// `Ok(false)` means the message had been handed over before.
+pub type OaAcceptFn =
+    Arc<dyn Fn(OaHandover) -> BoxFuture<'static, Result<bool, String>> + Send + Sync>;
 
 /// Callback archiving media from inbound messages in watched chats.
 pub type ArchiveFn = Arc<dyn Fn(ZaloInbound) -> BoxFuture<'static, ()> + Send + Sync>;
@@ -108,7 +126,8 @@ impl Channel {
         match self {
             Self::Bot(ch) => ch.start(receive).await,
             Self::Personal(ch) => ch.start(receive).await,
-            Self::Oa(ch) => ch.start(receive).await,
+            // An OA hands its messages over through its own `accept` callback.
+            Self::Oa(ch) => ch.start().await,
         }
     }
 

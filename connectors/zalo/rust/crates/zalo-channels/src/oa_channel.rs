@@ -2,7 +2,7 @@
 //! inbound attachment caching to shared media storage, access filtering, plain-text outgoing
 //! sanitization, and CS API delivery through `zalo-oa-api`.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,19 +14,25 @@ use serde_json::{Map, Value};
 use zalo_domain::{
     keeps_chat, resolve_shared_media_path, should_respond, split_reply, to_inbound, to_observed,
     write_shared_media_bytes, AccountConfig, ChannelCapabilities, ChannelSendError,
-    OutboundMessage, MAX_SHARED_MEDIA_BYTES,
+    OutboundMessage, ZaloInbound, SHARED_INBOUND_DIR,
 };
 use zalo_format::lam_sach_theo_cau_hinh;
 use zalo_oa_api::{
     oa_webhook_to_zalo_inbound, parse_oa_webhook, verify_oa_webhook_signature, OaApiError,
-    OaStoredCredentials, OaTokenManager, PersistCredentialsFn, ZaloOaClient, OA_MAX_TEXT_CHARS,
+    OaMediaAttachment, OaStoredCredentials, OaTokenManager, PersistCredentialsFn, ZaloOaClient, OA_MAX_TEXT_CHARS,
     OA_SIGNATURE_HEADER,
 };
 
-use crate::{channel_name, ArchiveFn, HeardFn, ObserveFn, ReceiveFn};
+use crate::{channel_name, ArchiveFn, HeardFn, OaAcceptFn, OaHandover, OaSeenFn};
 
-const SEEN_IDS_MAX: usize = 512;
-const MAX_INBOUND_MEDIA_BYTES: usize = MAX_SHARED_MEDIA_BYTES as usize;
+/// Why a verified webhook was not taken.
+#[derive(Debug, Clone)]
+pub enum OaWebhookError {
+    /// The payload cannot be read; sending it again does not help.
+    Invalid(String),
+    /// The message could not be stored; Zalo should send it again.
+    Unavailable(String),
+}
 
 /// Construction parameters for [`ZaloOaChannel`].
 pub struct ZaloOaChannelConfig {
@@ -34,10 +40,12 @@ pub struct ZaloOaChannelConfig {
     pub credentials: OaStoredCredentials,
     pub persist_credentials: PersistCredentialsFn,
     pub shared_media_dir: PathBuf,
+    pub inbound_media_max_bytes: usize,
     pub oauth_url: Option<String>,
     pub api_base: Option<String>,
     pub heard: Option<HeardFn>,
-    pub observe: Option<ObserveFn>,
+    pub seen: OaSeenFn,
+    pub accept: OaAcceptFn,
     pub archive: Option<ArchiveFn>,
 }
 
@@ -49,15 +57,19 @@ struct OaInner {
     listening: AtomicBool,
     credentials: OaStoredCredentials,
     persist_credentials: PersistCredentialsFn,
+    /// Kept over start retries: the stored refresh token may already be spent.
+    tokens: Mutex<Option<OaTokenManager>>,
     shared_media_dir: PathBuf,
+    inbound_media_max_bytes: usize,
     oauth_url: Option<String>,
     api_base: Option<String>,
     heard: Option<HeardFn>,
-    observe: Option<ObserveFn>,
+    seen: OaSeenFn,
+    accept: OaAcceptFn,
     archive: Option<ArchiveFn>,
     client: RwLock<Option<ZaloOaClient>>,
-    receive: RwLock<Option<ReceiveFn>>,
-    seen_ids: Mutex<VecDeque<String>>,
+    /// One lock per message being handled: a second copy waits for the first one's outcome.
+    in_progress: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 /// Thread-safe Zalo Official Account channel receiving webhooks and sending via Zalo OA CS APIs.
@@ -92,15 +104,17 @@ impl ZaloOaChannel {
             listening: AtomicBool::new(false),
             credentials: config.credentials,
             persist_credentials: config.persist_credentials,
+            tokens: Mutex::new(None),
             shared_media_dir: config.shared_media_dir,
+            inbound_media_max_bytes: config.inbound_media_max_bytes,
             oauth_url: config.oauth_url,
             api_base: config.api_base,
             heard: config.heard,
-            observe: config.observe,
+            seen: config.seen,
+            accept: config.accept,
             archive: config.archive,
             client: RwLock::new(None),
-            receive: RwLock::new(None),
-            seen_ids: Mutex::new(VecDeque::with_capacity(SEEN_IDS_MAX)),
+            in_progress: Mutex::new(HashMap::new()),
         };
         Self {
             inner: Arc::new(inner),
@@ -146,16 +160,8 @@ impl ZaloOaChannel {
 
     /// Initializes the OA token manager and API client, verifies credentials via `get_oa_info`,
     /// and enables webhook intake.
-    pub async fn start(&self, receive: ReceiveFn) -> Result<(), String> {
-        let tokens = Arc::new(
-            OaTokenManager::new(
-                self.inner.credentials.clone(),
-                Arc::clone(&self.inner.persist_credentials),
-                self.inner.oauth_url.clone(),
-            )
-            .map_err(|err| err.to_string())?,
-        );
-        let client = ZaloOaClient::new(tokens, self.inner.api_base.clone())
+    pub async fn start(&self) -> Result<(), String> {
+        let client = ZaloOaClient::new(Arc::new(self.token_manager()?), self.inner.api_base.clone())
             .map_err(|err| err.to_string())?;
         let profile = client.get_oa_info().await.map_err(|err| err.to_string())?;
 
@@ -164,11 +170,6 @@ impl ZaloOaChannel {
             .client
             .write()
             .unwrap_or_else(|e| e.into_inner()) = Some(client);
-        *self
-            .inner
-            .receive
-            .write()
-            .unwrap_or_else(|e| e.into_inner()) = Some(receive);
         *self
             .inner
             .oa_name
@@ -184,11 +185,6 @@ impl ZaloOaChannel {
         self.inner.listening.store(false, Ordering::Release);
         *self
             .inner
-            .receive
-            .write()
-            .unwrap_or_else(|e| e.into_inner()) = None;
-        *self
-            .inner
             .client
             .write()
             .unwrap_or_else(|e| e.into_inner()) = None;
@@ -197,6 +193,35 @@ impl ZaloOaChannel {
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .clear();
+        self.save_unsaved_tokens().await;
+    }
+
+    /// Tries again to store refreshed tokens whose save failed.
+    pub async fn save_unsaved_tokens(&self) {
+        let tokens = self
+            .inner
+            .tokens
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if let Some(tokens) = tokens {
+            tokens.save_unsaved().await;
+        }
+    }
+
+    fn token_manager(&self) -> Result<OaTokenManager, String> {
+        let mut guard = self.inner.tokens.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(ref tokens) = *guard {
+            return Ok(tokens.clone());
+        }
+        let tokens = OaTokenManager::new(
+            self.inner.credentials.clone(),
+            Arc::clone(&self.inner.persist_credentials),
+            self.inner.oauth_url.clone(),
+        )
+        .map_err(|err| err.to_string())?;
+        *guard = Some(tokens.clone());
+        Ok(tokens)
     }
 
     /// Verifies the `x-zevent-signature` MAC header; fails closed when the channel is not
@@ -228,142 +253,100 @@ impl ZaloOaChannel {
     }
 
     /// Processes one verified Zalo OA webhook payload.
-    pub async fn handle_webhook(&self, payload: &Value) -> Result<(), String> {
+    pub async fn handle_webhook(&self, payload: &Value) -> Result<(), OaWebhookError> {
         if !self.listening() {
             return Ok(());
         }
-        let Some(receive) = self
-            .inner
-            .receive
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-        else {
-            return Ok(());
-        };
-        let client = self
-            .inner
-            .client
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
-
-        let account = self.account();
-        let parsed = parse_oa_webhook(&account.id, payload)?;
-        let Some(msg) = oa_webhook_to_zalo_inbound(&account.id, &parsed) else {
+        let account_id = self.account().id;
+        let parsed = parse_oa_webhook(&account_id, payload).map_err(OaWebhookError::Invalid)?;
+        let Some(msg) = oa_webhook_to_zalo_inbound(&account_id, &parsed) else {
             tracing::debug!(
                 "oa {}: webhook event {} ignored",
-                account.id,
+                account_id,
                 parsed.event_name
             );
             return Ok(());
         };
 
-        if !msg.message_id.is_empty() {
-            let mut seen = self
+        let lock = {
+            let mut running = self
                 .inner
-                .seen_ids
+                .in_progress
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
-            if seen.iter().any(|existing| existing == &msg.message_id) {
-                tracing::debug!(
-                    "oa {}: duplicate webhook message {} ignored",
-                    account.id,
-                    msg.message_id
-                );
-                return Ok(());
-            }
-            if seen.len() >= SEEN_IDS_MAX {
-                seen.pop_front();
-            }
-            seen.push_back(msg.message_id.clone());
+            running.retain(|_, lock| Arc::strong_count(lock) > 1);
+            Arc::clone(running.entry(msg.message_id.clone()).or_default())
+        };
+        let _one_copy_at_a_time = lock.lock().await;
+
+        self.take_message(msg, &parsed.attachments).await
+    }
+
+    /// Hands one message over exactly once. It counts as seen only when it is stored.
+    async fn take_message(
+        &self,
+        msg: ZaloInbound,
+        attachments: &[OaMediaAttachment],
+    ) -> Result<(), OaWebhookError> {
+        let account = self.account();
+        let seen = (self.inner.seen)(account.id.clone(), msg.message_id.clone())
+            .await
+            .map_err(OaWebhookError::Unavailable)?;
+        if seen {
+            tracing::debug!(
+                "oa {}: duplicate webhook message {} ignored",
+                account.id,
+                msg.message_id
+            );
+            return Ok(());
         }
 
-        let mut shared_media_paths: Vec<String> = Vec::new();
-        if let Some(ref client) = client {
-            for (idx, att) in parsed.attachments.iter().enumerate() {
-                let url = att.url.trim();
-                if url.is_empty() {
-                    continue;
+        let decision = should_respond(&account, &msg);
+        let keeps = keeps_chat(&account, &msg.thread_id, msg.is_group);
+        // Nobody will use the files of a message that is not answered: do not fetch them.
+        let shared_media_paths = if decision.respond {
+            self.save_attachments(&account.id, &msg.message_id, attachments)
+                .await
+        } else {
+            Vec::new()
+        };
+
+        let observed = if !msg.is_self && keeps {
+            to_observed(&self.inner.name, &msg, decision.respond)
+        } else {
+            None
+        };
+        let inbound = decision.respond.then(|| {
+            let mut extra = HashMap::new();
+            if !shared_media_paths.is_empty() {
+                if let Ok(serialized) = serde_json::to_string(&shared_media_paths) {
+                    extra.insert("shared_media_paths".to_string(), serialized);
                 }
-                match client.download_media_url(url, MAX_INBOUND_MEDIA_BYTES).await {
-                    Ok((bytes, content_type)) => {
-                        let http_mime = content_type
-                            .split(';')
-                            .next()
-                            .map(str::trim)
-                            .filter(|s| !s.is_empty());
-                        let mime_override = att
-                            .mime_type
-                            .as_deref()
-                            .map(str::trim)
-                            .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("application/octet-stream"))
-                            .or(http_mime)
-                            .map(str::to_string);
-                        let filename_hint = att
-                            .filename
-                            .as_deref()
-                            .map(str::trim)
-                            .filter(|s| !s.is_empty())
-                            .map(str::to_string)
-                            .unwrap_or_else(|| {
-                                default_inbound_filename(
-                                    &att.kind,
-                                    &msg.message_id,
-                                    idx,
-                                    mime_override.as_deref(),
-                                )
-                            });
-                        let shared_dir = self.inner.shared_media_dir.clone();
-                        let write_res = tokio::task::spawn_blocking(move || {
-                            write_shared_media_bytes(
-                                &shared_dir,
-                                "inbound",
-                                &filename_hint,
-                                &bytes,
-                                mime_override.as_deref(),
-                            )
-                        })
-                        .await;
-                        match write_res {
-                            Ok(Ok(saved)) => {
-                                shared_media_paths.push(saved.rel_path);
-                            }
-                            Ok(Err(err)) => {
-                                tracing::warn!(
-                                    "oa {}: failed to save inbound media attachment ({}): {}",
-                                    account.id,
-                                    att.kind,
-                                    err
-                                );
-                            }
-                            Err(err) => {
-                                tracing::warn!(
-                                    "oa {}: media write worker failed ({}): {}",
-                                    account.id,
-                                    att.kind,
-                                    err
-                                );
-                            }
-                        }
-                    }
-                    Err(err) => {
-                        tracing::warn!(
-                            "oa {}: failed to download inbound media attachment ({}): {}",
-                            account.id,
-                            att.kind,
-                            err
-                        );
-                    }
-                }
+            }
+            let oa_name = self.oa_name();
+            if !oa_name.is_empty() {
+                extra.insert("account_owner_name".to_string(), oa_name);
+            }
+            let mut inbound = to_inbound(&msg, (!extra.is_empty()).then_some(&extra), keeps);
+            inbound.channel = self.inner.name.clone();
+            inbound
+        });
+
+        let accepted = (self.inner.accept)(OaHandover {
+            account_id: account.id.clone(),
+            message_id: msg.message_id.clone(),
+            observed,
+            inbound,
+        })
+        .await;
+        if !matches!(accepted, Ok(true)) {
+            // Zalo's next copy downloads its own files.
+            for rel_path in &shared_media_paths {
+                let _ = tokio::fs::remove_file(self.inner.shared_media_dir.join(rel_path)).await;
             }
         }
-
-        let initial_keeps = keeps_chat(&account, &msg.thread_id, msg.is_group);
-        if let Some(ref archive) = self.inner.archive {
-            if initial_keeps {
-                archive(msg.clone()).await;
-            }
+        if !accepted.map_err(OaWebhookError::Unavailable)? {
+            return Ok(());
         }
 
         if let Some(ref heard) = self.inner.heard {
@@ -371,42 +354,113 @@ impl ZaloOaChannel {
                 heard(msg.clone()).await;
             }
         }
-
-        let account = self.account();
-        let decision = should_respond(&account, &msg);
-        let keeps = keeps_chat(&account, &msg.thread_id, msg.is_group);
-
-        if let Some(ref observe) = self.inner.observe {
-            if !msg.is_self && keeps {
-                if let Some(observed) = to_observed(&self.inner.name, &msg, decision.respond) {
-                    observe(observed).await;
-                }
-            }
-        }
-
         if !decision.respond {
             tracing::debug!("oa {}: not answered ({})", account.id, decision.reason);
             return Ok(());
         }
-
-        let mut extra_map = HashMap::new();
-        if !shared_media_paths.is_empty() {
-            if let Ok(serialized) = serde_json::to_string(&shared_media_paths) {
-                extra_map.insert("shared_media_paths".to_string(), serialized);
+        if let Some(ref archive) = self.inner.archive {
+            if keeps {
+                archive(msg).await;
             }
         }
-        let oa_name = self.oa_name();
-        if !oa_name.is_empty() {
-            extra_map.insert("account_owner_name".to_string(), oa_name);
-        }
-        let extra = if extra_map.is_empty() {
-            None
-        } else {
-            Some(&extra_map)
-        };
-        receive(to_inbound(&msg, extra, keeps)).await;
-
         Ok(())
+    }
+
+    /// Downloads the attachments to the shared folder; returns the paths of those that were saved.
+    async fn save_attachments(
+        &self,
+        account_id: &str,
+        message_id: &str,
+        attachments: &[OaMediaAttachment],
+    ) -> Vec<String> {
+        let client = self
+            .inner
+            .client
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let Some(client) = client else {
+            return Vec::new();
+        };
+        let max_bytes = self.inner.inbound_media_max_bytes;
+        let mut saved_paths = Vec::new();
+        for (idx, att) in attachments.iter().enumerate() {
+            let url = att.url.trim();
+            if url.is_empty() {
+                continue;
+            }
+            match client.download_media_url(url, max_bytes).await {
+                Ok((bytes, content_type)) => {
+                    let http_mime = content_type
+                        .split(';')
+                        .next()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty());
+                    let mime_override = att
+                        .mime_type
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("application/octet-stream"))
+                        .or(http_mime)
+                        .map(str::to_string);
+                    let filename_hint = att
+                        .filename
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string)
+                        .unwrap_or_else(|| {
+                            default_inbound_filename(
+                                &att.kind,
+                                message_id,
+                                idx,
+                                mime_override.as_deref(),
+                            )
+                        });
+                    let shared_dir = self.inner.shared_media_dir.clone();
+                    let write_res = tokio::task::spawn_blocking(move || {
+                        write_shared_media_bytes(
+                            &shared_dir,
+                            SHARED_INBOUND_DIR,
+                            &filename_hint,
+                            &bytes,
+                            mime_override.as_deref(),
+                        )
+                    })
+                    .await;
+                    match write_res {
+                        Ok(Ok(saved)) => {
+                            saved_paths.push(saved.rel_path);
+                        }
+                        Ok(Err(err)) => {
+                            tracing::warn!(
+                                "oa {}: failed to save inbound media attachment ({}): {}",
+                                account_id,
+                                att.kind,
+                                err
+                            );
+                        }
+                        Err(err) => {
+                            tracing::warn!(
+                                "oa {}: media write worker failed ({}): {}",
+                                account_id,
+                                att.kind,
+                                err
+                            );
+                        }
+                    }
+                }
+                Err(err) => {
+                    tracing::warn!(
+                        "oa {}: failed to download inbound media attachment ({}): {}",
+                        account_id,
+                        att.kind,
+                        err
+                    );
+                }
+            }
+        }
+        saved_paths
     }
 
     /// Sanitizes an outgoing reply for plain-text OA CS API delivery; returns `None` if blocked.

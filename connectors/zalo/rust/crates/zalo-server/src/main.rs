@@ -6,6 +6,7 @@ mod routes;
 mod service;
 
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use axum::extract::{DefaultBodyLimit, Request};
@@ -20,7 +21,8 @@ use tower_http::services::ServeDir;
 use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
 use zalo_crypto_store::{AgentLogins, Config, Seal, Store};
-use zalo_persistence::AgentClient;
+use zalo_domain::prune_shared_media;
+use zalo_persistence::{AgentClient, OutboxLimits};
 
 use crate::callback::{callback_router, Sender};
 use crate::internal::internal_routes;
@@ -59,9 +61,16 @@ async fn cache_control_middleware(request: Request, next: Next) -> Response {
     response
 }
 
-async fn prune_forever(sender: Sender) {
+async fn prune_forever(sender: Sender, agent: AgentClient, media_dir: PathBuf, keep: Duration) {
     loop {
         let _ = sender.prune().await;
+        agent.prune().await;
+        let dir = media_dir.clone();
+        match tokio::task::spawn_blocking(move || prune_shared_media(&dir, keep)).await {
+            Ok(0) => {}
+            Ok(count) => info!("{} old shared media files deleted", count),
+            Err(err) => warn!("shared media cleanup failed ({})", err),
+        }
         tokio::time::sleep(Duration::from_secs(PRUNE_EVERY_S)).await;
     }
 }
@@ -174,6 +183,10 @@ async fn main() {
         &config.callback_url,
         &config.connector_name,
         &config.connector_key,
+        OutboxLimits {
+            max_age_s: config.outbox_max_age_s,
+            max_rows: config.outbox_max_rows,
+        },
     );
 
     let service = match ZaloService::new(config.clone(), store.clone(), seal, agent.clone()) {
@@ -194,7 +207,7 @@ async fn main() {
             );
         } else {
             error!(
-                "CONNECTOR_KEY is not set: this service cannot talk to the agent (messages wait here)"
+                "CONNECTOR_KEY is not set: this service cannot talk to the agent (messages are not kept for it)"
             );
         }
     }
@@ -214,8 +227,11 @@ async fn main() {
     });
     let prune_job = tokio::spawn({
         let sender = sender.clone();
+        let agent = agent.clone();
+        let media_dir = config.shared_media_dir.clone();
+        let keep = Duration::from_secs(config.shared_media_keep_s);
         async move {
-            prune_forever(sender).await;
+            prune_forever(sender, agent, media_dir, keep).await;
         }
     });
 
@@ -235,6 +251,11 @@ async fn main() {
             internal_routes(config.clone(), service.clone(), sender.clone()),
         );
         info!("internal API enabled at /internal/v1");
+        if !config.connector_key.is_empty() {
+            warn!(
+                "ZALO_INTERNAL_SECRET is set while an agent is connected: /internal/v1/send sends straight to Zalo, without the agent's role assignment"
+            );
+        }
     }
 
     if config.headless {
@@ -262,7 +283,13 @@ async fn main() {
         .layer(middleware::from_fn(cache_control_middleware))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES));
 
-    let addr = SocketAddr::from(([0, 0, 0, 0], config.port));
+    if !config.reachable_on_loopback() {
+        warn!(
+            "ZALO_BIND_ADDR={} does not answer on 127.0.0.1: personal accounts (bridge events) and the default health check will not work",
+            config.bind_addr
+        );
+    }
+    let addr = SocketAddr::new(config.bind_addr, config.port);
     let listener = match tokio::net::TcpListener::bind(addr).await {
         Ok(l) => l,
         Err(err) => {

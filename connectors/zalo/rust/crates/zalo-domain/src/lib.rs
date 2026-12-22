@@ -29,5 +29,6 @@ pub use reaction_icons::{
     is_reaction_icon_key, reaction_icons_ordered, to_zalo_reaction, ReactionIcon, REACTION_ICONS,
 };
 pub use shared_media::{
-    resolve_shared_media_path, write_shared_media_bytes, ResolvedSharedFile, MAX_SHARED_MEDIA_BYTES,
+    prune_shared_media, resolve_shared_media_path, write_shared_media_bytes, ResolvedSharedFile,
+    MAX_SHARED_MEDIA_BYTES, SHARED_INBOUND_DIR, SHARED_UPLOADS_DIR,
 };

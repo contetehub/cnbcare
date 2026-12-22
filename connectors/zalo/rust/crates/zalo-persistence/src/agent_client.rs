@@ -4,21 +4,25 @@
 //! `reqwest::Client::builder().no_proxy()` and sign requests with `sign_connector`.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tracing::{debug, error, info, warn};
 use url::Url;
-use zalo_crypto_store::{sign_connector, Store, MAX_LIST};
+use zalo_crypto_store::{sign_connector, Appended, Store, MAX_LIST, OA_SEEN_KEEP_S};
 use zalo_domain::{InboundMessage, ObservedMessage};
 
 pub const PROTOCOL: u32 = 1;
 pub const OUTBOX: &str = "outbox:";
+/// Markers of OA messages already handed over: `oa_seen:<account>:<sha256 of the message id>`.
+pub const OA_SEEN: &str = "oa_seen:";
 pub const FIRST_RETRY_S: f64 = 2.0;
 pub const LAST_RETRY_S: f64 = 60.0;
 pub const IDLE_S: f64 = 5.0;
@@ -51,6 +55,20 @@ fn now_nanos() -> u128 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0)
+}
+
+/// How much the outbox may hold while the agent does not take it.
+#[derive(Debug, Clone, Copy)]
+pub struct OutboxLimits {
+    pub max_age_s: u64,
+    pub max_rows: u64,
+}
+
+fn oa_seen_key(account_id: &str, message_id: &str) -> String {
+    format!(
+        "{OA_SEEN}{account_id}:{}",
+        hex::encode(Sha256::digest(message_id.as_bytes()))
+    )
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -96,6 +114,9 @@ struct AgentClientInner {
     callback_url: String,
     connector: String,
     key: String,
+    limits: OutboxLimits,
+    /// Rows dropped by the row cap since the last summary line.
+    dropped_over_cap: AtomicUsize,
     http: reqwest::Client,
     wake: Notify,
     state: Mutex<AgentClientState>,
@@ -114,6 +135,7 @@ impl AgentClient {
         callback_url: &str,
         connector: &str,
         key: &str,
+        limits: OutboxLimits,
     ) -> Self {
         let http = reqwest::Client::builder()
             .no_proxy()
@@ -127,6 +149,8 @@ impl AgentClient {
                 callback_url: callback_url.to_string(),
                 connector: connector.to_string(),
                 key: key.to_string(),
+                limits,
+                dropped_over_cap: AtomicUsize::new(0),
                 http,
                 wake: Notify::new(),
                 state: Mutex::new(AgentClientState::default()),
@@ -299,6 +323,58 @@ impl AgentClient {
     // --- what the channels hand over ---
 
     pub async fn inbound(&self, message: InboundMessage) {
+        if let Some(row) = self.inbound_row(message) {
+            self.enqueue(row).await;
+        }
+    }
+
+    pub async fn observed(&self, message: ObservedMessage) {
+        if let Some(row) = self.observed_row(message) {
+            self.enqueue(row).await;
+        }
+    }
+
+    /// Whether an OA message was already handed over.
+    pub async fn oa_seen(&self, account_id: &str, message_id: &str) -> Result<bool, String> {
+        self.inner
+            .store
+            .get(&oa_seen_key(account_id, message_id))
+            .await
+            .map(|found| found.is_some())
+    }
+
+    /// Hands over one OA message: its "seen" marker and its outbox rows are committed together, so
+    /// a failure leaves it unseen for Zalo's next try and a second copy queues nothing.
+    /// `Ok(false)` means it had been handed over before.
+    pub async fn accept_oa(
+        &self,
+        account_id: &str,
+        message_id: &str,
+        observed: Option<ObservedMessage>,
+        inbound: Option<InboundMessage>,
+    ) -> Result<bool, String> {
+        let rows: Vec<(String, Value)> = observed
+            .and_then(|message| self.observed_row(message))
+            .into_iter()
+            .chain(inbound.and_then(|message| self.inbound_row(message)))
+            .collect();
+        let queued = !rows.is_empty();
+        let marker = (
+            oa_seen_key(account_id, message_id),
+            json!({ "at": now_secs_f64() }),
+        );
+        match self.append(Some(marker), rows).await? {
+            Appended::Duplicate => Ok(false),
+            Appended::Stored { .. } => {
+                if queued {
+                    self.inner.wake.notify_one();
+                }
+                Ok(true)
+            }
+        }
+    }
+
+    fn inbound_row(&self, message: InboundMessage) -> Option<(String, Value)> {
         if message.message_id.is_empty()
             || message.conversation_id.is_empty()
             || message.user_id.is_empty()
@@ -307,10 +383,10 @@ impl AgentClient {
                 "channel {} handed over a message without ids; dropped",
                 message.channel
             );
-            return;
+            return None;
         }
         if message.text.trim().is_empty() {
-            return;
+            return None;
         }
         let body = json!({
             "conversation_id": message.conversation_id,
@@ -319,16 +395,10 @@ impl AgentClient {
             "text": message.text,
             "metadata": message.metadata,
         });
-        self.enqueue(
-            &message.channel,
-            &message.conversation_id,
-            "inbound",
-            body,
-        )
-        .await;
+        self.row(&message.channel, &message.conversation_id, "inbound", body)
     }
 
-    pub async fn observed(&self, message: ObservedMessage) {
+    fn observed_row(&self, message: ObservedMessage) -> Option<(String, Value)> {
         let body = json!({
             "conversation_id": message.conversation_id,
             "sender_id": message.sender_id,
@@ -342,13 +412,7 @@ impl AgentClient {
             "at": message.at.to_rfc3339(),
             "metadata": message.metadata,
         });
-        self.enqueue(
-            &message.channel,
-            &message.conversation_id,
-            "observed",
-            body,
-        )
-        .await;
+        self.row(&message.channel, &message.conversation_id, "observed", body)
     }
 
     pub fn typing(&self, channel: &str, conversation_id: &str) {
@@ -381,7 +445,17 @@ impl AgentClient {
         tasks.push(task);
     }
 
-    async fn enqueue(&self, channel: &str, conversation_id: &str, kind: &str, body: Value) {
+    /// One outbox row, or `None` without a connector key: no agent will ever collect it.
+    fn row(
+        &self,
+        channel: &str,
+        conversation_id: &str,
+        kind: &str,
+        body: Value,
+    ) -> Option<(String, Value)> {
+        if self.inner.key.is_empty() {
+            return None;
+        }
         let seq = {
             let mut state = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
             let next = state.seq.saturating_add(1).max(now_nanos());
@@ -398,17 +472,75 @@ impl AgentClient {
             next_at: 0.0,
             queued_at: Some(now_secs_f64()),
         };
-        if let Ok(encoded) = serde_json::to_value(&entry) {
-            if let Err(err) = self
-                .inner
-                .store
-                .put(&format!("{OUTBOX}{seq:020}"), &encoded)
-                .await
-            {
-                error!("failed to enqueue {} of {}: {}", kind, channel, err);
-                return;
+        match serde_json::to_value(&entry) {
+            Ok(encoded) => Some((format!("{OUTBOX}{seq:020}"), encoded)),
+            Err(err) => {
+                error!("failed to encode {} of {}: {}", kind, channel, err);
+                None
             }
-            self.inner.wake.notify_one();
+        }
+    }
+
+    async fn enqueue(&self, row: (String, Value)) {
+        match self.append(None, vec![row]).await {
+            Ok(_) => self.inner.wake.notify_one(),
+            Err(err) => error!("failed to enqueue a message for the agent: {}", err),
+        }
+    }
+
+    async fn append(
+        &self,
+        marker: Option<(String, Value)>,
+        rows: Vec<(String, Value)>,
+    ) -> Result<Appended, String> {
+        let done = self
+            .inner
+            .store
+            .append_once(marker, rows, OUTBOX, self.inner.limits.max_rows)
+            .await?;
+        if let Appended::Stored { dropped } = done {
+            self.inner
+                .dropped_over_cap
+                .fetch_add(dropped, Ordering::Relaxed);
+        }
+        Ok(done)
+    }
+
+    /// Periodic cleanup: drops outbox rows past the age limit (also those left from a time when a
+    /// connector key was set) and expired "seen" markers, with one summary line for the outbox.
+    pub async fn prune(&self) {
+        let max_age_ns = u128::from(self.inner.limits.max_age_s) * 1_000_000_000;
+        let cutoff = now_nanos().saturating_sub(max_age_ns);
+        let too_old = match self
+            .inner
+            .store
+            .delete_range(OUTBOX, &format!("{OUTBOX}{cutoff:020}"))
+            .await
+        {
+            Ok(count) => count,
+            Err(err) => {
+                warn!("the outbox was not trimmed ({})", err);
+                0
+            }
+        };
+        self.log_dropped(too_old);
+
+        let before = now_secs_f64() - OA_SEEN_KEEP_S as f64;
+        if let Err(err) = self.inner.store.delete_older(OA_SEEN, before).await {
+            warn!("old OA message markers were not deleted ({})", err);
+        }
+    }
+
+    fn log_dropped(&self, too_old: usize) {
+        let over_cap = self.inner.dropped_over_cap.swap(0, Ordering::Relaxed);
+        if too_old + over_cap > 0 {
+            warn!(
+                "outbox trimmed, oldest first: {} rows older than {} days, {} rows over the limit of {}",
+                too_old,
+                self.inner.limits.max_age_s / 86_400,
+                over_cap,
+                self.inner.limits.max_rows
+            );
         }
     }
 
@@ -573,7 +705,8 @@ impl AgentClient {
         let pause = retry_delay(entry.attempts);
         entry.next_at = now_secs_f64() + pause;
         if let Ok(encoded) = serde_json::to_value(&*entry) {
-            let _ = self.inner.store.put(key, &encoded).await;
+            // Not an upsert: a row trimmed while it was being pushed stays gone.
+            let _ = self.inner.store.replace_existing(key, &encoded).await;
         }
         if warn_always || entry.attempts == 1 || entry.attempts == 5 || entry.attempts % 30 == 0 {
             warn!(
@@ -638,6 +771,7 @@ impl AgentClient {
     }
 
     pub fn close(&self) {
+        self.log_dropped(0);
         let mut tasks = self.inner.tasks.lock().unwrap_or_else(|e| e.into_inner());
         for handle in tasks.drain(..) {
             handle.abort();

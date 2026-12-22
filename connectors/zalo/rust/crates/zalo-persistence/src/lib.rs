@@ -11,8 +11,8 @@ pub use accounts::{
     AccountExistsError, AccountStore, AccountStoreError, ACCOUNT, SECRET, STATE,
 };
 pub use agent_client::{
-    AgentClient, FIRST_RETRY_S, IDLE_S, LAST_RETRY_S, MAX_INBOUND_AGE_S, OUTBOX, PROTOCOL,
-    REQUEST_TIMEOUT_S, TYPING_TIMEOUT_S,
+    AgentClient, OutboxLimits, FIRST_RETRY_S, IDLE_S, LAST_RETRY_S, MAX_INBOUND_AGE_S, OA_SEEN,
+    OUTBOX, PROTOCOL, REQUEST_TIMEOUT_S, TYPING_TIMEOUT_S,
 };
 pub use contacts::{group_name, ContactBook, GroupNames, CONTACT, GROUP};
 pub use friends::{

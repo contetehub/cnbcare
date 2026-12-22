@@ -1,6 +1,7 @@
 //! Parser for Zalo Official Account webhook payloads and conversion to [`zalo_domain::ZaloInbound`].
 
 use std::collections::BTreeMap;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -51,6 +52,20 @@ pub fn extract_oa_webhook_timestamp(payload: &Value) -> Option<String> {
             .or_else(|| n.as_u64().map(|v| v.to_string())),
         _ => None,
     }
+}
+
+/// Age in seconds of a webhook `timestamp` (Zalo sends milliseconds; seconds are read too),
+/// negative when it lies in the future. `None` when it is not a number.
+pub fn oa_timestamp_age_s(timestamp: &str) -> Option<i64> {
+    // As seconds this is the year 5138, as milliseconds 1973.
+    const FIRST_MILLIS: i64 = 100_000_000_000;
+    let raw = timestamp.trim().parse::<i64>().ok()?;
+    let sent_s = if raw >= FIRST_MILLIS { raw / 1000 } else { raw };
+    let now_s = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_secs()).ok())?;
+    now_s.checked_sub(sent_s)
 }
 
 /// Parses a Zalo Official Account webhook JSON payload into [`ParsedOaWebhook`].

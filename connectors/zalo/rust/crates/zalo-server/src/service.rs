@@ -17,8 +17,8 @@ use zalo_bridge_api::{
     ParsedPersonalInbound, ZaloBridgeError,
 };
 use zalo_channels::{
-    channel_name, ArchiveFn, BridgeGetterFn, Channel, HeardFn, ObserveFn, ReceiveFn,
-    SecretLoaderFn, ZaloBotChannel, ZaloBotChannelConfig, ZaloOaChannel, ZaloOaChannelConfig,
+    channel_name, ArchiveFn, BridgeGetterFn, Channel, HeardFn, OaAcceptFn, OaHandover, OaSeenFn,
+    ObserveFn, ReceiveFn, SecretLoaderFn, ZaloBotChannel, ZaloBotChannelConfig, ZaloOaChannel, ZaloOaChannelConfig,
     ZaloPersonalChannel, ZaloPersonalChannelConfig, DEFAULT_BACKOFF_S, ECHO_WAIT_S,
 };
 use zalo_oa_api::{OaStoredCredentials, PersistCredentialsFn};
@@ -394,7 +394,6 @@ impl ZaloService {
         Ok(Self { inner })
     }
 
-    #[allow(dead_code)]
     pub fn config(&self) -> &Config {
         &self.inner.config
     }
@@ -550,7 +549,14 @@ impl ZaloService {
 
             for (account_id, run) in existing_channels {
                 let account = accounts.get(&account_id);
-                let wanted = self.wanted(account).await;
+                let wanted = match self.wanted(account).await {
+                    Ok(wanted) => wanted,
+                    Err(err) => {
+                        // Unknown is not unwanted: the channel may hold tokens not stored yet.
+                        warn!("Zalo account {} was not checked ({})", account_id, err);
+                        continue;
+                    }
+                };
                 let unchanged = wanted
                     .as_ref()
                     .is_some_and(|(_, digest)| digest == &run.digest);
@@ -570,8 +576,12 @@ impl ZaloService {
                 if already_present {
                     continue;
                 }
-                if let Some((secret, digest)) = self.wanted(Some(account)).await {
-                    self.create_channel(account.clone(), secret, digest);
+                match self.wanted(Some(account)).await {
+                    Ok(Some((secret, digest))) => {
+                        self.create_channel(account.clone(), secret, digest);
+                    }
+                    Ok(None) => {}
+                    Err(err) => warn!("Zalo account {} was not checked ({})", account_id, err),
                 }
             }
         }
@@ -1188,21 +1198,26 @@ impl ZaloService {
             .await;
     }
 
-    async fn wanted(&self, account: Option<&AccountConfig>) -> Option<(String, String)> {
-        let account = account?;
-        if !account.enabled {
-            return None;
-        }
+    /// The credential and digest of an account that should run; `Err` when the store cannot tell.
+    async fn wanted(
+        &self,
+        account: Option<&AccountConfig>,
+    ) -> Result<Option<(String, String)>, String> {
+        let Some(account) = account.filter(|a| a.enabled) else {
+            return Ok(None);
+        };
         if account.channel == ChannelKind::ZaloPersonal {
             let locked = {
                 let guard = self.inner.states.read().unwrap_or_else(|e| e.into_inner());
                 is_locked_out(guard.get(&account.id).map(String::as_str))
             };
             if self.inner.bridge.client().is_none() || locked {
-                return None;
+                return Ok(None);
             }
         }
-        let secret = self.inner.store.secret(&account.id).await.ok().flatten()?;
+        let Some(secret) = self.inner.store.secret(&account.id).await? else {
+            return Ok(None);
+        };
         let digest = match account.channel {
             ChannelKind::ZaloPersonal => {
                 format!("{}:{}", self.inner.bridge.generation(), secret_digest(&secret))
@@ -1212,7 +1227,7 @@ impl ZaloService {
                 .unwrap_or_else(|_| secret_digest(&secret)),
             ChannelKind::ZaloBot => secret_digest(&secret),
         };
-        Some((secret, digest))
+        Ok(Some((secret, digest)))
     }
 
     fn create_channel(&self, account: AccountConfig, secret: String, digest: String) {
@@ -1269,17 +1284,32 @@ impl ZaloService {
                     }
                 };
 
+                let identity = credentials.identity_digest();
                 let store_for_persist = self.inner.store.clone();
                 let acc_id_for_persist = account_id.clone();
                 let persist_credentials: PersistCredentialsFn =
                     Arc::new(move |creds: OaStoredCredentials| {
                         let store = store_for_persist.clone();
                         let acc_id = acc_id_for_persist.clone();
+                        let identity = identity.clone();
                         Box::pin(async move {
                             let serialized = serde_json::to_string(&creds).map_err(|err| {
                                 format!("failed to serialize OA credentials: {err}")
                             })?;
-                            store.set_secret(&acc_id, Some(&serialized)).await
+                            // A late save never replaces keys entered meanwhile.
+                            let renewed = store
+                                .renew_secret(&acc_id, &serialized, |stored| {
+                                    OaStoredCredentials::from_secret_json(stored)
+                                        .is_ok_and(|c| c.identity_digest() == identity)
+                                })
+                                .await?;
+                            if !renewed {
+                                info!(
+                                    "Zalo OA account {}: refreshed tokens not stored, its keys were replaced or removed",
+                                    acc_id
+                                );
+                            }
+                            Ok(())
                         })
                     });
 
@@ -1291,15 +1321,37 @@ impl ZaloService {
                     })
                 });
 
+                let agent_seen = self.inner.agent.clone();
+                let seen: OaSeenFn = Arc::new(move |account_id, message_id| {
+                    let agent = agent_seen.clone();
+                    Box::pin(async move { agent.oa_seen(&account_id, &message_id).await })
+                });
+                let agent_accept = self.inner.agent.clone();
+                let accept: OaAcceptFn = Arc::new(move |message: OaHandover| {
+                    let agent = agent_accept.clone();
+                    Box::pin(async move {
+                        agent
+                            .accept_oa(
+                                &message.account_id,
+                                &message.message_id,
+                                message.observed,
+                                message.inbound,
+                            )
+                            .await
+                    })
+                });
+
                 let cfg = ZaloOaChannelConfig {
                     account,
                     credentials,
                     persist_credentials,
                     shared_media_dir: self.inner.config.shared_media_dir.clone(),
+                    inbound_media_max_bytes: self.inner.config.inbound_media_max_bytes as usize,
                     oauth_url: None,
                     api_base: None,
                     heard: Some(heard_cb),
-                    observe: Some(observe_cb),
+                    seen,
+                    accept,
                     archive: Some(archive_cb),
                 };
                 Channel::Oa(Arc::new(ZaloOaChannel::new(cfg)))
@@ -1385,7 +1437,8 @@ impl ZaloService {
             let guard = run.status.lock().unwrap_or_else(|e| e.into_inner());
             guard.started
         };
-        if was_started {
+        // An OA channel that never started may still hold refreshed tokens to store.
+        if was_started || matches!(run.channel, Channel::Oa(_)) {
             if tokio::time::timeout(Duration::from_secs(START_TIMEOUT_S), run.channel.stop())
                 .await
                 .is_err()
@@ -1504,8 +1557,22 @@ impl ZaloService {
 
     async fn keep_in_sync(&self) {
         loop {
+            self.save_unsaved_oa_tokens().await;
             self.sync().await;
             tokio::time::sleep(Duration::from_secs(SYNC_EVERY_S)).await;
+        }
+    }
+
+    async fn save_unsaved_oa_tokens(&self) {
+        let channels: Vec<Arc<ZaloOaChannel>> = {
+            let guard = self.inner.channels.read().unwrap_or_else(|e| e.into_inner());
+            guard
+                .values()
+                .filter_map(|run| run.channel.as_oa().cloned())
+                .collect()
+        };
+        for channel in channels {
+            channel.save_unsaved_tokens().await;
         }
     }
 

@@ -24,6 +24,7 @@ use zalo_bridge_api::{
     verify_bridge_signature, BridgeAccountApi, BridgeClient, BridgeQrStatus, BridgeStatus,
     ZaloBridgeError,
 };
+use zalo_channels::OaWebhookError;
 use zalo_crypto_store::AgentLogins;
 use zalo_domain::{
     is_reaction_icon_key, is_valid_account_id, is_valid_zalo_id, reaction_icons_ordered,
@@ -37,6 +38,8 @@ use crate::service::{is_locked_out, SyncGroupsError, ZaloService};
 
 const MAX_NAMES: usize = 60;
 const HOOK_REFUSED: &str = "Webhook bị từ chối.";
+/// How far ahead of this machine's clock a webhook may be dated.
+const OA_WEBHOOK_SKEW_S: i64 = 300;
 
 fn now_unix_secs() -> i64 {
     SystemTime::now()
@@ -984,11 +987,28 @@ async fn oa_webhook(
     if !channel.verify_webhook(&headers, &body, &ts) {
         return Err(ApiError::unauthorized(HOOK_REFUSED));
     }
+    // Only after the signature: before it the time is anybody's claim.
+    let max_age_s = service.config().oa_webhook_max_age_s;
+    let age_s = zalo_oa_api::oa_timestamp_age_s(&ts);
+    if !age_s.is_some_and(|age| age >= -OA_WEBHOOK_SKEW_S && age <= max_age_s as i64) {
+        warn!(
+            "oa {}: webhook refused, its time is out of range (age {:?} s, limit {} s)",
+            account_id, age_s, max_age_s
+        );
+        return Err(ApiError::unauthorized(HOOK_REFUSED));
+    }
     service.record_oa_event(&account_id, payload.clone());
-    channel
-        .handle_webhook(&payload)
+    // A task of its own: Zalo closing a slow request must not stop a message halfway.
+    tokio::spawn(async move { channel.handle_webhook(&payload).await })
         .await
-        .map_err(ApiError::bad_request)?;
+        .map_err(|err| ApiError::internal(format!("webhook task failed: {err}")))?
+        .map_err(|err| match err {
+            OaWebhookError::Invalid(detail) => ApiError::bad_request(detail),
+            OaWebhookError::Unavailable(detail) => {
+                warn!("oa {}: message not stored, Zalo has to send it again ({})", account_id, detail);
+                ApiError::service_unavailable("Chưa lưu được tin, hãy gửi lại")
+            }
+        })?;
     Ok(Json(json!({ "ok": true })))
 }
 

@@ -37,7 +37,14 @@ Chuẩn bị biến môi trường (trong shell hoặc tệp `.env` nằm cùng 
 | `PUBLIC_URL` | Khi Zalo Bot dùng webhook | _(rỗng)_ | URL HTTPS công khai trỏ về reverse proxy trước gateway (ví dụ `https://zalo-hook.example.com`). Chỉ Zalo Bot dùng biến này; Zalo OA không đọc nó. |
 | `AGENT_URL` | Không | `http://127.0.0.1:8088` | Địa chỉ agent, nhìn từ trong container. Giá trị mặc định trỏ về chính container, nên khi nối agent phải đặt địa chỉ container gọi tới được. |
 | `CALLBACK_URL` | Không | `http://127.0.0.1:8089` | Địa chỉ gateway mà agent gọi lại; khi nối agent phải đặt địa chỉ agent gọi tới được. |
-| `CONNECTOR_KEY` | Không | _(rỗng)_ | Để trống khi chạy độc lập không nối CNB Agent. |
+| `CONNECTOR_KEY` | Không | _(rỗng)_ | Để trống khi chạy độc lập không nối CNB Agent; khi đó gateway không xếp tin vào hộp chờ gửi agent. |
+| `ZALO_INBOUND_MEDIA_MAX_MB` | Không | `25` | Dung lượng tối đa mỗi tệp khách gửi tới OA được tải về (1-50 MB). Tệp lớn hơn bị bỏ qua, tin nhắn vẫn được nhận. |
+| `ZALO_SHARED_MEDIA_KEEP_DAYS` | Không | `7` | Số ngày giữ tệp gateway đã ghi vào `inbound/` và `uploads/` của thư mục dùng chung (1-3650); dọn mỗi giờ. |
+| `ZALO_OA_WEBHOOK_MAX_AGE_S` | Không | `3600` | Webhook OA cũ hơn số giây này bị từ chối (60-86400). |
+| `ZALO_OUTBOX_MAX_AGE_DAYS` | Không | `7` | Khi nối agent: số ngày tối đa một dòng nằm trong hộp chờ (1-365). |
+| `ZALO_OUTBOX_MAX_ROWS` | Không | `10000` | Khi nối agent: số dòng tối đa của hộp chờ (100-1000000); vượt thì bỏ dòng cũ nhất. |
+
+> **Chạy ngoài Docker**: đặt `ZALO_BIND_ADDR=127.0.0.1`, vì mặc định `0.0.0.0` mở cổng ra mọi card mạng của máy. Trong container phải giữ `0.0.0.0` (compose không chuyển tiếp biến này), nếu không cổng ánh xạ ra host sẽ không trả lời. Địa chỉ khác không trả lời trên `127.0.0.1` sẽ làm hỏng kênh nick cá nhân và lệnh kiểm tra sức khỏe mặc định.
 
 Khởi chạy container từ thư mục `connectors/zalo`:
 
@@ -72,7 +79,7 @@ Khi đặt `CONNECTOR_KEY`, kênh nick cá nhân (quét QR) và kênh Zalo OA đ
 
 1. Biến môi trường `ZALO_SHARED_MEDIA_DIR` trong container được cố định tại `/data/shared_media`.
 2. Trên host, gắn cùng một thư mục (`ZALO_HOST_SHARED_MEDIA`, mặc định `./shared_media`) vào cả container `zalo` và dịch vụ/AI dùng chung tệp:
-   - `zalo` đọc tệp từ `/data/shared_media` khi gửi đi; tệp khách gửi tới Zalo OA được ghi vào `/data/shared_media/inbound`. Gateway không tự xóa các tệp này.
+   - `zalo` đọc tệp từ `/data/shared_media` khi gửi đi; tệp khách gửi tới Zalo OA được ghi vào `/data/shared_media/inbound`. Chỉ tải tệp của tin mà tài khoản được phép trả lời: người gửi ngoài danh sách cho phép thì tệp không được tải. Gateway tự xóa tệp do chính nó ghi trong `inbound/` và `uploads/` sau `ZALO_SHARED_MEDIA_KEEP_DAYS` ngày (mặc định 7), nên cần giữ lâu hơn thì chép ra nơi khác. Tệp do dịch vụ khác đặt vào không bị đụng tới.
    - Dịch vụ AI/backend đọc trực tiếp tệp từ thư mục gắn chung theo đường dẫn trả về thay vì giải mã Base64, giúp giảm tiêu tốn RAM và tránh giới hạn kích thước HTTP body.
 3. Trên máy chủ Linux, đảm bảo thư mục host tương ứng với `ZALO_HOST_SHARED_MEDIA` có quyền đọc/ghi cho user container `zalo` (`UID 10001`, `GID 10001`):
 
@@ -87,7 +94,7 @@ Khi đặt `ZALO_HEADLESS=true`:
 - Gateway **tắt** hai tuyến trang quản trị `/ui` và `/v1/admin/ui`. API quản trị `/v1/plugins/zalo/*` vẫn chạy, chỉ nhận quản trị viên đã đăng nhập agent.
 - Các ứng dụng nội bộ giao tiếp với gateway thông qua nhóm API nội bộ (chỉ bật khi có `ZALO_INTERNAL_SECRET`, không phụ thuộc `ZALO_HEADLESS`):
   - `GET /internal/v1/accounts` — liệt kê tài khoản: mã, kênh, loại, tên hiển thị, đang bật, đang chạy. Chỉ đọc.
-  - `POST /internal/v1/send` — gửi văn bản hoặc tối đa 5 tệp đính kèm (`file_paths` tham chiếu tệp trong `ZALO_SHARED_MEDIA_DIR`). Zalo Bot chỉ gửi được văn bản. Tuyến này gửi thẳng ra Zalo, không qua bước gán vai của agent.
+  - `POST /internal/v1/send` — gửi văn bản hoặc tối đa 5 tệp đính kèm (`file_paths` tham chiếu tệp trong `ZALO_SHARED_MEDIA_DIR`). Zalo Bot chỉ gửi được văn bản. Tuyến này gửi thẳng ra Zalo, không qua bước gán vai của agent. Mỗi lần gửi ghi một dòng log (tài khoản, đích, kết quả; không ghi nội dung); khi bật cùng lúc với `CONNECTOR_KEY`, gateway ghi một cảnh báo lúc khởi động.
   - `POST /internal/v1/media/upload` — tải một tệp vào thư mục dùng chung để gửi sau: thân request là nội dung tệp (tối đa 50 MB), tên tệp đặt ở `?filename=` hoặc header `X-Filename`.
   - `GET /internal/v1/events` — đọc các sự kiện gần đây (lọc bằng `account_id`, `kind`; `limit` mặc định 50, tối đa 200). Đây là bộ đệm trong RAM, mất khi khởi động lại, không phải hàng đợi bền; ứng dụng phải tự hỏi định kỳ.
 
@@ -119,3 +126,8 @@ https://<ten-mien-cua-ban>/v1/hooks/zalo/oa/<account_id>
    - Mọi request webhook gửi đến `POST /v1/hooks/zalo/oa/<account_id>` đều được `zalo-connector` kiểm tra header `X-ZEvent-Signature` dựa trên OA Secret Key đã mã hóa gắn với `<account_id>`.
    - Yêu cầu thiếu chữ ký hoặc chữ ký không hợp lệ sẽ bị từ chối ngay tại gateway.
    - Đảm bảo reverse proxy giữ nguyên raw request body và header `X-ZEvent-Signature` khi chuyển tiếp về gateway.
+
+5. **Thời gian và tin trùng**:
+   - Sau khi chữ ký đúng, webhook cũ hơn `ZALO_OA_WEBHOOK_MAX_AGE_S` (mặc định 1 giờ) hoặc đề giờ quá 5 phút trong tương lai bị từ chối. Đồng hồ máy chủ phải đúng giờ.
+   - Tin đã nhận được nhớ 25 giờ trong `/data/zalo.db`, kể cả qua khởi động lại; bản gửi trùng không được xử lý lần nữa.
+   - Nếu chưa lưu được tin, gateway trả lỗi 503 và chưa coi là đã nhận, để Zalo có thể gửi lại.

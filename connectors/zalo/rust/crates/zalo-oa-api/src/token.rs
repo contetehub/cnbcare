@@ -1,6 +1,7 @@
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -14,6 +15,8 @@ pub const REFRESH_EARLY_SECS: i64 = 300;
 
 const DEFAULT_EXPIRES_IN_SECS: i64 = 90_000;
 const HTTP_TIMEOUT_SECS: u64 = 20;
+/// While saving keeps failing, one error line per this many tries.
+const SAVE_LOG_EVERY: u32 = 20;
 
 pub type PersistCredentialsFn = Arc<
     dyn Fn(OaStoredCredentials) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send>>
@@ -64,9 +67,20 @@ impl OaApiError {
     }
 }
 
+/// Keeps the OA tokens of one account. A refresh token works once, so a refreshed pair is used from
+/// memory as soon as Zalo issues it, and [`OaTokenManager::save_unsaved`] stores it later when the
+/// first save fails.
+#[derive(Clone)]
 pub struct OaTokenManager {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
     creds: RwLock<OaStoredCredentials>,
+    /// Held while refreshing or saving, so an older pair never overwrites a newer one.
     refresh_lock: Mutex<()>,
+    /// Failed saves of the pair in memory; 0 when it is stored.
+    failed_saves: AtomicU32,
     persist: PersistCredentialsFn,
     oauth_url: String,
     http: reqwest::Client,
@@ -75,8 +89,8 @@ pub struct OaTokenManager {
 impl fmt::Debug for OaTokenManager {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut ds = f.debug_struct("OaTokenManager");
-        ds.field("oauth_url", &self.oauth_url);
-        if let Ok(guard) = self.creds.try_read() {
+        ds.field("oauth_url", &self.inner.oauth_url);
+        if let Ok(guard) = self.inner.creds.try_read() {
             let has_access_token = guard
                 .access_token
                 .as_deref()
@@ -124,49 +138,94 @@ impl OaTokenManager {
             .map_err(|e| OaApiError::Transport(format!("failed to build oauth http client: {e}")))?;
 
         Ok(Self {
-            creds: RwLock::new(initial),
-            refresh_lock: Mutex::new(()),
-            persist,
-            oauth_url: resolved_url,
-            http,
+            inner: Arc::new(Inner {
+                creds: RwLock::new(initial),
+                refresh_lock: Mutex::new(()),
+                failed_saves: AtomicU32::new(0),
+                persist,
+                oauth_url: resolved_url,
+                http,
+            }),
         })
     }
 
     pub async fn valid_access_token(&self) -> Result<String, OaApiError> {
         {
-            let guard = self.creds.read().await;
+            let guard = self.inner.creds.read().await;
             if let Some(token) = fresh_access_token(&guard, now_unix_secs()) {
                 return Ok(token);
             }
         }
-
-        let _refresh_guard = self.refresh_lock.lock().await;
-        {
-            let guard = self.creds.read().await;
-            if let Some(token) = fresh_access_token(&guard, now_unix_secs()) {
-                return Ok(token);
-            }
-        }
-
-        self.refresh_locked().await
+        self.refresh_unless_fresh(None).await
     }
 
     pub async fn force_refresh(&self, failed_token: &str) -> Result<String, OaApiError> {
-        let _refresh_guard = self.refresh_lock.lock().await;
-        {
-            let guard = self.creds.read().await;
-            if let Some(token) = fresh_access_token(&guard, now_unix_secs()) {
-                if token != failed_token {
-                    return Ok(token);
-                }
-            }
-        }
-
-        self.refresh_locked().await
+        self.refresh_unless_fresh(Some(failed_token.to_string())).await
     }
 
     pub async fn credentials_snapshot(&self) -> OaStoredCredentials {
-        self.creds.read().await.clone()
+        self.inner.creds.read().await.clone()
+    }
+
+    /// Refreshes in a task of its own: a caller that goes away (a closed request, a timeout) must
+    /// not lose the pair Zalo just issued.
+    async fn refresh_unless_fresh(
+        &self,
+        failed_token: Option<String>,
+    ) -> Result<String, OaApiError> {
+        let inner = Arc::clone(&self.inner);
+        tokio::spawn(async move {
+            let _refresh_guard = inner.refresh_lock.lock().await;
+            {
+                let guard = inner.creds.read().await;
+                if let Some(token) = fresh_access_token(&guard, now_unix_secs()) {
+                    if failed_token.as_deref() != Some(token.as_str()) {
+                        return Ok(token);
+                    }
+                }
+            }
+            inner.refresh_locked().await
+        })
+        .await
+        .map_err(|err| OaApiError::Transport(format!("oauth refresh task failed: {err}")))?
+    }
+
+    /// Tries again to store a refreshed pair whose save failed; does nothing when all is stored.
+    pub async fn save_unsaved(&self) {
+        if self.inner.failed_saves.load(Ordering::Acquire) == 0 {
+            return;
+        }
+        let _refresh_guard = self.inner.refresh_lock.lock().await;
+        if self.inner.failed_saves.load(Ordering::Acquire) > 0 {
+            self.inner.save_locked().await;
+        }
+    }
+}
+
+impl Inner {
+    /// Stores the pair in memory. A failure is logged and left to `save_unsaved`.
+    async fn save_locked(&self) {
+        let creds = self.creds.read().await.clone();
+        let app_id = creds.app_id.clone();
+        match (self.persist)(creds).await {
+            Ok(()) => {
+                if self.failed_saves.swap(0, Ordering::AcqRel) > 0 {
+                    tracing::info!(app_id = %app_id, "refreshed zalo oa credentials are stored now");
+                }
+            }
+            Err(err) => {
+                let failed = self.failed_saves.load(Ordering::Acquire).saturating_add(1);
+                self.failed_saves.store(failed, Ordering::Release);
+                if failed == 1 || failed % SAVE_LOG_EVERY == 0 {
+                    tracing::error!(
+                        app_id = %app_id,
+                        error = %err,
+                        failed_saves = failed,
+                        "refreshed zalo oa credentials are not stored yet; used from memory, saving again soon"
+                    );
+                }
+            }
+        }
     }
 
     async fn refresh_locked(&self) -> Result<String, OaApiError> {
@@ -233,11 +292,7 @@ impl OaTokenManager {
                 if !status.is_success() {
                     return Err(OaApiError::OAuth {
                         code: None,
-                        message: format!(
-                            "HTTP {}: {}",
-                            status.as_u16(),
-                            truncate_for_error(&raw_body, 256)
-                        ),
+                        message: format!("HTTP {} without a JSON body", status.as_u16()),
                         permanent: false,
                     });
                 }
@@ -308,26 +363,10 @@ impl OaTokenManager {
         updated.access_token = Some(access_token.clone());
         updated.expires_at_unix = Some(expires_at_unix);
 
-        if let Err(err) = (self.persist)(updated.clone()).await {
-            tracing::error!(
-                app_id = %updated.app_id,
-                error = %err,
-                "failed to persist refreshed zalo oa credentials"
-            );
-            return Err(OaApiError::Transport(format!(
-                "failed to persist refreshed credentials: {err}"
-            )));
-        }
-
-        {
-            let mut guard = self.creds.write().await;
-            *guard = updated;
-        }
-
-        tracing::info!(
-            expires_in_secs = expires_in,
-            "refreshed and persisted zalo oa access token"
-        );
+        // Memory first: the old refresh token is spent, so this pair must survive a failed save.
+        *self.creds.write().await = updated;
+        tracing::info!(expires_in_secs = expires_in, "refreshed zalo oa access token");
+        self.save_locked().await;
 
         Ok(access_token)
     }
@@ -384,18 +423,4 @@ fn extract_oauth_error_message(payload: &serde_json::Value) -> Option<String> {
         }
     }
     None
-}
-
-fn truncate_for_error(raw: &str, max_chars: usize) -> String {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return "<empty body>".to_string();
-    }
-    let mut chars = trimmed.chars();
-    let prefix: String = chars.by_ref().take(max_chars).collect();
-    if chars.next().is_some() {
-        format!("{prefix}...")
-    } else {
-        prefix
-    }
 }
