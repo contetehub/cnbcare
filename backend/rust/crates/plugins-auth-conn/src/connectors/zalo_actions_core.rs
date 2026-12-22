@@ -4,15 +4,20 @@
 
 use std::sync::Arc;
 
-use agent_proto::{ToolContext, ToolHandler, ToolNetwork, ToolOutput, ToolSpecMeta};
+use agent_proto::{ToolAudience, ToolContext, ToolHandler, ToolNetwork, ToolOutput, ToolSpecMeta};
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::connectors::owners::OPS_CHANNEL_PREFIX;
 use crate::connectors::plugin::ConnectorsState;
-use crate::connectors::tools::ZaloSendError;
-use crate::quick_connect::{QuickConnectPolicy, QC_CHANNEL_PREFIX};
+use crate::connectors::tools::{
+    agent_send_guard, agent_session_id, agent_source_name, draft_created_output,
+    notify_owner_of_draft, send_guard_error_output, ZaloSendError, DRAFT_ATTACHMENTS_UNSUPPORTED,
+};
+use crate::quick_connect::{QuickConnectPolicy, ZaloActionKind, QC_CHANNEL_PREFIX};
+use crate::send_guard::{count_chars, NewDraft, Recipient, RecipientKind, SendRequest, SendSource};
 
 const MAX_ATTACHMENT_B64_CHARS: usize = 28_000_000;
 
@@ -460,8 +465,12 @@ pub(crate) async fn execute_zalo_action(
         Ok(val) => val,
         Err(err) => return ToolOutput::err(err.into_message()),
     };
+    format_action_output(&resp, action_name)
+}
 
-    match serde_json::to_string_pretty(&resp) {
+/// Formats a connector `/actions/execute` response as a tool result.
+pub(crate) fn format_action_output(resp: &Value, action_name: &str) -> ToolOutput {
+    match serde_json::to_string_pretty(resp) {
         Ok(text) => ToolOutput::ok(text).with_detail(json!({
             "action": resp.get("action").and_then(Value::as_str).unwrap_or(action_name),
             "account_id": resp.get("account_id").cloned().unwrap_or(Value::Null),
@@ -547,6 +556,10 @@ impl ToolHandler for ZaloListCapabilitiesTool {
         &self.spec
     }
 
+    fn audience(&self) -> ToolAudience {
+        ToolAudience::Internal
+    }
+
     async fn call(&self, args: Value, ctx: &ToolContext) -> ToolOutput {
         if let Err(out) = check_zalo_operator_caller(&self.state, ctx, Some("")).await {
             return out;
@@ -616,7 +629,7 @@ impl ZaloCallApiTool {
     pub fn new(state: Arc<ConnectorsState>) -> Self {
         let spec = ToolSpecMeta {
             name: "zalo_call_api".to_string(),
-            description: "Công cụ vạn năng gọi trực tiếp bất kỳ hàm Zalo API an toàn nào trong 142 hàm zca-js trên connector Zalo (dùng zalo_list_capabilities để tra tên action và args_hint trước khi gọi). Chỉ dành cho kênh điều hành nội bộ.".to_string(),
+            description: "Công cụ vạn năng gọi trực tiếp bất kỳ hàm Zalo API an toàn nào trong 142 hàm zca-js trên connector Zalo (dùng zalo_list_capabilities để tra tên action và args_hint trước khi gọi). Chỉ dành cho kênh điều hành nội bộ. Hàm loại gửi (send) khi chủ bật duyệt chỉ thành nháp chờ chủ duyệt, chưa gửi.".to_string(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -656,6 +669,10 @@ impl ToolHandler for ZaloCallApiTool {
         &self.spec
     }
 
+    fn audience(&self) -> ToolAudience {
+        ToolAudience::Internal
+    }
+
     async fn call(&self, args: Value, ctx: &ToolContext) -> ToolOutput {
         if let Err(out) = check_zalo_operator_caller(&self.state, ctx, None).await {
             return out;
@@ -675,15 +692,362 @@ impl ToolHandler for ZaloCallApiTool {
         let call_args = parsed.args.unwrap_or_default();
         let proactive = parsed.proactive.unwrap_or(true);
 
-        execute_zalo_action(
-            &self.state,
-            parsed.account_id.as_deref(),
-            &action,
-            call_args,
-            proactive,
-        )
-        .await
+        if is_forbidden_zca_action(&action) {
+            return ToolOutput::err(format!(
+                "Hàm Zalo API '{action}' bị chặn vì lý do bảo mật phiên đăng nhập."
+            ));
+        }
+
+        // Kind and canonical name come from the connector catalog, never from the model.
+        let catalog = match fetch_zalo_catalog(&self.state).await {
+            Ok(c) => c,
+            Err(err) => {
+                return ToolOutput::err(format!(
+                    "Chưa gọi '{action}': không tra được danh mục hàm Zalo để biết loại hàm ({}).",
+                    err.into_message()
+                ));
+            }
+        };
+        let Some(entry) = find_catalog_action(&catalog, &action) else {
+            return ToolOutput::err(format!(
+                "Không có hàm Zalo '{action}' trong danh mục. Dùng zalo_list_capabilities để tra tên đúng."
+            ));
+        };
+        let canonical = entry
+            .get("action")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&action)
+            .to_string();
+        let kind = ZaloActionKind::from_catalog(entry.get("kind").and_then(Value::as_str));
+
+        // Owner's private chat (`ops-*`): write-kind actions only on the dashboard (L7 (e)).
+        // The channel is set by code on the turn, never by the model; `http-ops` is unaffected.
+        let on_owner_channel = ctx
+            .channel
+            .as_deref()
+            .is_some_and(|ch| ch.starts_with(OPS_CHANNEL_PREFIX));
+        if on_owner_channel && kind == ZaloActionKind::Write {
+            return ToolOutput::err("Thao tác này chỉ làm được trên bảng điều khiển.");
+        }
+
+        // read / write, and send-kind signals (typing / seen / delivered): unchanged behaviour,
+        // no draft, no limit, no ledger line.
+        if kind != ZaloActionKind::Send || is_signal_action(&canonical) {
+            return execute_zalo_action(
+                &self.state,
+                parsed.account_id.as_deref(),
+                &canonical,
+                call_args,
+                proactive,
+            )
+            .await;
+        }
+
+        // send: through the send guard; no guard → refuse.
+        let sg = match agent_send_guard(&self.state).await {
+            Ok(v) => v,
+            Err(out) => return out,
+        };
+        let Some(account_id) = resolve_call_account(&catalog, parsed.account_id.as_deref()) else {
+            return ToolOutput::err(
+                "Chưa gửi: chưa có tài khoản Zalo cá nhân nào đang chạy để thực hiện lệnh gửi.",
+            );
+        };
+        let recipients = call_recipients(entry, &canonical, &call_args);
+        let first = recipients
+            .first()
+            .cloned()
+            .unwrap_or_else(|| Recipient::new(format!("?{canonical}"), RecipientKind::Unknown, None));
+        let source_name = agent_source_name(ctx, None);
+
+        if sg.requires_approval {
+            if args_carry_attachment(&call_args) {
+                return ToolOutput::err(DRAFT_ATTACHMENTS_UNSUPPORTED);
+            }
+            let summary = entry.get("summary").and_then(Value::as_str).unwrap_or_default();
+            let draft = NewDraft {
+                session_id: agent_session_id(ctx),
+                source_name,
+                account_id: account_id.clone(),
+                action: canonical.clone(),
+                // Shape B: the positional `args` array of `POST /connect/zalo/call`.
+                args: Value::Array(call_args.clone()),
+                recipient: first,
+                text: Some(call_draft_text(&canonical, summary, &call_args, recipients.len())),
+                // Only the message text counts for the ledger, not the summary lines; 0 if none.
+                text_chars: Some(call_text_chars(&call_args)),
+                attachments: 0,
+            };
+            return match sg.guard.create_draft(draft).await {
+                Ok(view) => {
+                    let told_owner = notify_owner_of_draft(&self.state, ctx, &view).await;
+                    draft_created_output(&view, recipients.len(), told_owner)
+                }
+                Err(err) => send_guard_error_output(err),
+            };
+        }
+
+        // Direct mode: hold one place per recipient before sending; any refusal stops the call.
+        let text_chars = call_text_chars(&call_args);
+        let mut permits = Vec::with_capacity(recipients.len());
+        for recipient in recipients {
+            match sg
+                .guard
+                .reserve(SendRequest {
+                    source: SendSource::Agent,
+                    source_name: source_name.clone(),
+                    account_id: account_id.clone(),
+                    action: canonical.clone(),
+                    recipient,
+                    text_chars,
+                })
+                .await
+            {
+                Ok(p) => permits.push(p),
+                // Permits already held are dropped here, which releases their places.
+                Err(err) => return send_guard_error_output(err),
+            }
+        }
+
+        match execute_zalo_action_core(&self.state, Some(&account_id), &canonical, call_args, proactive)
+            .await
+        {
+            Ok(resp) => {
+                for permit in permits {
+                    permit.sent().await;
+                }
+                format_action_output(&resp, &canonical)
+            }
+            Err(err) => {
+                let reason = match &err {
+                    ZaloSendError::BadInput(_) => "bad_input",
+                    ZaloSendError::Forbidden(_) => "forbidden",
+                    ZaloSendError::NotFound(_) => "not_found",
+                    ZaloSendError::Unavailable(_) => "unavailable",
+                    ZaloSendError::Upstream(_) => "upstream",
+                };
+                for permit in permits {
+                    permit.failed(reason).await;
+                }
+                ToolOutput::err(err.into_message())
+            }
+        }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Rút người nhận / nội dung của một lệnh gửi gọi qua `zalo_call_api` (theo danh mục)
+// `/connect/zalo/call` (web/routes.rs) dùng chung các hàm này để cửa P1 và P2 đếm chung một
+// cặp (tài khoản, người nhận).
+// ---------------------------------------------------------------------------
+
+/// Hàm loại `send` trong danh mục mà chỉ là tín hiệu, không phải tin nhắn: không qua phanh gửi
+/// (không nháp, không tính trần, không ghi sổ) ở cả công cụ `zalo_call_api` lẫn
+/// `/connect/zalo/call`. So theo tên chuẩn của danh mục. Mọi hàm `send` khác vẫn qua phanh.
+pub(crate) const SIGNAL_ACTIONS: &[&str] = &["sendTypingEvent", "sendSeenEvent", "sendDeliveredEvent"];
+
+/// Tên chuẩn `action` có phải hàm tín hiệu được miễn phanh không.
+pub(crate) fn is_signal_action(action: &str) -> bool {
+    SIGNAL_ACTIONS.contains(&action.trim())
+}
+
+/// Mã người nhận từ một giá trị tham số: chuỗi khác rỗng hoặc số.
+fn recipient_id_of(value: &Value) -> Option<String> {
+    match value {
+        Value::String(s) => Some(s.trim().to_string()).filter(|s| !s.is_empty()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+/// Một hay nhiều mã (chuỗi, số, hoặc mảng của chúng).
+fn recipient_ids_of(value: &Value) -> Vec<String> {
+    match value {
+        Value::Array(items) => items.iter().filter_map(recipient_id_of).collect(),
+        other => recipient_id_of(other).into_iter().collect(),
+    }
+}
+
+/// `ThreadType` của Zalo (0 người, 1 nhóm) hoặc chuỗi "user"/"group"; thiếu thì không rõ.
+fn thread_kind_of(value: Option<&Value>) -> RecipientKind {
+    match value {
+        Some(Value::Number(n)) => RecipientKind::from_hint(Some(&n.to_string())),
+        Some(Value::String(s)) => RecipientKind::from_hint(Some(s)),
+        _ => RecipientKind::Unknown,
+    }
+}
+
+/// Tên tham số theo vị trí từ `args_hint` của danh mục, tách theo dấu phẩy ở mức ngoài cùng:
+/// `"(message: MessageContent | string, threadId: string, type?: ThreadType)"` →
+/// `["message", "threadId", "type"]`.
+fn param_names_from_hint(hint: &str) -> Vec<String> {
+    let inner = hint.trim();
+    let inner = inner.strip_prefix('(').unwrap_or(inner);
+    let inner = inner.strip_suffix(')').unwrap_or(inner);
+    let mut parts = Vec::new();
+    let mut depth = 0i32;
+    let mut current = String::new();
+    for c in inner.chars() {
+        match c {
+            '{' | '[' | '(' | '<' => {
+                depth += 1;
+                current.push(c);
+            }
+            '}' | ']' | ')' | '>' => {
+                depth -= 1;
+                current.push(c);
+            }
+            ',' if depth == 0 => parts.push(std::mem::take(&mut current)),
+            _ => current.push(c),
+        }
+    }
+    if !current.trim().is_empty() {
+        parts.push(current);
+    }
+    parts
+        .iter()
+        .map(|p| {
+            p.split(':')
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .trim_end_matches('?')
+                .trim()
+                .to_string()
+        })
+        .collect()
+}
+
+/// Người nhận của một lệnh gửi, rút theo tên tham số trong `args_hint` của danh mục:
+/// 1. `threadId` / `threadIds` → mã hội thoại, loại theo tham số `type` (0 người, 1 nhóm);
+/// 2. `dest` (object) → `dest.threadId`, `dest.type`;
+/// 3. `userId` / `memberId` → người; `groupId` → nhóm (một mã hoặc mảng mã);
+/// 4. object có `members` (tạo nhóm) → từng thành viên là người.
+///
+/// Không rút được thì một người nhận `?<tên hàm>` loại không rõ.
+pub(crate) fn call_recipients(entry: &Value, action: &str, args: &[Value]) -> Vec<Recipient> {
+    let names = entry
+        .get("args_hint")
+        .and_then(Value::as_str)
+        .map(param_names_from_hint)
+        .unwrap_or_default();
+    let arg_of = |name: &str| -> Option<&Value> {
+        names
+            .iter()
+            .position(|n| n == name)
+            .and_then(|i| args.get(i))
+            .filter(|v| !v.is_null())
+    };
+    let thread_type = thread_kind_of(arg_of("type"));
+    let to_recipients = |ids: Vec<String>, kind: RecipientKind| -> Vec<Recipient> {
+        ids.into_iter().map(|id| Recipient::new(id, kind, None)).collect()
+    };
+
+    let mut out = if let Some(v) = arg_of("threadId").or_else(|| arg_of("threadIds")) {
+        to_recipients(recipient_ids_of(v), thread_type)
+    } else if let Some(dest) = arg_of("dest") {
+        dest.get("threadId")
+            .and_then(recipient_id_of)
+            .map(|id| to_recipients(vec![id], thread_kind_of(dest.get("type"))))
+            .unwrap_or_default()
+    } else if let Some(v) = arg_of("userId").or_else(|| arg_of("memberId")) {
+        to_recipients(recipient_ids_of(v), RecipientKind::Person)
+    } else if let Some(v) = arg_of("groupId") {
+        to_recipients(recipient_ids_of(v), RecipientKind::Group)
+    } else if let Some(members) = args.iter().find_map(|a| a.get("members")) {
+        to_recipients(recipient_ids_of(members), RecipientKind::Person)
+    } else {
+        Vec::new()
+    };
+
+    if out.is_empty() {
+        out.push(Recipient::new(format!("?{action}"), RecipientKind::Unknown, None));
+    }
+    out
+}
+
+/// Chữ chính của một lệnh gửi: chuỗi ở tham số đầu, hoặc trường `msg` / `message` / `title` /
+/// `question` của object đầu.
+fn call_main_text(args: &[Value]) -> Option<String> {
+    match args.first()? {
+        Value::String(s) => Some(s.clone()),
+        Value::Object(map) => ["msg", "message", "title", "question"]
+            .iter()
+            .find_map(|k| map.get(*k).and_then(Value::as_str).map(str::to_string)),
+        _ => None,
+    }
+}
+
+/// Số ký tự chữ của lệnh gửi (để ghi sổ; không lưu nội dung).
+pub(crate) fn call_text_chars(args: &[Value]) -> u32 {
+    call_main_text(args).map(|t| count_chars(&t)).unwrap_or(0)
+}
+
+/// Có tệp đính kèm trong tham số không: marker `__attachment_base64`, trường `attachments`
+/// khác rỗng, hoặc `avatarSource`.
+fn args_carry_attachment(args: &[Value]) -> bool {
+    fn walk(v: &Value, depth: usize) -> bool {
+        if depth > 8 {
+            return false;
+        }
+        match v {
+            Value::Object(map) => map.iter().any(|(k, val)| {
+                k == "__attachment_base64"
+                    || (k == "attachments"
+                        && !val.is_null()
+                        && val.as_array().is_none_or(|a| !a.is_empty()))
+                    || (k == "avatarSource" && !val.is_null())
+                    || walk(val, depth + 1)
+            }),
+            Value::Array(items) => items.iter().any(|item| walk(item, depth + 1)),
+            _ => false,
+        }
+    }
+    args.iter().any(|a| walk(a, 0))
+}
+
+/// Nội dung nháp để chủ đọc trước khi duyệt: số người nhận (nếu nhiều), chữ chính, hàm và
+/// tham số gọi nguyên văn (cắt bớt nếu dài).
+fn call_draft_text(action: &str, summary: &str, args: &[Value], recipients: usize) -> String {
+    let mut lines = Vec::new();
+    if recipients > 1 {
+        lines.push(format!(
+            "Gửi tới {recipients} người nhận trong một lần gọi (nháp ghi người nhận đầu tiên)."
+        ));
+    }
+    if let Some(text) = call_main_text(args).filter(|t| !t.trim().is_empty()) {
+        lines.push(text);
+    }
+    let summary = summary.trim();
+    if summary.is_empty() {
+        lines.push(format!("Hàm Zalo: {action}"));
+    } else {
+        lines.push(format!("Hàm Zalo: {action} ({summary})"));
+    }
+    let raw = serde_json::to_string(args).unwrap_or_default();
+    let shown: String = raw.chars().take(2000).collect();
+    let cut = if shown.len() < raw.len() { " …" } else { "" };
+    lines.push(format!("Tham số: {shown}{cut}"));
+    lines.join("\n")
+}
+
+/// Tài khoản Zalo mà `/actions/execute` sẽ dùng: tài khoản model chọn (bỏ tiền tố `zalo-`),
+/// không có thì tài khoản cá nhân đang chạy có mã nhỏ nhất (cùng luật chọn của connector).
+fn resolve_call_account(catalog: &Value, requested: Option<&str>) -> Option<String> {
+    if let Some(acc) = normalize_account_id(requested) {
+        return Some(acc.to_string());
+    }
+    catalog
+        .get("running_accounts")
+        .and_then(Value::as_array)?
+        .iter()
+        .filter_map(|a| a.get("account_id").and_then(Value::as_str))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .min()
+        .map(str::to_string)
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -747,6 +1111,10 @@ impl ZaloRecentEventsTool {
 impl ToolHandler for ZaloRecentEventsTool {
     fn spec(&self) -> &ToolSpecMeta {
         &self.spec
+    }
+
+    fn audience(&self) -> ToolAudience {
+        ToolAudience::Internal
     }
 
     async fn call(&self, args: Value, ctx: &ToolContext) -> ToolOutput {

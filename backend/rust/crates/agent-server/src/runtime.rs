@@ -12,8 +12,9 @@ use std::time::Duration;
 use agent_proto::{
     CaseServicePort, ChannelAdapter, ChannelHost, ChatHistoryReader, GuardScannerPort,
     InboundMessage, MemoryBackend, ModelClient, ModelError, ModelRouter, ModelSettings,
-    PluginDbMigrator, ProactiveSender, Provider, RoleError, RoleTable, ServiceHub, SessionStore,
-    TokenUsagePort, Tracer, TurnRunnerPort, DEFAULT_TENANT,
+    PluginDbMigrator, ProactiveSender, Provider, RoleBrief, RoleDirectory, RoleError, RoleTable,
+    ServiceHub, SessionStore, TokenUsagePort, Tracer, TurnRunnerPort, DEFAULT_TENANT,
+    MAX_TOOL_DESCRIPTION_CHARS,
 };
 use async_trait::async_trait;
 use chrono::Utc;
@@ -48,7 +49,9 @@ pub const DATABASE_URL_ENV: &str = "AGENT_DATABASE_URL";
 pub const MIGRATION_URL_ENV: &str = "AGENT_MIGRATION_DATABASE_URL";
 pub const BUNDLED_PLUGINS_DIR_ENV: &str = "AGENT_BUNDLED_PLUGINS_DIR";
 
-/// Dựng và kiểm bảng nhân sự từ các plugin đang bật: `requires` (luật 1) rồi `check_roles` (luật 2–6).
+/// Dựng và kiểm bảng nhân sự từ các plugin đang bật: `requires` (luật 1), `check_roles` (luật 2–6)
+/// rồi `check_tool_audience` (luật 7: công cụ `Internal` chỉ ở nhân sự không mặc định, không chủ động,
+/// có khai kênh, và cả hai làn phải có nhân sự).
 fn role_table(
     host: &PluginHost,
     tools: &DynamicToolExecutor,
@@ -60,12 +63,28 @@ fn role_table(
         )));
     }
     let contributions = host.contributions();
-    agent_proto::check_roles(
+    let table = agent_proto::check_roles(
         contributions.roles,
         &tools.known_tool_names(),
         !contributions.cases.is_empty(),
         settings.current_sync().profile.agent.require_roles,
-    )
+    )?;
+    agent_proto::check_tool_audience(&table, &tools.known_tool_audience())?;
+    Ok(table)
+}
+
+/// Danh bạ nhân sự cho plugin, đọc bảng của snapshot đang chạy (`current()` tự dựng lại khi bản cũ).
+struct LiveRoleDirectory(LiveAgent);
+
+impl RoleDirectory for LiveRoleDirectory {
+    fn role_for(&self, channel: &str, proactive: bool) -> Option<RoleBrief> {
+        let roles = self.0.current().roles?;
+        let entry = roles.pick(channel, proactive)?;
+        Some(RoleBrief {
+            role: entry.plugin.clone(),
+            title: entry.spec.title.clone(),
+        })
+    }
 }
 
 /// Locates the bundled plugins directory in priority order:
@@ -472,6 +491,9 @@ impl AppRuntime {
 
             LiveAgent::with_builder(builder, Some(version_source))
         };
+        plugin_host
+            .services()
+            .provide_role_directory(Arc::new(LiveRoleDirectory(live.clone())));
 
         // PluginManager with installer pointing to `<home>/installed`.
         let roots_profile = profile.clone();
@@ -667,11 +689,23 @@ impl AppRuntime {
     pub async fn start(&self) -> anyhow::Result<()> {
         self.plugin_manager.start().await?;
         self.settings.start().await?;
-        // Bảng nhân sự sai thì agent không khởi động (luật 1–6 của hợp đồng nhân sự).
+        // Bảng nhân sự sai thì agent không khởi động (luật 1–7 của hợp đồng nhân sự).
         let table = role_table(&self.plugin_host, &self.tools, &self.settings)
             .map_err(|err| anyhow::anyhow!("bảng nhân sự không hợp lệ: {err}"))?;
         if let Ok(mut g) = self.last_roles.write() {
             *g = Some(Arc::new(table));
+        }
+        // H9: mô tả công cụ quá trần chỉ cảnh báo, một lần lúc khởi động.
+        for spec in self.tools.known_tool_specs() {
+            let chars = spec.description_chars();
+            if chars > MAX_TOOL_DESCRIPTION_CHARS {
+                warn!(
+                    tool = %spec.name,
+                    chars,
+                    max = MAX_TOOL_DESCRIPTION_CHARS,
+                    "mô tả công cụ vượt trần; rút ngắn (H9)"
+                );
+            }
         }
         self.live.rebuild();
         Ok(())

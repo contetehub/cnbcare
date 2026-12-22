@@ -19,6 +19,7 @@ use thiserror::Error;
 use tokio::sync::Mutex;
 
 use crate::connectors::ConnectorsState;
+use crate::send_guard::SendGuard;
 use crate::web::users::{ct_eq, sha256_hex};
 
 pub const QUICK_CONNECT_SERVICE: &str = "cnb.quick_connect";
@@ -86,7 +87,7 @@ pub(crate) fn text_triggers_tag_all(text: &str) -> bool {
         .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"@all"))
 }
 
-fn vn_day_key(now: DateTime<Utc>) -> String {
+pub(crate) fn vn_day_key(now: DateTime<Utc>) -> String {
     now.with_timezone(&Ho_Chi_Minh)
         .format("%Y-%m-%d")
         .to_string()
@@ -790,18 +791,26 @@ pub struct QuickConnectStore {
     claim_global_limiter: WindowLimiter,
     channel_rate_windows: StdMutex<HashMap<String, VecDeque<Instant>>>,
     channel_in_flight: StdMutex<HashMap<String, u32>>,
+    send_guard: Arc<SendGuard>,
 }
 
 impl QuickConnectStore {
     pub fn new(ctx: PluginContext) -> Self {
+        let send_guard = Arc::new(SendGuard::new(ctx.storage.clone()));
         Self {
             ctx,
+            send_guard,
             op_lock: Mutex::new(()),
             claim_ip_limiter: WindowLimiter::new(CLAIM_IP_LIMIT, CLAIM_WINDOW_S),
             claim_global_limiter: WindowLimiter::new(CLAIM_GLOBAL_LIMIT, CLAIM_WINDOW_S),
             channel_rate_windows: StdMutex::new(HashMap::new()),
             channel_in_flight: StdMutex::new(HashMap::new()),
         }
+    }
+
+    /// Phanh cho tin gửi đi (trần theo người nhận, sổ gửi, nháp chờ duyệt), dùng chung kho ghi `web`.
+    pub fn send_guard(&self) -> Arc<SendGuard> {
+        Arc::clone(&self.send_guard)
     }
 
     pub fn connectors_state(&self) -> Option<Arc<ConnectorsState>> {

@@ -19,6 +19,7 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 use tracing::debug;
 
+use crate::connectors::assignments::NotReady;
 use crate::connectors::signing::signed_headers;
 
 pub const SEND_TIMEOUT_S: u64 = 60;
@@ -26,10 +27,13 @@ pub const SEND_ATTACHMENT_TIMEOUT_S: u64 = 90;
 pub const TYPING_TIMEOUT_S: u64 = 5;
 pub const MAX_ERROR_CHARS: usize = 300;
 
-/// Async lookup for a connector's active plaintext key (`None` when unknown, disabled, or revoked).
+/// What a channel asks the plugin state before it sends.
 #[async_trait]
 pub trait ConnectorKeyLookup: Send + Sync {
+    /// The connector's active plaintext key (`None` when unknown, disabled, or revoked).
     async fn key(&self, connector: &str) -> Option<String>;
+    /// Whether the role assigned to the channel lets a turn on `channel` (base or `ops-*`) reply.
+    fn may_reply(&self, channel: &str) -> Result<bool, NotReady>;
 }
 
 #[derive(Debug, Error)]
@@ -53,6 +57,9 @@ pub struct ChannelSettings {
     pub rules: String,
     #[serde(default)]
     pub disabled_tools: Vec<String>,
+    /// The channel stays silent until the administrator assigns it a role.
+    #[serde(default)]
+    pub require_role: bool,
 }
 
 pub struct ConnectorChannel {
@@ -226,6 +233,50 @@ impl ConnectorChannel {
         Err(response_to_send_error(status, response).await)
     }
 
+    /// Refuses the reply of a turn whose channel (`channel`: this one or its `ops-*` channel) lost
+    /// its role meanwhile. Permanent, so the hub does not retry it.
+    pub(super) fn check_may_reply(&self, channel: &str) -> Result<(), ChannelSendError> {
+        match self.key_lookup.may_reply(channel) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(ChannelSendError::permanent(
+                "the role assigned to the channel does not allow this reply",
+            )),
+            Err(err) => Err(ChannelSendError::retryable(err.to_string(), Some(3.0))),
+        }
+    }
+
+    /// Hands one reply to the connector. Callers check `check_may_reply` for their own channel.
+    pub(super) async fn deliver(&self, message: OutboundMessage) -> Result<(), ChannelSendError> {
+        let settings = self.settings_snapshot();
+        let Some(key) = self.key_lookup.key(&settings.connector).await else {
+            return Err(ChannelSendError::permanent(
+                "the connector's key is revoked",
+            ));
+        };
+
+        let payload = json!({
+            "delivery_id": delivery_id(&self.name, &message),
+            "channel": self.name,
+            "conversation_id": message.conversation_id,
+            "user_id": message.user_id,
+            "reply_to": message.reply_to,
+            "text": message.text,
+            "metadata": message.metadata,
+        });
+        let body = serde_json::to_vec(&payload)
+            .map_err(|err| ChannelSendError::permanent(format!("failed to serialize send payload: {err}")))?;
+
+        let response = self
+            .post(&settings, "/send", &key, body, SEND_TIMEOUT_S)
+            .await?;
+        let status = response.status();
+        if status.as_u16() == 200 {
+            return Ok(());
+        }
+
+        Err(response_to_send_error(status, response).await)
+    }
+
     async fn post(
         &self,
         settings: &ChannelSettings,
@@ -284,34 +335,8 @@ impl ChannelAdapter for ConnectorChannel {
     }
 
     async fn send(&self, message: OutboundMessage) -> Result<(), ChannelSendError> {
-        let settings = self.settings_snapshot();
-        let Some(key) = self.key_lookup.key(&settings.connector).await else {
-            return Err(ChannelSendError::permanent(
-                "the connector's key is revoked",
-            ));
-        };
-
-        let payload = json!({
-            "delivery_id": delivery_id(&self.name, &message),
-            "channel": self.name,
-            "conversation_id": message.conversation_id,
-            "user_id": message.user_id,
-            "reply_to": message.reply_to,
-            "text": message.text,
-            "metadata": message.metadata,
-        });
-        let body = serde_json::to_vec(&payload)
-            .map_err(|err| ChannelSendError::permanent(format!("failed to serialize send payload: {err}")))?;
-
-        let response = self
-            .post(&settings, "/send", &key, body, SEND_TIMEOUT_S)
-            .await?;
-        let status = response.status();
-        if status.as_u16() == 200 {
-            return Ok(());
-        }
-
-        Err(response_to_send_error(status, response).await)
+        self.check_may_reply(&self.name)?;
+        self.deliver(message).await
     }
 
     async fn typing(

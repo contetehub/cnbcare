@@ -8,7 +8,10 @@
 //!   `GET /quick-connect/state`, `GET /quick-connect/groups`, `POST /quick-connect/tickets`,
 //!   `DELETE /quick-connect/tickets/:ticket_id`, `POST /quick-connect/channels/:channel_id/revoke`,
 //!   `POST /quick-connect/channels/:channel_id/kinds`,
-//!   `DELETE /quick-connect/channels/:channel_id`, `POST /quick-connect/pause`
+//!   `DELETE /quick-connect/channels/:channel_id`, `POST /quick-connect/pause`,
+//!   `GET|PUT /quick-connect/send-guard/settings`, `GET /quick-connect/send-guard/ledger`,
+//!   `GET /quick-connect/send-guard/drafts`, `POST /quick-connect/send-guard/drafts/:id/approve`,
+//!   `POST /quick-connect/send-guard/drafts/:id/reject`
 
 use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
@@ -33,13 +36,17 @@ use crate::connectors::tools::{
     send_zalo_group_message, AttachmentArg, ZaloSendError, ZaloSendRequest,
 };
 use crate::connectors::zalo_actions_core::{
-    execute_zalo_action_core, fetch_zalo_catalog, filter_zalo_catalog, find_catalog_action,
-    is_forbidden_zca_action,
+    call_recipients, call_text_chars, execute_zalo_action_core, fetch_zalo_catalog,
+    filter_zalo_catalog, find_catalog_action, is_forbidden_zca_action, is_signal_action,
 };
 use crate::quick_connect::{
     check_action_kind, check_call_group_scope, is_valid_qc_id, text_triggers_tag_all,
     zalo_call_audit_detail, zalo_sent_audit_detail, ChannelMode, CreateTicketInput,
     QuickConnectError, QuickConnectPolicy, QuickConnectStore, ZaloActionKind,
+};
+use crate::send_guard::{
+    count_chars, DraftStatus, DraftView, Recipient, RecipientKind, SendGuard, SendGuardConfig, SendPermit,
+    SendRequest, SendSource,
 };
 use crate::web::tokens;
 use crate::web::users::{normal_email, ApiKey, Directory, User};
@@ -330,6 +337,20 @@ pub fn admin_routes(
             delete(handle_qc_delete_channel),
         )
         .route("/quick-connect/pause", post(handle_qc_pause))
+        .route(
+            "/quick-connect/send-guard/settings",
+            get(handle_sg_get_settings).put(handle_sg_put_settings),
+        )
+        .route("/quick-connect/send-guard/ledger", get(handle_sg_ledger))
+        .route("/quick-connect/send-guard/drafts", get(handle_sg_list_drafts))
+        .route(
+            "/quick-connect/send-guard/drafts/:id/approve",
+            post(handle_sg_approve_draft),
+        )
+        .route(
+            "/quick-connect/send-guard/drafts/:id/reject",
+            post(handle_sg_reject_draft),
+        )
         .with_state(state)
 }
 
@@ -840,6 +861,515 @@ async fn handle_qc_pause(State(state): State<WebRouteState>, body: Bytes) -> Res
 }
 
 // ============================================================================
+// Phanh gửi tin (`/v1/plugins/web/quick-connect/send-guard/...`), quyền admin
+// ============================================================================
+
+/// Trường nào thiếu thì giữ giá trị đang lưu.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SendGuardSettingsBody {
+    #[serde(default)]
+    per_person_daily: Option<u32>,
+    #[serde(default)]
+    per_group_daily: Option<u32>,
+    #[serde(default)]
+    agent_requires_approval: Option<bool>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct SendGuardLedgerQuery {
+    #[serde(default)]
+    day: Option<String>,
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct SendGuardDraftsQuery {
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
+const SG_LEDGER_DEFAULT_LIMIT: usize = 200;
+const SG_DRAFTS_DEFAULT_LIMIT: usize = 200;
+
+fn sg_settings_json(cfg: &SendGuardConfig) -> Value {
+    json!({
+        "per_person_daily": cfg.per_person_daily,
+        "per_group_daily": cfg.per_group_daily,
+        "agent_requires_approval": cfg.agent_requires_approval,
+    })
+}
+
+async fn handle_sg_get_settings(State(state): State<WebRouteState>) -> Response {
+    match state.quick_connect.send_guard().config().await {
+        Ok(cfg) => (StatusCode::OK, Json(sg_settings_json(&cfg))).into_response(),
+        Err(err) => qc_error_response(err),
+    }
+}
+
+async fn handle_sg_put_settings(
+    State(state): State<WebRouteState>,
+    ext_principal: Option<Extension<Principal>>,
+    body: Bytes,
+) -> Response {
+    let req: SendGuardSettingsBody = match parse_json(&body) {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let guard = state.quick_connect.send_guard();
+    let current = match guard.config().await {
+        Ok(c) => c,
+        Err(err) => return qc_error_response(err),
+    };
+    let next = SendGuardConfig {
+        per_person_daily: req.per_person_daily.unwrap_or(current.per_person_daily),
+        per_group_daily: req.per_group_daily.unwrap_or(current.per_group_daily),
+        agent_requires_approval: req
+            .agent_requires_approval
+            .unwrap_or(current.agent_requires_approval),
+    };
+    let saved = match guard.set_config(next).await {
+        Ok(c) => c,
+        Err(err) => return qc_error_response(err),
+    };
+    if saved != current {
+        let detail = format!(
+            "per_person_daily {}->{} per_group_daily {}->{} agent_requires_approval {}->{}",
+            current.per_person_daily,
+            saved.per_person_daily,
+            current.per_group_daily,
+            saved.per_group_daily,
+            current.agent_requires_approval,
+            saved.agent_requires_approval,
+        );
+        let who = ext_principal.map(|Extension(p)| p.subject);
+        state
+            .quick_connect
+            .record_event(
+                "send_guard_changed",
+                None,
+                None,
+                who.as_deref(),
+                None,
+                Some(&detail),
+            )
+            .await;
+        info!(
+            per_person_daily = saved.per_person_daily,
+            per_group_daily = saved.per_group_daily,
+            agent_requires_approval = saved.agent_requires_approval,
+            "send-guard settings updated"
+        );
+    }
+    (StatusCode::OK, Json(sg_settings_json(&saved))).into_response()
+}
+
+async fn handle_sg_ledger(
+    State(state): State<WebRouteState>,
+    Query(query): Query<SendGuardLedgerQuery>,
+) -> Response {
+    let limit = query.limit.unwrap_or(SG_LEDGER_DEFAULT_LIMIT);
+    match state
+        .quick_connect
+        .send_guard()
+        .read_ledger(query.day.as_deref(), limit)
+        .await
+    {
+        Ok(view) => (StatusCode::OK, Json(view)).into_response(),
+        Err(err) => qc_error_response(err),
+    }
+}
+
+async fn handle_sg_list_drafts(
+    State(state): State<WebRouteState>,
+    Query(query): Query<SendGuardDraftsQuery>,
+) -> Response {
+    let status = match query.status.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(raw) => match DraftStatus::parse(raw) {
+            Some(s) => Some(s),
+            None => {
+                return json_error(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "Trạng thái nháp phải là pending, approving, sent, rejected, expired hoặc failed",
+                );
+            }
+        },
+        None => None,
+    };
+    let limit = query.limit.unwrap_or(SG_DRAFTS_DEFAULT_LIMIT);
+    match state
+        .quick_connect
+        .send_guard()
+        .list_drafts(status, limit)
+        .await
+    {
+        Ok(drafts) => (StatusCode::OK, Json(json!({ "drafts": drafts }))).into_response(),
+        Err(err) => qc_error_response(err),
+    }
+}
+
+/// Tài khoản ghi trong nháp; "default" là dấu của lõi cho "không rõ" nên để connector tự chọn.
+fn draft_account(account_id: &str) -> Option<String> {
+    let acc = account_id.trim();
+    if acc.is_empty() || acc == "default" {
+        None
+    } else {
+        Some(acc.to_string())
+    }
+}
+
+/// Dạng A (`zalo.send`): `args` là thân `POST /connect/zalo/send` (không tệp đính kèm). Chạy
+/// đúng `send_zalo_group_message` như handler `/connect/zalo/send`, nhưng không có chính sách
+/// của khóa Kết nối nhanh (người duyệt là admin).
+async fn execute_draft_send(
+    conn: &crate::connectors::ConnectorsState,
+    account_id: Option<String>,
+    args: Value,
+) -> Result<Value, ZaloSendError> {
+    let body: ConnectZaloSendBody = serde_json::from_value(args).map_err(|_| {
+        ZaloSendError::BadInput("Tham số của nháp gửi tin không hợp lệ".to_string())
+    })?;
+    if body.attachments.as_ref().is_some_and(|a| !a.is_empty()) {
+        return Err(ZaloSendError::BadInput(
+            "Nháp gửi tin không được có tệp đính kèm".to_string(),
+        ));
+    }
+    let send_req = ZaloSendRequest {
+        thread_id: body.thread_id.trim().to_string(),
+        text: body.text.unwrap_or_default(),
+        account_id: account_id.or(body.account_id),
+        tag_all: body.tag_all,
+        attachments: Vec::new(),
+    };
+    let outcome = send_zalo_group_message(conn, send_req, None).await?;
+    Ok(json!({
+        "ok": true,
+        "delivery_id": outcome.delivery_id,
+        "channel": outcome.channel,
+        "account_id": outcome.account_id,
+        "thread_id": outcome.thread_id,
+        "group_name": outcome.group_name,
+        "tag_all": outcome.tag_all,
+        "sent_parts": outcome.sent_parts,
+        "attachments_sent": outcome.attachments_sent,
+        "msg_id": outcome.msg_id,
+    }))
+}
+
+/// Dạng B: `action` là tên hàm trong danh mục Zalo, `args` là mảng tham số theo vị trí. Chạy
+/// đúng đường của `/connect/zalo/call`: chặn hàm cấm, tra danh mục lấy tên chuẩn, rồi
+/// `execute_zalo_action_core` với `proactive = true`.
+async fn execute_draft_call(
+    conn: &crate::connectors::ConnectorsState,
+    account_id: Option<String>,
+    action: &str,
+    args: Value,
+) -> Result<Value, ZaloSendError> {
+    let action = action.trim();
+    if action.is_empty() {
+        return Err(ZaloSendError::BadInput("Thiếu tên hàm Zalo API (action).".to_string()));
+    }
+    if is_forbidden_zca_action(action) {
+        return Err(ZaloSendError::Forbidden(format!(
+            "Hàm Zalo API '{action}' bị chặn vì lý do bảo mật phiên đăng nhập."
+        )));
+    }
+    let Value::Array(args) = args else {
+        return Err(ZaloSendError::BadInput(
+            "Tham số của nháp gọi hàm Zalo phải là mảng theo vị trí".to_string(),
+        ));
+    };
+    let catalog = fetch_zalo_catalog(conn).await?;
+    let Some(entry) = find_catalog_action(&catalog, action) else {
+        return Err(ZaloSendError::NotFound(format!(
+            "Không có hàm Zalo '{action}' trong danh mục."
+        )));
+    };
+    let canonical = entry
+        .get("action")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(action)
+        .to_string();
+    let kind = ZaloActionKind::from_catalog(entry.get("kind").and_then(Value::as_str));
+    let category = entry.get("category").cloned().unwrap_or(Value::Null);
+    let resp =
+        execute_zalo_action_core(conn, account_id.as_deref(), &canonical, args, true).await?;
+    let account_out = resp
+        .get("account_id")
+        .cloned()
+        .filter(|v| !v.is_null())
+        .unwrap_or_else(|| account_id.map_or(Value::Null, Value::String));
+    Ok(json!({
+        "ok": true,
+        "action": canonical,
+        "kind": kind.as_str(),
+        "category": category,
+        "account_id": account_out,
+        "result": resp,
+    }))
+}
+
+fn zalo_error_status(err: &ZaloSendError) -> StatusCode {
+    match err {
+        ZaloSendError::BadInput(_) => StatusCode::UNPROCESSABLE_ENTITY,
+        ZaloSendError::Forbidden(_) => StatusCode::FORBIDDEN,
+        ZaloSendError::NotFound(_) => StatusCode::NOT_FOUND,
+        ZaloSendError::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
+        ZaloSendError::Upstream(_) => StatusCode::BAD_GATEWAY,
+    }
+}
+
+const DRAFT_ACTION_SEND: &str = "zalo.send";
+
+/// Kết quả duyệt một nháp của phanh gửi tin, dùng chung cho route bảng điều khiển
+/// (`POST /send-guard/drafts/{id}/approve`) và câu lệnh `duyệt <mã>` của chủ trên Zalo
+/// (module `connectors`).
+pub(crate) enum DraftRun {
+    /// Đã duyệt và gửi được; nháp thành `sent`.
+    Sent { draft: DraftView, result: Value },
+    /// Đã duyệt nhưng gửi lỗi; nháp thành `failed`, không tự gửi lại.
+    SendFailed {
+        draft: DraftView,
+        status: u16,
+        detail: String,
+    },
+    /// Chưa duyệt (403 tạm dừng toàn cục, 404, 409, 429, 500, 503): nháp không đổi trạng thái.
+    Refused { status: u16, detail: String },
+}
+
+/// Duyệt rồi gửi một nháp, đủ và đúng thứ tự: kiểm tạm dừng toàn cục (403), kiểm connector
+/// (503), `approve_draft` (404/409/429, vẫn qua trần và sổ), thực thi dạng A/B, chốt
+/// `permit.sent()` hoặc `permit.failed()`. Không kiểm nguồn của nháp: bên gọi tự lọc (câu lệnh
+/// Zalo chỉ được duyệt nháp của chính cuộc chat đó).
+pub(crate) async fn run_draft_approval(qc: &QuickConnectStore, id: &str) -> DraftRun {
+    // Kiểm tạm dừng và connector TRƯỚC khi duyệt để nháp còn `pending` nếu chưa gửi được.
+    match qc.state_snapshot().await {
+        Ok(snap) if snap.global_paused => {
+            return DraftRun::Refused {
+                status: StatusCode::FORBIDDEN.as_u16(),
+                detail: "Quick Connect đang tạm dừng toàn cục".to_string(),
+            };
+        }
+        Ok(_) => {}
+        Err(err) => {
+            return DraftRun::Refused {
+                status: err.status,
+                detail: err.message,
+            };
+        }
+    }
+    let Some(conn) = qc.connectors_state() else {
+        return DraftRun::Refused {
+            status: StatusCode::SERVICE_UNAVAILABLE.as_u16(),
+            detail: "Connector Zalo chưa sẵn sàng".to_string(),
+        };
+    };
+
+    let approved = match qc.send_guard().approve_draft(id).await {
+        Ok(a) => a,
+        Err(err) => {
+            return DraftRun::Refused {
+                status: err.status,
+                detail: err.message,
+            };
+        }
+    };
+    let draft_view = approved.draft;
+    let account = draft_account(&draft_view.account_id);
+    let result = if draft_view.action.trim().eq_ignore_ascii_case(DRAFT_ACTION_SEND) {
+        execute_draft_send(&conn, account, approved.args).await
+    } else {
+        execute_draft_call(&conn, account, &draft_view.action, approved.args).await
+    };
+
+    match result {
+        Ok(result) => {
+            let out = approved.permit.sent().await;
+            info!(draft_id = %draft_view.id, "send-guard draft approved and sent");
+            DraftRun::Sent {
+                draft: out.draft.unwrap_or(draft_view),
+                result,
+            }
+        }
+        Err(err) => {
+            let status = zalo_error_status(&err);
+            let message = err.into_message();
+            let out = approved.permit.failed(&message).await;
+            warn!(draft_id = %draft_view.id, status = %status, "send-guard draft approved but sending failed");
+            DraftRun::SendFailed {
+                draft: out.draft.unwrap_or(draft_view),
+                status: status.as_u16(),
+                detail: message,
+            }
+        }
+    }
+}
+
+async fn handle_sg_approve_draft(
+    State(state): State<WebRouteState>,
+    Path(id): Path<String>,
+) -> Response {
+    match run_draft_approval(&state.quick_connect, &id).await {
+        DraftRun::Sent { draft, result } => (
+            StatusCode::OK,
+            Json(json!({ "ok": true, "draft": draft, "result": result })),
+        )
+            .into_response(),
+        DraftRun::SendFailed {
+            draft,
+            status,
+            detail,
+        } => {
+            let status =
+                StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(json!({
+                    "ok": false,
+                    "draft": draft,
+                    "result": Value::Null,
+                    "detail": detail,
+                })),
+            )
+                .into_response()
+        }
+        DraftRun::Refused { status, detail } => {
+            let status =
+                StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            json_error(status, detail)
+        }
+    }
+}
+
+async fn handle_sg_reject_draft(
+    State(state): State<WebRouteState>,
+    Path(id): Path<String>,
+) -> Response {
+    match state.quick_connect.send_guard().reject_draft(&id).await {
+        Ok(draft) => {
+            info!(draft_id = %draft.id, "send-guard draft rejected");
+            (StatusCode::OK, Json(json!({ "ok": true, "draft": draft }))).into_response()
+        }
+        Err(err) => qc_error_response(err),
+    }
+}
+
+// ============================================================================
+// Phanh gửi trên cửa P1: rút người nhận và xin phép
+// ============================================================================
+
+/// Trần số người nhận trong một lần gọi để một lần gọi không ghi sổ vô hạn.
+const SG_MAX_RECIPIENTS_PER_CALL: usize = 100;
+
+/// Xin phép cho từng người nhận; một người vượt trần là từ chối cả lần gọi (các chỗ đã giữ
+/// tự nhả khi `Vec<SendPermit>` bị bỏ).
+async fn reserve_all(
+    guard: &Arc<SendGuard>,
+    base: &SendRequest,
+    recipients: Vec<Recipient>,
+) -> Result<Vec<SendPermit>, QuickConnectError> {
+    let mut permits = Vec::with_capacity(recipients.len());
+    for recipient in recipients {
+        let req = SendRequest {
+            recipient,
+            ..base.clone()
+        };
+        permits.push(guard.reserve(req).await?);
+    }
+    Ok(permits)
+}
+
+async fn finish_permits(permits: Vec<SendPermit>, failure: Option<&str>) {
+    for permit in permits {
+        match failure {
+            None => {
+                permit.sent().await;
+            }
+            Some(reason) => {
+                permit.failed(reason).await;
+            }
+        }
+    }
+}
+
+/// Tài khoản Zalo mà `/actions/execute` sẽ dùng: tài khoản phía gọi (bỏ tiền tố `zalo-`),
+/// không có thì tài khoản cá nhân đang chạy đầu tiên trong danh mục (cùng luật chọn của
+/// connector).
+fn resolve_call_account(catalog: &Value, requested: Option<&str>) -> Option<String> {
+    if let Some(acc) = requested
+        .map(str::trim)
+        .map(|raw| raw.strip_prefix("zalo-").unwrap_or(raw).trim())
+        .filter(|s| !s.is_empty())
+    {
+        return Some(acc.to_string());
+    }
+    catalog
+        .get("running_accounts")
+        .and_then(Value::as_array)?
+        .iter()
+        .filter_map(|a| a.get("account_id").and_then(Value::as_str))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .min()
+        .map(str::to_string)
+}
+
+/// Tài khoản và tên nhóm cho `/connect/zalo/send`, tra như `send_zalo_group_message`
+/// (đúng mã nhóm, đúng tài khoản nếu có, ưu tiên tài khoản đang chạy). `Ok(None)` nếu không
+/// thấy nhóm (lần gửi sẽ tự báo lỗi).
+async fn resolve_send_target(
+    conn: &crate::connectors::ConnectorsState,
+    thread_id: &str,
+    requested: Option<&str>,
+) -> Result<Option<(String, Option<String>)>, String> {
+    let pick = |groups: &[Value]| -> Option<(String, Option<String>)> {
+        let mut best: Option<&Value> = None;
+        for item in groups {
+            if item.get("thread_id").and_then(Value::as_str) != Some(thread_id) {
+                continue;
+            }
+            if let Some(acc) = requested {
+                if item.get("account_id").and_then(Value::as_str) != Some(acc) {
+                    continue;
+                }
+            }
+            if item.get("running").and_then(Value::as_bool) == Some(true) {
+                best = Some(item);
+                break;
+            }
+            if best.is_none() {
+                best = Some(item);
+            }
+        }
+        let item = best?;
+        let account = item
+            .get("account_id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())?
+            .to_string();
+        let name = item
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        Some((account, name))
+    };
+    let cached = fetch_zalo_groups(conn, false, None).await?;
+    if let Some(found) = pick(&cached.groups) {
+        return Ok(Some(found));
+    }
+    let refreshed = fetch_zalo_groups(conn, true, None).await?;
+    Ok(pick(&refreshed.groups))
+}
+
+// ============================================================================
 // Quick Connect External Hook Handlers (`/v1/hooks/web/connect/...`)
 // ============================================================================
 
@@ -1283,6 +1813,58 @@ async fn handle_connect_zalo_send(
         );
     };
 
+    // Phanh gửi (trần theo người nhận, chung mọi nguồn): sau chống trùng và hạn mức khóa.
+    let requested_account = req
+        .account_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let (sg_account, sg_group_name) =
+        match resolve_send_target(&conn, &thread_id, requested_account.as_deref()).await {
+            Ok(Some(found)) => found,
+            // Không thấy nhóm: lần gửi sẽ tự báo lỗi; vẫn giữ chỗ để sổ ghi lần lỗi.
+            Ok(None) => (requested_account.clone().unwrap_or_else(|| "default".to_string()), None),
+            Err(err) => {
+                warn!(error = %err, "connect/zalo/send failed to resolve the Zalo group");
+                return json_error(
+                    StatusCode::BAD_GATEWAY,
+                    "Không thể tra cứu danh sách nhóm từ connector Zalo",
+                );
+            }
+        };
+    let sg_permit = match state
+        .quick_connect
+        .send_guard()
+        .reserve(SendRequest {
+            source: SendSource::Qc,
+            source_name: Some(policy.name.clone()),
+            account_id: sg_account,
+            action: "zalo.send".to_string(),
+            recipient: Recipient::new(thread_id.clone(), RecipientKind::Group, sg_group_name),
+            text_chars: count_chars(&text),
+        })
+        .await
+    {
+        Ok(p) => p,
+        Err(err) => {
+            if err.status == 429 {
+                state
+                    .quick_connect
+                    .record_event(
+                        "zalo_send_denied",
+                        Some(&policy.channel_id),
+                        None,
+                        Some(&policy.name),
+                        Some(&ip),
+                        Some(&format!("send_guard limit thread_id={thread_id}")),
+                    )
+                    .await;
+            }
+            return qc_error_response(err);
+        }
+    };
+
     let send_req = ZaloSendRequest {
         thread_id: thread_id.clone(),
         text,
@@ -1293,33 +1875,27 @@ async fn handle_connect_zalo_send(
 
     let outcome = match send_zalo_group_message(&conn, send_req, Some(&policy)).await {
         Ok(o) => o,
-        Err(ZaloSendError::BadInput(msg)) => {
-            return json_error(StatusCode::UNPROCESSABLE_ENTITY, msg);
-        }
-        Err(ZaloSendError::Forbidden(msg)) => {
-            state
-                .quick_connect
-                .record_event(
-                    "zalo_send_denied",
-                    Some(&policy.channel_id),
-                    None,
-                    Some(&policy.name),
-                    Some(&ip),
-                    Some(&msg),
-                )
-                .await;
-            return json_error(StatusCode::FORBIDDEN, msg);
-        }
-        Err(ZaloSendError::NotFound(msg)) => {
-            return json_error(StatusCode::NOT_FOUND, msg);
-        }
-        Err(ZaloSendError::Unavailable(msg)) => {
-            return json_error(StatusCode::SERVICE_UNAVAILABLE, msg);
-        }
-        Err(ZaloSendError::Upstream(msg)) => {
-            return json_error(StatusCode::BAD_GATEWAY, msg);
+        Err(err) => {
+            let status = zalo_error_status(&err);
+            let msg = err.into_message();
+            sg_permit.failed(&msg).await;
+            if status == StatusCode::FORBIDDEN {
+                state
+                    .quick_connect
+                    .record_event(
+                        "zalo_send_denied",
+                        Some(&policy.channel_id),
+                        None,
+                        Some(&policy.name),
+                        Some(&ip),
+                        Some(&msg),
+                    )
+                    .await;
+            }
+            return json_error(status, msg);
         }
     };
+    sg_permit.sent().await;
 
     if let Err(err) = permit.commit(Some(&ip)).await {
         warn!(error = %err, channel_id = %policy.channel_id, "failed to persist quick-connect send counters");
@@ -1613,11 +2189,59 @@ async fn handle_connect_zalo_call(
         guard = Some((idem_key, permit));
     }
 
-    // 11. Execute by canonical name; proactive is always true server-side.
+    // 10b. send: phanh gửi theo từng người nhận (sau chống trùng và hạn mức khóa).
+    // Hàm chỉ là tín hiệu (đang gõ, đã xem, đã nhận) không qua phanh: không tính trần, không ghi sổ.
     let args = req.args.unwrap_or_default();
-    let resp = match execute_zalo_action_core(&conn, account_id, &canonical, args, true).await {
+    let mut sg_permits: Vec<SendPermit> = Vec::new();
+    let mut exec_account: Option<String> = account_id.map(str::to_string);
+    if kind == ZaloActionKind::Send && !is_signal_action(&canonical) {
+        let recipients = call_recipients(entry, &canonical, &args);
+        if recipients.len() > SG_MAX_RECIPIENTS_PER_CALL {
+            record_zalo_call_event(&state, "zalo_call_denied", &policy, &ip, &canonical, Some(kind), account_id, Some("too many recipients")).await;
+            return json_error(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!(
+                    "Một lần gọi chỉ được gửi tới tối đa {SG_MAX_RECIPIENTS_PER_CALL} người nhận"
+                ),
+            );
+        }
+        let resolved = resolve_call_account(&catalog, account_id);
+        let base = SendRequest {
+            source: SendSource::Qc,
+            source_name: Some(policy.name.clone()),
+            account_id: resolved.clone().unwrap_or_else(|| "default".to_string()),
+            action: canonical.clone(),
+            recipient: Recipient::new(String::new(), RecipientKind::Unknown, None),
+            text_chars: call_text_chars(&args),
+        };
+        sg_permits = match reserve_all(&state.quick_connect.send_guard(), &base, recipients).await {
+            Ok(p) => p,
+            Err(err) => {
+                if err.status == 429 {
+                    record_zalo_call_event(&state, "zalo_call_denied", &policy, &ip, &canonical, Some(kind), account_id, Some("send_guard limit")).await;
+                }
+                return qc_error_response(err);
+            }
+        };
+        if resolved.is_some() {
+            exec_account = resolved;
+        }
+    }
+
+    // 11. Execute by canonical name; proactive is always true server-side.
+    let resp = match execute_zalo_action_core(&conn, exec_account.as_deref(), &canonical, args, true).await {
         Ok(v) => v,
         Err(err) => {
+            if !sg_permits.is_empty() {
+                let reason = match &err {
+                    ZaloSendError::BadInput(m)
+                    | ZaloSendError::Forbidden(m)
+                    | ZaloSendError::NotFound(m)
+                    | ZaloSendError::Unavailable(m)
+                    | ZaloSendError::Upstream(m) => m.clone(),
+                };
+                finish_permits(std::mem::take(&mut sg_permits), Some(&reason)).await;
+            }
             if mutating {
                 let reason = match &err {
                     ZaloSendError::BadInput(_) => "bad_input",
@@ -1631,6 +2255,8 @@ async fn handle_connect_zalo_call(
             return zalo_error_response(err);
         }
     };
+
+    finish_permits(std::mem::take(&mut sg_permits), None).await;
 
     let account_out = resp
         .get("account_id")

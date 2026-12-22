@@ -4,6 +4,7 @@
 
 pub mod connectors;
 pub mod quick_connect;
+pub mod send_guard;
 pub mod web;
 
 pub use connectors::{
@@ -12,5 +13,10 @@ pub use connectors::{
 };
 pub use quick_connect::{
     ChannelMode, QuickConnectError, QuickConnectPolicy, QuickConnectStore, SecurityEvent,
+};
+pub use send_guard::{
+    ApprovedDraft, DraftStatus, DraftView, LedgerView, NewDraft, Recipient, RecipientKind,
+    RecipientTotal, SendGuard, SendGuardConfig, SendGuardError, SendLogEntry, SendOutcome,
+    SendPermit, SendRequest, SendSource, SendStatus, UsageToday,
 };
 pub use web::{ApiKey, Directory, User, WebAuthenticator, WebPlugin};

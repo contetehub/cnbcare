@@ -29,6 +29,8 @@ pub const THREAD_TYPE: &str = "thread_type";
 pub const GROUP: &str = "group";
 pub const EMBEDDINGS_SERVICE: &str = "embeddings";
 pub const JUDGE_SERVICE: &str = "judge";
+pub const ROLE_DIRECTORY_SERVICE: &str = "role_directory";
+pub const CHANNEL_POLICY_SERVICE: &str = "channel_policy";
 
 pub fn valid_channel_name(name: &str) -> bool {
     let bytes = name.as_bytes();
@@ -632,11 +634,33 @@ impl ToolSpecMeta {
             parameters: self.parameters.clone(),
         }
     }
+
+    pub fn description_chars(&self) -> usize {
+        self.description.chars().count()
+    }
 }
+
+/// Ai được cầm một công cụ. Dữ liệu cho luật kiểm lúc dựng bảng nhân sự; không gửi cho model (H9).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolAudience {
+    /// Mọi nhân sự, kể cả nhân sự phục vụ khách.
+    #[default]
+    Anyone,
+    /// Chỉ nhân sự nội bộ: không mặc định, không chủ động, có khai kênh.
+    Internal,
+}
+
+/// Trần độ dài mô tả công cụ, đếm theo ký tự Unicode. Vượt thì cảnh báo lúc khởi động, không chặn.
+pub const MAX_TOOL_DESCRIPTION_CHARS: usize = 300;
 
 #[async_trait]
 pub trait ToolHandler: Send + Sync {
     fn spec(&self) -> &ToolSpecMeta;
+    /// Đối tượng dùng; mặc định `Anyone`. Công cụ chỉ dành nội bộ ghi đè thành `Internal`.
+    fn audience(&self) -> ToolAudience {
+        ToolAudience::Anyone
+    }
     async fn call(&self, args: Value, ctx: &ToolContext) -> ToolOutput;
 }
 
@@ -1400,6 +1424,29 @@ pub trait JudgeService: Send + Sync {
     ) -> Result<Vec<Value>, JudgeUnavailableError>;
 }
 
+/// Một nhân sự, đủ để hiện tên và so vai: `role` là tên plugin nhân sự, `title` là tên hiển thị.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RoleBrief {
+    pub role: String,
+    pub title: String,
+}
+
+/// Nhân sự nào phục vụ một kênh theo bảng đang chạy. `agent-server` cung cấp.
+pub trait RoleDirectory: Send + Sync {
+    /// `None`: làn không có nhân sự, hoặc chưa có bảng hợp lệ nào (đang khởi động).
+    fn role_for(&self, channel: &str, proactive: bool) -> Option<RoleBrief>;
+}
+
+/// Chính sách theo kênh cho tin chủ động. Plugin giữ kênh cung cấp.
+#[async_trait]
+pub trait ChannelPolicy: Send + Sync {
+    /// `None`: chưa biết (đang khởi động, kênh chưa lên, chưa chuyển đổi); hỏi lại sau.
+    fn proactive_on(&self, channel: &str) -> Option<bool>;
+    /// Đổi mọi `proactive: null` thành bật nếu có trong `on`, ngược lại tắt.
+    /// `false`: chưa sẵn sàng, gọi lại sau. Không đụng giá trị đã đặt.
+    async fn seed_proactive(&self, on: &[String]) -> anyhow::Result<bool>;
+}
+
 #[derive(Default)]
 pub struct ServiceHub {
     services: RwLock<HashMap<String, Arc<dyn Any + Send + Sync>>>,
@@ -1445,6 +1492,24 @@ impl ServiceHub {
     pub fn judge(&self) -> Option<Arc<dyn JudgeService>> {
         self.get_raw(JUDGE_SERVICE)
             .and_then(|v| v.downcast_ref::<Arc<dyn JudgeService>>().cloned())
+    }
+
+    pub fn provide_role_directory(&self, svc: Arc<dyn RoleDirectory>) {
+        self.provide_raw(ROLE_DIRECTORY_SERVICE, Arc::new(svc));
+    }
+
+    pub fn role_directory(&self) -> Option<Arc<dyn RoleDirectory>> {
+        self.get_raw(ROLE_DIRECTORY_SERVICE)
+            .and_then(|v| v.downcast_ref::<Arc<dyn RoleDirectory>>().cloned())
+    }
+
+    pub fn provide_channel_policy(&self, svc: Arc<dyn ChannelPolicy>) {
+        self.provide_raw(CHANNEL_POLICY_SERVICE, Arc::new(svc));
+    }
+
+    pub fn channel_policy(&self) -> Option<Arc<dyn ChannelPolicy>> {
+        self.get_raw(CHANNEL_POLICY_SERVICE)
+            .and_then(|v| v.downcast_ref::<Arc<dyn ChannelPolicy>>().cloned())
     }
 }
 

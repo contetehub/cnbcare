@@ -4,12 +4,6 @@ description = "Writes once more, at the right time, to a contact whose one-to-on
 api = 1
 runtime = "builtin"
 
-[user_config.channels]
-type = "string"
-title = "Channels"
-description = "The channels whose one-to-one chats are followed up, by the name the channel hub gives them, comma separated (e.g. zalo-a1,zalo-b2). Empty: none."
-default = ""
-
 [user_config.timezone]
 type = "string"
 title = "Time zone"

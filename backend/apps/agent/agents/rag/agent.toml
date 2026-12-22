@@ -71,11 +71,11 @@ queue_typing_max_wait_s = 5.0
 # skills: skills, rules and persona bound to the agent, to a chat plugin or to one account;
 # conversations: keeps the conversations of the channels switched on in its page (all off until then);
 # follow_up: writes once more to a chat contact whose one-to-one chat went quiet, as a case on the case engine (no
-# channel until its setting "channels" names some, and only while cases_enabled is on);
+# channel until "Chăm sóc" is switched on for that account on the Zalo accounts page, and only while cases_enabled is on);
 # connectors: the chat platforms (Zalo...) that run as their own services and sign in with a key from its page;
 # le_tan: the Receptionist (Lễ tân) virtual staff, default role of the customer-reply lane (its tools come from the code)
 # zalo_tools: 6 Zalo tools, granted only to dieu_hanh
-# dieu_hanh: Operations staff (Điều hành), internal dashboard channel `http-ops` only
+# dieu_hanh: Operations staff (Điều hành), internal dashboard channel `http-ops` and `ops-*` (owner's private Zalo messages)
 enabled = ["web", "knowledge", "jev", "skills", "conversations", "follow_up", "connectors", "le_tan", "zalo_tools", "dieu_hanh"]
 
 [plugins.skills]

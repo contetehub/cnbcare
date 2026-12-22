@@ -1,6 +1,6 @@
 name = "dieu_hanh"
 version = "0.1.0"
-description = "Virtual staff Operations (Điều hành): reply-lane role for the internal `http-ops` channel that works Zalo on the owner's command; declares only a role, no tools of its own."
+description = "Virtual staff Operations (Điều hành): reply-lane role for the internal `http-ops` channel and the `ops-*` channels (the owner's private Zalo messages) that works Zalo on the owner's command; declares only a role, no tools of its own."
 api = 1
 runtime = "builtin"
 requires = ["knowledge", "skills", "conversations", "web", "zalo_tools"]
