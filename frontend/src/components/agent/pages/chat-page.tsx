@@ -3,9 +3,13 @@
 // only). Each pick has its own conversation: switching starts a new one, so the two staff never share a session.
 // Calls `POST /agent/v1/chat` (not streamed); an answer that takes longer than the gateway waits comes back as 202
 // and is polled on `/agent/v1/ingress/<id>` until it is done.
+// With Điều hành picked, the drafts its send tools made (phanh gửi tin) show under the chat with "Gửi" / "Hủy": they
+// reload after every answer and every few seconds while some are pending. Nothing is approved for the user.
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
-import { Button, Card, Empty, Notice, PageHeader } from "@/components/agent/plugin-kit";
+import { Badge, Button, Card, Empty, Notice, PageHeader } from "@/components/agent/plugin-kit";
+import { SendGuardDraftList, usePendingDrafts } from "@/components/agent/send-guard-drafts";
+import { Link } from "@/lib/link";
 import { ApiError, agentApi as api } from "@/lib/agent/api";
 import { FIELD_CONTROL_CLASS } from "@/ui/field";
 import { cx } from "@/ui/classnames";
@@ -25,6 +29,7 @@ const FORBIDDEN_TEXT = "Chỉ quản trị viên đã đăng nhập mới chat �
 const POLL_MS = 2000;
 const POLL_TRIES = 90;
 const MAX_TEXT = 8000;
+const DRAFT_POLL_MS = 4000;
 
 interface ChatLine {
   role: "user" | "assistant" | "error";
@@ -94,6 +99,8 @@ export function ChatPage() {
   /** Bumped on every new chat: an answer that arrives for an older chat is dropped. */
   const generation = useRef(0);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const drafts = usePendingDrafts(staff === "dieu_hanh", DRAFT_POLL_MS);
+  const reloadDrafts = drafts.reload;
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
@@ -133,7 +140,10 @@ export function ChatPage() {
       if (generation.current !== mine) return;
       setLines((now) => [...now, { role: "error", text: errorMessage(err) }]);
     } finally {
-      if (generation.current === mine) setBusy(false);
+      if (generation.current === mine) {
+        setBusy(false);
+        if (staff === "dieu_hanh") void reloadDrafts();
+      }
     }
   }
 
@@ -220,6 +230,34 @@ export function ChatPage() {
           </form>
         </Card>
       </div>
+      {staff === "dieu_hanh" && (
+        <div className="mt-3">
+          <Card
+            title="Nháp chờ duyệt"
+            aside={
+              <div className="flex flex-wrap items-center gap-2">
+                {drafts.drafts.length > 0 && (
+                  <Badge tone="warning">{drafts.drafts.length} nháp</Badge>
+                )}
+                <Link href="/admin/agent/send-log" className="text-small text-link">
+                  Mở Sổ gửi tin
+                </Link>
+              </div>
+            }
+          >
+            <p className="mb-3 text-small text-ink-soft">
+              Tin Zalo Điều hành định gửi chờ bạn duyệt ở đây. Bấm Gửi mới gửi thật.
+            </p>
+            <SendGuardDraftList
+              drafts={drafts.drafts}
+              loaded={drafts.loaded}
+              error={drafts.error}
+              onChanged={reloadDrafts}
+              emptyText="Điều hành chưa tạo nháp nào đang chờ."
+            />
+          </Card>
+        </div>
+      )}
       {staff === "dieu_hanh" && (
         <div className="mt-3">
           <Notice tone="warning">

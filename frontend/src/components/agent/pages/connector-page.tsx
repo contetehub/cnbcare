@@ -8,6 +8,7 @@ import {
   pluginPageHref,
   useAgentPlugins,
 } from "@/components/agent/agent-plugins";
+import { OpsOwnersBlock } from "@/components/agent/ops-owners-block";
 import { PluginDetailPage } from "@/components/agent/pages/plugin-detail-page";
 import { PluginPageHost } from "@/components/agent/plugin-page-host";
 import { Badge, Card } from "@/components/agent/plugin-kit";
@@ -49,12 +50,15 @@ function ConnectorPage({ name, pageId }: { name: string; pageId?: string }) {
       {pageId ? (
         <PluginPageHost plugin={name} pageId={pageId} />
       ) : (
-        <Card title="Connector">
-          <p className="text-small text-ink-soft">
-            Connector {name} chạy như một dịch vụ riêng và dashboard chỉ chuyển tiếp tới nó.
-            Các trang quản trị của nó nằm ở các tab phía trên.
-          </p>
-        </Card>
+        <div className="space-y-4">
+          <Card title="Connector">
+            <p className="text-small text-ink-soft">
+              Connector {name} chạy như một dịch vụ riêng và dashboard chỉ chuyển tiếp tới nó.
+              Các trang quản trị của nó nằm ở các tab phía trên.
+            </p>
+          </Card>
+          <OpsOwnersBlock />
+        </div>
       )}
     </div>
   );

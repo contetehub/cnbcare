@@ -17,6 +17,7 @@ import {
   IconOverview,
   IconPuzzle,
   IconQuickConnect,
+  IconSendLog,
   IconSettings,
   IconSkills,
   IconToken,
@@ -65,6 +66,7 @@ const BEFORE_PLUGINS: readonly NavItem[] = [
 
 const AFTER_PLUGINS: readonly NavItem[] = [
   { to: `${AGENT_HREF}/connect`, label: "Kết nối nhanh", icon: IconQuickConnect, needs: AGENT },
+  { to: `${AGENT_HREF}/send-log`, label: "Sổ gửi tin", icon: IconSendLog, needs: AGENT },
   { to: `${AGENT_HREF}/model`, label: "Model", icon: IconModel, needs: AGENT },
   { to: `${AGENT_HREF}/settings`, label: "Cài đặt", icon: IconSettings, needs: AGENT },
   { to: `${AGENT_HREF}/tools`, label: "Công cụ", icon: IconTools, needs: AGENT },

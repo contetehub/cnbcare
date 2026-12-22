@@ -28,6 +28,7 @@ import { Route as AdminAdminAgentConnectIndexRouteImport } from './routes/_admin
 import { Route as AdminAdminAgentModelIndexRouteImport } from './routes/_admin/admin/agent/model/index'
 import { Route as AdminAdminAgentOverviewIndexRouteImport } from './routes/_admin/admin/agent/overview/index'
 import { Route as AdminAdminAgentPluginsIndexRouteImport } from './routes/_admin/admin/agent/plugins/index'
+import { Route as AdminAdminAgentSendLogIndexRouteImport } from './routes/_admin/admin/agent/send-log/index'
 import { Route as AdminAdminAgentSessionsIndexRouteImport } from './routes/_admin/admin/agent/sessions/index'
 import { Route as AdminAdminAgentSettingsIndexRouteImport } from './routes/_admin/admin/agent/settings/index'
 import { Route as AdminAdminAgentTokensIndexRouteImport } from './routes/_admin/admin/agent/tokens/index'
@@ -136,6 +137,12 @@ const AdminAdminAgentPluginsIndexRoute =
     path: '/plugins/',
     getParentRoute: () => AdminAdminAgentRouteRoute,
   } as any)
+const AdminAdminAgentSendLogIndexRoute =
+  AdminAdminAgentSendLogIndexRouteImport.update({
+    id: '/send-log/',
+    path: '/send-log/',
+    getParentRoute: () => AdminAdminAgentRouteRoute,
+  } as any)
 const AdminAdminAgentSessionsIndexRoute =
   AdminAdminAgentSessionsIndexRouteImport.update({
     id: '/sessions/',
@@ -198,6 +205,7 @@ export interface FileRoutesByFullPath {
   '/admin/agent/model/': typeof AdminAdminAgentModelIndexRoute
   '/admin/agent/overview/': typeof AdminAdminAgentOverviewIndexRoute
   '/admin/agent/plugins/': typeof AdminAdminAgentPluginsIndexRoute
+  '/admin/agent/send-log/': typeof AdminAdminAgentSendLogIndexRoute
   '/admin/agent/sessions/': typeof AdminAdminAgentSessionsIndexRoute
   '/admin/agent/settings/': typeof AdminAdminAgentSettingsIndexRoute
   '/admin/agent/tokens/': typeof AdminAdminAgentTokensIndexRoute
@@ -224,6 +232,7 @@ export interface FileRoutesByTo {
   '/admin/agent/model': typeof AdminAdminAgentModelIndexRoute
   '/admin/agent/overview': typeof AdminAdminAgentOverviewIndexRoute
   '/admin/agent/plugins': typeof AdminAdminAgentPluginsIndexRoute
+  '/admin/agent/send-log': typeof AdminAdminAgentSendLogIndexRoute
   '/admin/agent/sessions': typeof AdminAdminAgentSessionsIndexRoute
   '/admin/agent/settings': typeof AdminAdminAgentSettingsIndexRoute
   '/admin/agent/tokens': typeof AdminAdminAgentTokensIndexRoute
@@ -253,6 +262,7 @@ export interface FileRoutesById {
   '/_admin/admin/agent/model/': typeof AdminAdminAgentModelIndexRoute
   '/_admin/admin/agent/overview/': typeof AdminAdminAgentOverviewIndexRoute
   '/_admin/admin/agent/plugins/': typeof AdminAdminAgentPluginsIndexRoute
+  '/_admin/admin/agent/send-log/': typeof AdminAdminAgentSendLogIndexRoute
   '/_admin/admin/agent/sessions/': typeof AdminAdminAgentSessionsIndexRoute
   '/_admin/admin/agent/settings/': typeof AdminAdminAgentSettingsIndexRoute
   '/_admin/admin/agent/tokens/': typeof AdminAdminAgentTokensIndexRoute
@@ -282,6 +292,7 @@ export interface FileRouteTypes {
     | '/admin/agent/model/'
     | '/admin/agent/overview/'
     | '/admin/agent/plugins/'
+    | '/admin/agent/send-log/'
     | '/admin/agent/sessions/'
     | '/admin/agent/settings/'
     | '/admin/agent/tokens/'
@@ -308,6 +319,7 @@ export interface FileRouteTypes {
     | '/admin/agent/model'
     | '/admin/agent/overview'
     | '/admin/agent/plugins'
+    | '/admin/agent/send-log'
     | '/admin/agent/sessions'
     | '/admin/agent/settings'
     | '/admin/agent/tokens'
@@ -336,6 +348,7 @@ export interface FileRouteTypes {
     | '/_admin/admin/agent/model/'
     | '/_admin/admin/agent/overview/'
     | '/_admin/admin/agent/plugins/'
+    | '/_admin/admin/agent/send-log/'
     | '/_admin/admin/agent/sessions/'
     | '/_admin/admin/agent/settings/'
     | '/_admin/admin/agent/tokens/'
@@ -492,6 +505,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAdminAgentPluginsIndexRouteImport
       parentRoute: typeof AdminAdminAgentRouteRoute
     }
+    '/_admin/admin/agent/send-log/': {
+      id: '/_admin/admin/agent/send-log/'
+      path: '/send-log'
+      fullPath: '/admin/agent/send-log/'
+      preLoaderRoute: typeof AdminAdminAgentSendLogIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
+    }
     '/_admin/admin/agent/sessions/': {
       id: '/_admin/admin/agent/sessions/'
       path: '/sessions'
@@ -552,6 +572,7 @@ interface AdminAdminAgentRouteRouteChildren {
   AdminAdminAgentModelIndexRoute: typeof AdminAdminAgentModelIndexRoute
   AdminAdminAgentOverviewIndexRoute: typeof AdminAdminAgentOverviewIndexRoute
   AdminAdminAgentPluginsIndexRoute: typeof AdminAdminAgentPluginsIndexRoute
+  AdminAdminAgentSendLogIndexRoute: typeof AdminAdminAgentSendLogIndexRoute
   AdminAdminAgentSessionsIndexRoute: typeof AdminAdminAgentSessionsIndexRoute
   AdminAdminAgentSettingsIndexRoute: typeof AdminAdminAgentSettingsIndexRoute
   AdminAdminAgentTokensIndexRoute: typeof AdminAdminAgentTokensIndexRoute
@@ -569,6 +590,7 @@ const AdminAdminAgentRouteRouteChildren: AdminAdminAgentRouteRouteChildren = {
   AdminAdminAgentModelIndexRoute: AdminAdminAgentModelIndexRoute,
   AdminAdminAgentOverviewIndexRoute: AdminAdminAgentOverviewIndexRoute,
   AdminAdminAgentPluginsIndexRoute: AdminAdminAgentPluginsIndexRoute,
+  AdminAdminAgentSendLogIndexRoute: AdminAdminAgentSendLogIndexRoute,
   AdminAdminAgentSessionsIndexRoute: AdminAdminAgentSessionsIndexRoute,
   AdminAdminAgentSettingsIndexRoute: AdminAdminAgentSettingsIndexRoute,
   AdminAdminAgentTokensIndexRoute: AdminAdminAgentTokensIndexRoute,

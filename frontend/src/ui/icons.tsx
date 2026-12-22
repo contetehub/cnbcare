@@ -119,3 +119,11 @@ export const IconTools = (p: IconProps) => (
     <path d="M15.5 4.5a4 4 0 0 0-3.4 5.4L5 17a2.1 2.1 0 0 0 3 3l7.1-7.1a4 4 0 0 0 5.4-3.4l-2.6 2.6-2.4-.6-.6-2.4Z" />
   </svg>
 );
+
+export const IconSendLog = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="m4 11.5 15-6.5-4.5 15-3-6Z" />
+    <path d="m11.5 14 7.5-9" />
+    <path d="M4 19h4" />
+  </svg>
+);

@@ -375,6 +375,28 @@ let sessions: MockSession[] = [
     summary: null,
     messages: [],
   },
+  {
+    session_id: "cnb:http-ops:dashboard-mau-01:0",
+    channel: "http-ops",
+    user_id: "dashboard-mau-01",
+    created_at: isoFromNow(-90 * MIN),
+    updated_at: isoFromNow(-80 * MIN),
+    summary: null,
+    messages: [
+      {
+        role: "user",
+        text: "Liệt kê các nhóm Zalo đang theo dõi giúp mình.",
+        tools: [],
+        at: isoFromNow(-90 * MIN),
+      },
+      {
+        role: "assistant",
+        text: "Hiện có 2 nhóm: Nhóm Kỹ thuật mẫu và Nhóm Kinh doanh mẫu.",
+        tools: ["zalo_list_groups"],
+        at: isoFromNow(-89 * MIN),
+      },
+    ],
+  },
 ];
 
 const TURN_IDS = [
@@ -800,6 +822,427 @@ function registerQuickConnect(r: Router): void {
   });
 }
 
+// ---- Chủ ra lệnh qua Zalo (`/v1/plugins/connectors/ops-owners`): danh sách thay toàn bộ, kiểm như máy chủ. ----
+
+type MockOpsOwner = { channel: string; user_id: string; label: string };
+
+const opsOwnerChannels = [
+  { name: "zalo-123", connector: "zalo", listening: true },
+  { name: "zalo-456", connector: "zalo", listening: false },
+];
+
+let opsOwners: MockOpsOwner[] = [{ channel: "zalo-123", user_id: "4567890123", label: "Anh Thăng" }];
+
+/** Như `agent_proto::valid_channel_name`: 1 đến 64 byte, chữ thường/số đầu, sau đó chữ thường, số, `_`, `-`. */
+function validChannelName(name: string): boolean {
+  return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(name);
+}
+
+/** Danh sách đã kiểm, hoặc câu lỗi 422 theo đúng các điều kiện của máy chủ. */
+function readOpsOwners(raw: unknown): MockOpsOwner[] | string {
+  if (!Array.isArray(raw)) return "owners phải là một danh sách";
+  if (raw.length > 20) return "Tối đa 20 dòng";
+  const owners: MockOpsOwner[] = [];
+  const seen = new Set<string>();
+  for (const item of raw as unknown[]) {
+    const row = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+    const channel = typeof row.channel === "string" ? row.channel : "";
+    const userId = typeof row.user_id === "string" ? row.user_id : "";
+    const label = typeof row.label === "string" ? row.label : "";
+    if (!validChannelName(channel) || `ops-${channel}`.length > 64) {
+      return `Tên kênh không hợp lệ: ${channel || "(trống)"}`;
+    }
+    const userChars = Array.from(userId).length;
+    if (userChars === 0 || userChars > 128) return "Mã người dùng phải có từ 1 đến 128 ký tự";
+    if (Array.from(label).length > 60) return "Ghi chú tối đa 60 ký tự";
+    const key = `${channel}\u0000${userId}`;
+    if (seen.has(key)) return `Trùng dòng: ${channel} / ${userId}`;
+    seen.add(key);
+    owners.push({ channel, user_id: userId, label });
+  }
+  return owners;
+}
+
+function registerOpsOwners(r: Router): void {
+  const path = "/v1/plugins/connectors/ops-owners";
+  r.get(path, null, (): Reply => ({ body: { owners: opsOwners, channels: opsOwnerChannels } }));
+  r.put(path, null, (ctx): Reply => {
+    const parsed = readOpsOwners(bodyOf<{ owners?: unknown }>(ctx).owners);
+    if (typeof parsed === "string") return { status: 422, body: { detail: parsed } };
+    opsOwners = parsed;
+    return { body: { owners: opsOwners } };
+  });
+}
+
+// ---- Vai của từng kênh connector (`/v1/plugins/connectors/assignments/{channel}`): giữ trong bộ nhớ. ----
+
+type MockAssignment = { role: string | null; proactive: boolean };
+
+const assignmentOptions = [
+  { role: "le_tan", title: "Lễ tân", mode: "customers" },
+  { role: "dieu_hanh", title: "Điều hành", mode: "owners_only" },
+];
+
+/** Kênh `zalo-<mã tài khoản>` theo các tài khoản mẫu trong `connector-zalo.ts`; kênh không có ở đây là "Chưa gán vai". */
+const channelAssignments = new Map<string, MockAssignment>([
+  ["zalo-zalo-support-mau", { role: "le_tan", proactive: true }],
+]);
+
+/** Kênh không dùng ô Vai (bot, OA): luôn trả lời khách. */
+const channelsWithoutRole = new Set(["zalo-bot-dat-lich-mau"]);
+
+function assignmentView(channel: string) {
+  const { role, proactive } = channelAssignments.get(channel) ?? { role: null, proactive: false };
+  const options = channelsWithoutRole.has(channel) ? [] : assignmentOptions;
+  return {
+    channel,
+    registered: channel === "zalo-zalo-support-mau",
+    role,
+    proactive,
+    mode:
+      options.length === 0
+        ? "customers"
+        : (options.find((option) => option.role === role)?.mode ?? "silent"),
+    problem: null,
+    options,
+    proactive_title: "Chăm sóc",
+    owners: opsOwners.filter((owner) => owner.channel === channel).length,
+  };
+}
+
+function registerAssignments(r: Router): void {
+  const path = "/v1/plugins/connectors/assignments/{channel}";
+  const missing = (channel: string): Reply | null =>
+    validChannelName(channel) && channel.startsWith("zalo-")
+      ? null
+      : { status: 404, body: { detail: "Không có kênh này." } };
+  r.get(path, null, (ctx): Reply => {
+    const channel = ctx.params.channel ?? "";
+    return missing(channel) ?? { body: assignmentView(channel) };
+  });
+  r.put(path, null, (ctx): Reply => {
+    const channel = ctx.params.channel ?? "";
+    const notFound = missing(channel);
+    if (notFound) return notFound;
+    const { role, proactive } = bodyOf<{ role?: unknown; proactive?: unknown }>(ctx);
+    if ((role !== null && typeof role !== "string") || typeof proactive !== "boolean") {
+      return { status: 422, body: { detail: "Dữ liệu không hợp lệ" } };
+    }
+    if (role !== null && channelsWithoutRole.has(channel)) {
+      return { status: 422, body: { detail: "Kênh này không dùng ô Vai." } };
+    }
+    if (role !== null && !assignmentOptions.some((option) => option.role === role)) {
+      const titles = assignmentOptions.map((option) => option.title).join(", ");
+      return {
+        status: 422,
+        body: { detail: `Vai '${role}' không dùng được cho kênh này. Chọn: ${titles}.` },
+      };
+    }
+    channelAssignments.set(channel, { role, proactive });
+    return { body: assignmentView(channel) };
+  });
+}
+
+// ---- Phanh gửi tin (`/quick-connect/send-guard/*`): sổ gửi, trần theo người nhận mỗi ngày, nháp chờ duyệt. ----
+
+type MockRecipientKind = "person" | "group" | "unknown";
+
+type MockSendGuardSettings = {
+  per_person_daily: number;
+  per_group_daily: number;
+  agent_requires_approval: boolean;
+};
+
+type MockLedgerEntry = {
+  id: string;
+  at: string;
+  source: "qc" | "agent";
+  source_name: string | null;
+  account_id: string;
+  action: string;
+  recipient_id: string;
+  recipient_kind: MockRecipientKind;
+  recipient_name: string | null;
+  status: "sent" | "refused" | "failed" | "drafted";
+  reason: string | null;
+  text_chars: number;
+};
+
+type MockDraft = {
+  id: string;
+  created_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  session_id: string | null;
+  source_name: string | null;
+  account_id: string;
+  action: string;
+  recipient_id: string;
+  recipient_kind: MockRecipientKind;
+  recipient_name: string | null;
+  /** Chỉ còn khi `pending` (như `DraftView` của `send_guard.rs`). */
+  text: string | null;
+  text_chars: number;
+  /** Số tệp đính kèm. */
+  attachments: number;
+  status: "pending" | "approving" | "sent" | "rejected" | "expired" | "failed";
+  reason: string | null;
+};
+
+/** Nháp đã xử lý: xóa nội dung, giữ số ký tự, ghi giờ xử lý. */
+function closeDraft(d: MockDraft, status: MockDraft["status"], reason: string | null): MockDraft {
+  return { ...d, status, reason, text: null, decided_at: isoFromNow(0) };
+}
+
+let sendGuardSettings: MockSendGuardSettings = {
+  per_person_daily: 5,
+  per_group_daily: 20,
+  agent_requires_approval: true,
+};
+
+function vnDay(iso: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(iso));
+}
+
+function mockLedgerEntry(
+  minutesAgo: number,
+  fields: Omit<MockLedgerEntry, "id" | "at">,
+): MockLedgerEntry {
+  return { id: `sl-${randomUUID().slice(0, 8)}`, at: isoFromNow(-minutesAgo * MIN), ...fields };
+}
+
+const QC_SEND = { source: "qc" as const, source_name: "Bot công ty (mẫu)", account_id: "zalo-support-mau" };
+const AGENT_SEND = { source: "agent" as const, source_name: null, account_id: "zalo-support-mau" };
+const PERSON_MAU = {
+  recipient_id: "u-mau-0901",
+  recipient_kind: "person" as const,
+  recipient_name: "Chị Lan (mẫu)",
+};
+const GROUP_MAU = {
+  recipient_id: "g-mau-01",
+  recipient_kind: "group" as const,
+  recipient_name: "Nhóm Báo cáo Điều hành (mẫu)",
+};
+
+let sendGuardLedger: MockLedgerEntry[] = [
+  // Năm tin tới một người qua khóa Kết nối nhanh (chạm trần), lần thứ sáu bị chặn.
+  ...[50, 45, 40, 35, 30].map((ago) =>
+    mockLedgerEntry(ago, { ...QC_SEND, action: "send_message", ...PERSON_MAU, status: "sent", reason: null, text_chars: 120 + ago }),
+  ),
+  mockLedgerEntry(25, {
+    ...QC_SEND,
+    action: "send_message",
+    ...PERSON_MAU,
+    status: "refused",
+    reason: "Đã gửi 5/5 tin hôm nay tới người này, vượt trần mỗi người mỗi ngày.",
+    text_chars: 98,
+  }),
+  mockLedgerEntry(20, { ...QC_SEND, action: "send_group_message", ...GROUP_MAU, status: "sent", reason: null, text_chars: 640 }),
+  mockLedgerEntry(15, {
+    ...AGENT_SEND,
+    action: "zalo_send_group_message",
+    ...GROUP_MAU,
+    status: "drafted",
+    reason: "Agent phải được duyệt mới gửi: đã tạo nháp.",
+    text_chars: 212,
+  }),
+  mockLedgerEntry(8, {
+    ...AGENT_SEND,
+    action: "send_message",
+    recipient_id: "u-mau-0777",
+    recipient_kind: "unknown",
+    recipient_name: null,
+    status: "failed",
+    reason: "Zalo trả lỗi: không tìm thấy người nhận.",
+    text_chars: 45,
+  }),
+];
+
+let sendGuardDrafts: MockDraft[] = [
+  {
+    id: "dr-mau-01",
+    created_at: isoFromNow(-15 * MIN),
+    expires_at: isoFromNow(24 * HOUR - 15 * MIN),
+    decided_at: null,
+    session_id: "dashboard-ops-mau",
+    source_name: "Điều hành",
+    account_id: "zalo-support-mau",
+    action: "send_group_message",
+    ...GROUP_MAU,
+    text: "Báo cáo nhanh: hôm nay có 12 lịch hẹn, 2 lịch đổi giờ. Chi tiết gửi trong file tổng hợp cuối ngày.",
+    text_chars: 98,
+    attachments: 1,
+    status: "pending",
+    reason: null,
+  },
+  {
+    id: "dr-mau-02",
+    created_at: isoFromNow(-3 * MIN),
+    expires_at: isoFromNow(24 * HOUR - 3 * MIN),
+    decided_at: null,
+    session_id: "dashboard-ops-mau",
+    source_name: "Điều hành",
+    account_id: "zalo-support-mau",
+    action: "send_message",
+    ...PERSON_MAU,
+    text: "Chào chị Lan, lịch hẹn của chị đã được dời sang 15:00 ngày mai.",
+    text_chars: 63,
+    attachments: 0,
+    status: "pending",
+    reason: null,
+  },
+  {
+    id: "dr-mau-00",
+    created_at: isoFromNow(-3 * HOUR),
+    expires_at: isoFromNow(21 * HOUR),
+    decided_at: isoFromNow(-2 * HOUR),
+    session_id: "dashboard-ops-mau",
+    source_name: "Điều hành",
+    account_id: "zalo-support-mau",
+    action: "send_group_message",
+    recipient_id: "g-mau-02",
+    recipient_kind: "group",
+    recipient_name: "Nhóm Kế toán & Thu chi (mẫu)",
+    text: null,
+    text_chars: 154,
+    attachments: 0,
+    status: "rejected",
+    reason: "Chủ hủy nháp",
+  },
+];
+
+function sendGuardLimit(kind: MockRecipientKind): number {
+  return kind === "group" ? sendGuardSettings.per_group_daily : sendGuardSettings.per_person_daily;
+}
+
+function sentToday(accountId: string, recipientId: string, day: string): number {
+  return sendGuardLedger.filter(
+    (e) =>
+      e.status === "sent" &&
+      e.account_id === accountId &&
+      e.recipient_id === recipientId &&
+      vnDay(e.at) === day,
+  ).length;
+}
+
+function expireDrafts(): void {
+  const now = Date.now();
+  sendGuardDrafts = sendGuardDrafts.map((d) =>
+    d.status === "pending" && Date.parse(d.expires_at) <= now ? closeDraft(d, "expired", "Nháp hết hạn sau 24 giờ") : d,
+  );
+}
+
+function readLimit(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 500 ? value : null;
+}
+
+function registerSendGuard(r: Router): void {
+  const base = "/v1/plugins/web/quick-connect/send-guard";
+  r.get(`${base}/settings`, null, (): Reply => ({ body: sendGuardSettings }));
+  r.put(`${base}/settings`, null, (ctx): Reply => {
+    const input = bodyOf<{
+      per_person_daily?: unknown;
+      per_group_daily?: unknown;
+      agent_requires_approval?: unknown;
+    }>(ctx);
+    const perPerson = readLimit(input.per_person_daily);
+    const perGroup = readLimit(input.per_group_daily);
+    if (perPerson === null || perGroup === null || typeof input.agent_requires_approval !== "boolean") {
+      return { status: 422, body: { detail: "Trần tin mỗi ngày phải từ 1 đến 500" } };
+    }
+    sendGuardSettings = {
+      per_person_daily: perPerson,
+      per_group_daily: perGroup,
+      agent_requires_approval: input.agent_requires_approval,
+    };
+    return { body: sendGuardSettings };
+  });
+  r.get(`${base}/ledger`, null, (ctx): Reply => {
+    const day = ctx.query.get("day") ?? vnDay(isoFromNow(0));
+    const limit = Math.max(1, Math.min(1000, Number(ctx.query.get("limit") ?? 200) || 200));
+    const ofDay = sendGuardLedger.filter((e) => vnDay(e.at) === day);
+    const byRecipient = new Map<
+      string,
+      {
+        account_id: string;
+        recipient_id: string;
+        recipient_name: string | null;
+        recipient_kind: MockRecipientKind;
+        sent: number;
+        limit: number;
+      }
+    >();
+    for (const e of ofDay) {
+      const key = `${e.account_id}:${e.recipient_id}`;
+      const now = byRecipient.get(key) ?? {
+        account_id: e.account_id,
+        recipient_id: e.recipient_id,
+        recipient_name: e.recipient_name,
+        recipient_kind: e.recipient_kind,
+        sent: 0,
+        limit: sendGuardLimit(e.recipient_kind),
+      };
+      if (e.status === "sent") now.sent += 1;
+      byRecipient.set(key, now);
+    }
+    const entries = [...ofDay].sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
+    const totals = [...byRecipient.values()].sort((a, b) => b.sent - a.sent);
+    return { body: { day, entries, totals, dropped: 0 } };
+  });
+  r.get(`${base}/drafts`, null, (ctx): Reply => {
+    expireDrafts();
+    const status = ctx.query.get("status");
+    const drafts = sendGuardDrafts.filter((d) => !status || d.status === status);
+    return { body: { drafts } };
+  });
+  r.post(`${base}/drafts/{draft_id}/approve`, null, (ctx): Reply => {
+    expireDrafts();
+    const found = sendGuardDrafts.find((d) => d.id === ctx.params.draft_id);
+    if (!found) return { status: 404, body: { detail: "Không tìm thấy nháp." } };
+    if (found.status !== "pending") {
+      return { status: 409, body: { detail: "Nháp này không còn chờ duyệt." } };
+    }
+    const day = vnDay(isoFromNow(0));
+    const limit = sendGuardLimit(found.recipient_kind);
+    const sent = sentToday(found.account_id, found.recipient_id, day);
+    const common = {
+      ...AGENT_SEND,
+      account_id: found.account_id,
+      action: found.action,
+      recipient_id: found.recipient_id,
+      recipient_kind: found.recipient_kind,
+      recipient_name: found.recipient_name,
+      text_chars: found.text_chars,
+    };
+    if (sent >= limit) {
+      const who = found.recipient_kind === "group" ? "nhóm" : "người";
+      const reason = `Đã gửi ${sent}/${limit} tin hôm nay tới ${who} này, vượt trần mỗi ${who} mỗi ngày. Nháp vẫn chờ, thử lại ngày mai hoặc nâng trần.`;
+      sendGuardLedger = [mockLedgerEntry(0, { ...common, status: "refused", reason }), ...sendGuardLedger];
+      return { status: 429, body: { detail: reason } };
+    }
+    sendGuardLedger = [mockLedgerEntry(0, { ...common, status: "sent", reason: "Chủ duyệt nháp" }), ...sendGuardLedger];
+    const draft = closeDraft(found, "sent", null);
+    sendGuardDrafts = sendGuardDrafts.map((d) => (d.id === found.id ? draft : d));
+    return { body: { ok: true, draft, result: { msg_id: `mock-${randomUUID().slice(0, 8)}` } } };
+  });
+  r.post(`${base}/drafts/{draft_id}/reject`, null, (ctx): Reply => {
+    expireDrafts();
+    const found = sendGuardDrafts.find((d) => d.id === ctx.params.draft_id);
+    if (!found) return { status: 404, body: { detail: "Không tìm thấy nháp." } };
+    if (found.status !== "pending") {
+      return { status: 409, body: { detail: "Nháp này không còn chờ duyệt." } };
+    }
+    const draft = closeDraft(found, "rejected", "Chủ hủy nháp");
+    sendGuardDrafts = sendGuardDrafts.map((d) => (d.id === found.id ? draft : d));
+    return { body: { ok: true, draft } };
+  });
+}
+
 export function buildAgentRouter(): Router {
   const r = new Router();
   r.get("/v1/admin/sessions", null, (ctx): Reply => {
@@ -976,6 +1419,9 @@ export function buildAgentRouter(): Router {
   registerAgentCases(r);
   registerKnowledge(r);
   registerQuickConnect(r);
+  registerSendGuard(r);
+  registerOpsOwners(r);
+  registerAssignments(r);
   return r;
 }
 
