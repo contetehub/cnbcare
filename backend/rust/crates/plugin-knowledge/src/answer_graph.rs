@@ -4,7 +4,8 @@
 //! Flow:
 //! ```text
 //! search (code) ─found───────────────────────────► answer (model)
-//!    └─not found, once ─► rewrite (model, private) ┘ back to search
+//!    └─not found, once, query >= SHORT_QUERY_WORDS words ─► rewrite (model, private) ┘ back to search
+//!    (a shorter query skips rewrite and goes straight to answer: one model call fewer)
 //! answer ─► check (code) ─ok─► send
 //!              ├─stray numbers, once ─► answer again, told why
 //!              └─again ─► safe_answer (model, no numbers) ─► check_safe ─ok─► send
@@ -32,6 +33,11 @@ use crate::text::truncate_chars;
 pub const REWRITES: usize = 1;
 pub const REVISIONS: usize = 1;
 pub const SHORT_WORDS: usize = 6;
+/// A search query with fewer words than this skips the `rewrite` step when nothing is found
+/// (greetings, thanks, one-word fragments): rewriting them rarely finds anything and costs a
+/// model call. Counted on the query actually searched (`asked` already joined the previous
+/// user message when the current one was short).
+pub const SHORT_QUERY_WORDS: usize = 4;
 pub const MAX_NODES: usize = 20;
 pub const SYSTEM_NOTE_PREFIX: &str = "[System";
 
@@ -394,6 +400,12 @@ fn parse_rewritten(_state: &Value, outcome: &ModelOutcome) -> Map<String, Value>
     patch
 }
 
+/// True when the searched query is too short to be worth a model rewrite.
+fn short_query(state: &Value) -> bool {
+    let query = state.get("query").and_then(Value::as_str).unwrap_or("");
+    query.split_whitespace().count() < SHORT_QUERY_WORDS
+}
+
 fn rewrite_instruction(state: &Value) -> String {
     let query = state.get("query").and_then(Value::as_str).unwrap_or("");
     format!(
@@ -501,6 +513,7 @@ pub fn answer_graph(runtime: Arc<KnowledgeRuntime>) -> TurnGraphSpec {
             dst: "rewrite".to_string(),
             when: Some(Arc::new(|s: &Value| {
                 s.get("rewrites").and_then(Value::as_u64).unwrap_or(0) < REWRITES as u64
+                    && !short_query(s)
             })),
             counter: None,
             on: EdgeOn::Ok,
