@@ -19,6 +19,7 @@ use async_trait::async_trait;
 use serde_json::{json, Map, Value};
 use uuid::Uuid;
 
+use crate::elide::elide_old_tool_results;
 use crate::guard::{LoopGuard, LoopGuardPolicy};
 use crate::repair::missing_tool_results;
 use crate::retry::RetryPolicy;
@@ -31,7 +32,7 @@ pub const FLUSH_NOTE: &str =
      the memory tool. Otherwise reply: nothing to save.";
 
 /// Prefix for every harness-authored note injected into the conversation as a user message.
-pub const SYSTEM_NOTE_PREFIX: &str = "[System";
+pub use agent_proto::elide::SYSTEM_NOTE_PREFIX;
 
 pub const UNSENT_NOTE: &str =
     "[System] The person wrote again before your last answer was sent, so that answer was NOT \
@@ -459,7 +460,9 @@ impl<'a> TurnExecution<'a> {
     }
 
     fn build_request(&self, step: StepInfo, offered: &[ToolSchema]) -> LlmRequest {
-        let visible = self.visible_history();
+        // Request-only: long tool results of older turns become a one-line note (crate::elide).
+        let first_kept = self.history.len() - self.visible_history().len();
+        let visible = elide_old_tool_results(&self.history, first_kept, self.turn_start);
         let mut combined_notes: Vec<String> = Vec::with_capacity(
             self.input.extra_instructions.len() + self.standing.len() + self.notes.len(),
         );
@@ -474,9 +477,9 @@ impl<'a> TurnExecution<'a> {
             &combined_notes,
         );
         let messages = if context_block.is_empty() {
-            visible.to_vec()
+            visible
         } else {
-            self.runner.prompt.attach_context(visible, &context_block)
+            self.runner.prompt.attach_context(&visible, &context_block)
         };
 
         LlmRequest {
@@ -567,6 +570,7 @@ impl<'a> TurnExecution<'a> {
                 self.compaction.as_ref(),
                 self.max_output_tokens,
                 force,
+                self.turn_start,
             )
             .await?;
 

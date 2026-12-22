@@ -18,6 +18,10 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use thiserror::Error;
 
+pub mod elide;
+pub mod roles;
+pub use roles::*;
+
 pub const DEFAULT_TENANT: &str = "default";
 pub const MAX_SESSION_ID_CHARS: usize = 200;
 pub const PROACTIVE: &str = "proactive";
@@ -1506,6 +1510,7 @@ pub struct PluginBundle {
     pub turn_graph: Option<Arc<TurnGraphSpec>>,
     pub cases: Vec<Arc<CaseSpec>>,
     pub background_jobs: Vec<PluginBackgroundJob>,
+    pub role: Option<RoleSpec>,
 }
 
 #[async_trait]
@@ -1599,6 +1604,11 @@ pub trait ContextCompactor: Send + Sync {
         tools: &[ToolSchema],
     ) -> usize;
 
+    /// `turn_start` is the index of the running turn's first message (`messages.len()` when no
+    /// turn is running). The threshold and the kept tail are measured on the history as the
+    /// model will see it, with old tool results trimmed (`elide`); the returned messages and the
+    /// stored history stay untrimmed.
+    #[allow(clippy::too_many_arguments)]
     async fn prepare_history(
         &self,
         model: &dyn ModelClient,
@@ -1608,6 +1618,7 @@ pub trait ContextCompactor: Send + Sync {
         existing: Option<&CompactionRecord>,
         max_output_tokens: u32,
         force: bool,
+        turn_start: usize,
     ) -> anyhow::Result<CompactedHistory>;
 }
 

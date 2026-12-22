@@ -1689,15 +1689,28 @@ impl ToolHandler for ZaloGetGroupMessagesTool {
     }
 }
 
-/// Returns all agent tools provided by the `connectors` plugin.
+/// The only Zalo tools the `zalo_tools` plugin registers (owner decision 22/12/2026, A2).
+/// The 5 large tools (`zalo_business_profile`, `zalo_rich_messaging`, `zalo_group_admin`,
+/// `zalo_contacts_friends_labels`, `zalo_reminders_polls_notes`) stay in the code
+/// (`social_action_tools`, `admin_action_tools`) but are not registered: every operation they
+/// wrap is still reachable through `zalo_call_api` and the shared executor.
+pub const ZALO_TOOL_NAMES: &[&str] = &[
+    "zalo_list_groups",
+    "zalo_get_group_messages",
+    "zalo_send_group_message",
+    "zalo_list_capabilities",
+    "zalo_call_api",
+    "zalo_recent_events",
+];
+
+/// Returns the agent tools registered by the `zalo_tools` plugin (exactly `ZALO_TOOL_NAMES`).
 pub fn connector_tools(state: Arc<ConnectorsState>) -> Vec<Arc<dyn ToolHandler>> {
     let mut out: Vec<Arc<dyn ToolHandler>> = vec![
         Arc::new(ZaloListGroupsTool::new(state.clone())),
         Arc::new(ZaloGetGroupMessagesTool::new(state.clone())),
         Arc::new(ZaloSendGroupMessageTool::new(state.clone())),
     ];
-    out.extend(super::zalo_actions_core::core_action_tools(state.clone()));
-    out.extend(super::zalo_actions_social::social_action_tools(state.clone()));
-    out.extend(super::zalo_actions_admin::admin_action_tools(state));
+    out.extend(super::zalo_actions_core::core_action_tools(state));
+    out.retain(|tool| ZALO_TOOL_NAMES.contains(&tool.spec().name.as_str()));
     out
 }

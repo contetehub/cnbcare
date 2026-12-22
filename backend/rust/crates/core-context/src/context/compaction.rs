@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use agent_proto::elide::elide_old_tool_results;
 use agent_proto::{
     Block, CompactedHistory, CompactionRecord, ContextCompactor, LlmRequest, Message, ModelClient,
     ReasoningEffort, Role, StopReason, ToolSchema, Usage,
@@ -154,14 +155,19 @@ impl ContextCompactor for ContextManager {
         existing: Option<&CompactionRecord>,
         max_output_tokens: u32,
         force: bool,
+        turn_start: usize,
     ) -> anyhow::Result<CompactedHistory> {
         let start = existing
             .map(|rec| rec.first_kept.min(messages.len()))
             .unwrap_or(0);
         let active = &messages[start..];
 
+        // Measure what the model is sent: old long tool results trimmed by the same rule as the
+        // request (agent_proto::elide). Same length and order as `messages`, so indices match.
+        let measured = elide_old_tool_results(messages, 0, turn_start);
+
         let policy = self.policy();
-        let estimated = self.estimate_request_tokens(system, active, tools);
+        let estimated = self.estimate_request_tokens(system, &measured[start..], tools);
         if !force && estimated <= policy.threshold(max_output_tokens) {
             return Ok(CompactedHistory {
                 messages: active.to_vec(),
@@ -182,7 +188,7 @@ impl ContextCompactor for ContextManager {
             policy.keep_budget(max_output_tokens)
         };
 
-        let Some(cut) = choose_cut(messages, start, keep_from, keep_budget, &self.estimator) else {
+        let Some(cut) = choose_cut(&measured, start, keep_from, keep_budget, &self.estimator) else {
             return Ok(CompactedHistory {
                 messages: active.to_vec(),
                 compacted: false,

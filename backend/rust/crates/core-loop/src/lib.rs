@@ -2,6 +2,7 @@
 //! graph validation rules (H3), and pure case rules & steering tools.
 
 pub mod cases;
+pub mod elide;
 pub mod graph_rules;
 pub mod guard;
 pub mod repair;

@@ -298,6 +298,36 @@ fn quick_connect_channel_of(principal: &Principal) -> Option<String> {
     }
 }
 
+/// Resolves the optional `sub_channel` of a chat request into the channel `http-<sub>`.
+/// Only a principal with the admin scope (dashboard sign-in or the admin token) may use it; a Quick Connect key or
+/// an API key that sends one is refused (403), never silently ignored. The gateway only joins the name: which
+/// virtual staff serves the channel is decided by the role table, not here (H1).
+fn sub_channel_of(sub: Option<&str>, principal: &Principal) -> Result<Option<String>, Response> {
+    let Some(sub) = sub else {
+        return Ok(None);
+    };
+    let well_formed = !sub.is_empty()
+        && sub.len() <= 16
+        && sub.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+    if !well_formed {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid",
+            "sub_channel must be 1 to 16 characters of a-z and 0-9",
+            None,
+        ));
+    }
+    if !is_admin(principal) || quick_connect_channel_of(principal).is_some() {
+        return Err(api_error(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "sub_channel is only for a signed-in dashboard admin",
+            None,
+        ));
+    }
+    Ok(Some(format!("{CHANNEL}-{sub}")))
+}
+
 // ============================================================================
 // Gateway State & Router Builder
 // ============================================================================
@@ -750,6 +780,9 @@ struct ChatRequestBody {
     #[serde(default)]
     conversation_id: Option<String>,
     text: String,
+    /// Optional internal sub-channel: the turn runs on channel `http-<sub_channel>`. Dashboard admins only.
+    #[serde(default)]
+    sub_channel: Option<String>,
 }
 
 impl ChatRequestBody {
@@ -797,6 +830,9 @@ struct ResetRequestBody {
     user_id: String,
     #[serde(default)]
     conversation_id: Option<String>,
+    /// Same meaning as in `ChatRequestBody`.
+    #[serde(default)]
+    sub_channel: Option<String>,
 }
 
 impl ResetRequestBody {
@@ -827,10 +863,16 @@ async fn handle_chat(
     if let Err(msg) = req.validate() {
         return api_error(StatusCode::UNPROCESSABLE_ENTITY, "invalid", &msg, None);
     }
+    let sub_ch = match sub_channel_of(req.sub_channel.as_deref(), &principal) {
+        Ok(ch) => ch,
+        Err(resp) => return resp,
+    };
     let mut inbound = req.to_inbound();
     if let Some(qc_ch) = quick_connect_channel_of(&principal) {
         inbound.channel = qc_ch;
         inbound.user_id = principal.subject.clone();
+    } else if let Some(ch) = sub_ch {
+        inbound.channel = ch;
     }
     let (record, _) = match state
         .runtime
@@ -871,10 +913,16 @@ async fn handle_chat_stream(
     if let Err(msg) = req.validate() {
         return api_error(StatusCode::UNPROCESSABLE_ENTITY, "invalid", &msg, None);
     }
+    let sub_ch = match sub_channel_of(req.sub_channel.as_deref(), &principal) {
+        Ok(ch) => ch,
+        Err(resp) => return resp,
+    };
     let mut inbound = req.to_inbound();
     if let Some(qc_ch) = quick_connect_channel_of(&principal) {
         inbound.channel = qc_ch;
         inbound.user_id = principal.subject.clone();
+    } else if let Some(ch) = sub_ch {
+        inbound.channel = ch;
     }
     let (observer, receiver) = StreamObserver::channel();
     let (record, created) = match state
@@ -937,7 +985,13 @@ async fn handle_reset(
         return api_error(StatusCode::UNPROCESSABLE_ENTITY, "invalid", &msg, None);
     }
     let conv_id = req.conversation_id.as_deref().unwrap_or(&req.user_id);
-    let ch = quick_connect_channel_of(&principal).unwrap_or_else(|| CHANNEL.to_string());
+    let sub_ch = match sub_channel_of(req.sub_channel.as_deref(), &principal) {
+        Ok(ch) => ch,
+        Err(resp) => return resp,
+    };
+    let ch = quick_connect_channel_of(&principal)
+        .or(sub_ch)
+        .unwrap_or_else(|| CHANNEL.to_string());
     match state.runtime.dispatcher.reset(&ch, conv_id).await {
         Ok(session_id) => Json(json!({ "session_id": session_id })).into_response(),
         Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, "internal", &err.to_string(), None),

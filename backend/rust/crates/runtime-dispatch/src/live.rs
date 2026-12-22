@@ -9,7 +9,7 @@ use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use agent_proto::{
-    IngressRow, LoopConfig, PromptEnv, TurnGraphSpec, TurnObserver,
+    IngressRow, LoopConfig, PromptEnv, RoleEntry, RoleTable, TurnGraphSpec, TurnObserver,
 };
 use axum::response::sse::Event as AxumSseEvent;
 use chrono::{DateTime, Utc};
@@ -39,6 +39,17 @@ pub struct LiveAgentSnapshot {
     pub allowed_tools: Option<Vec<String>>,
     pub turn_graph: Option<Arc<TurnGraphSpec>>,
     pub budget: TokenBudget,
+    /// Nhân sự ảo đã kiểm; `None` hoặc rỗng = chế độ cũ.
+    pub roles: Option<Arc<RoleTable>>,
+}
+
+/// Những gì một lượt dùng, sau khi code chọn nhân sự theo (kênh, lượt chủ động) (L4: model không chọn).
+pub struct TurnSetup {
+    pub role: Option<String>,
+    pub env: PromptEnv,
+    pub allowed_tools: Option<Vec<String>>,
+    pub turn_graph: Option<Arc<TurnGraphSpec>>,
+    pub extra_instructions: Vec<String>,
 }
 
 impl LiveAgentSnapshot {
@@ -58,6 +69,50 @@ impl LiveAgentSnapshot {
             allowed_tools,
             turn_graph: None,
             budget: TokenBudget::default(),
+            roles: None,
+        }
+    }
+
+    /// Lời nhắc phiên của nhân sự trả lời: công cụ lọc giữ thứ tự, `prompt` nối vào persona.
+    fn customer_env(&self, r: &RoleEntry) -> PromptEnv {
+        let mut env = self.env.clone();
+        env.tool_names.retain(|t| r.spec.tools.contains(t));
+        if !r.spec.prompt.is_empty() {
+            env.persona = format!("{}\n\n{}", env.persona, r.spec.prompt);
+        }
+        env
+    }
+
+    pub fn for_turn(&self, channel: &str, proactive: bool) -> TurnSetup {
+        let table = self.roles.as_deref().filter(|t| !t.is_empty());
+        let Some(r) = table.and_then(|t| t.pick(channel, proactive)) else {
+            return TurnSetup {
+                role: None,
+                env: self.env.clone(),
+                allowed_tools: self.allowed_tools.clone(),
+                turn_graph: self.turn_graph.clone(),
+                extra_instructions: Vec::new(),
+            };
+        };
+        if !proactive {
+            return TurnSetup {
+                role: Some(r.plugin.clone()),
+                env: self.customer_env(r),
+                allowed_tools: Some(r.spec.tools.clone()),
+                turn_graph: if r.spec.turn_graph { self.turn_graph.clone() } else { None },
+                extra_instructions: Vec::new(),
+            };
+        }
+        // H9: mượn env của nhân sự trả lời cùng kênh để lời nhắc phiên không đổi vân tay.
+        let env = table
+            .and_then(|t| t.pick(channel, false))
+            .map_or_else(|| self.env.clone(), |c| self.customer_env(c));
+        TurnSetup {
+            role: Some(r.plugin.clone()),
+            env,
+            allowed_tools: Some(r.spec.tools.clone()),
+            turn_graph: None,
+            extra_instructions: if r.spec.prompt.is_empty() { Vec::new() } else { vec![r.spec.prompt.clone()] },
         }
     }
 

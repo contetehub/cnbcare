@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::connectors::plugin::ConnectorsState;
+use crate::connectors::tools::ZaloSendError;
 use crate::quick_connect::{QuickConnectPolicy, QC_CHANNEL_PREFIX};
 
 const MAX_ATTACHMENT_B64_CHARS: usize = 28_000_000;
@@ -270,19 +271,179 @@ pub(crate) async fn check_zalo_operator_caller(
 }
 
 /// Sends a signed JSON `POST` request to an active Zalo connector callback route.
+async fn query_zalo_connector_core(
+    state: &ConnectorsState,
+    route: &str,
+    payload: &Value,
+) -> Result<Value, ZaloSendError> {
+    let Some(ch) = super::tools::pick_zalo_channel(state) else {
+        return Err(ZaloSendError::Unavailable(
+            "Chưa có tài khoản Zalo nào đang hoạt động trên connector Zalo.".to_string(),
+        ));
+    };
+    ch.query_connector(route, payload).await.map_err(|err| {
+        ZaloSendError::Upstream(format!("Không thể gọi connector Zalo ({route}): {err}"))
+    })
+}
+
+/// Sends a signed JSON `POST` request to an active Zalo connector callback route (tool form).
 pub(crate) async fn query_zalo_connector(
     state: &ConnectorsState,
     route: &str,
     payload: &Value,
 ) -> Result<Value, ToolOutput> {
-    let Some(ch) = super::tools::pick_zalo_channel(state) else {
-        return Err(ToolOutput::err(
-            "Chưa có tài khoản Zalo nào đang hoạt động trên connector Zalo.",
-        ));
-    };
-    ch.query_connector(route, payload)
+    query_zalo_connector_core(state, route, payload)
         .await
-        .map_err(|err| ToolOutput::err(format!("Không thể gọi connector Zalo ({route}): {err}")))
+        .map_err(|err| ToolOutput::err(err.into_message()))
+}
+
+/// Core executor shared by tools and the Quick Connect HTTP route: rejects an empty or
+/// forbidden action, then calls `POST /actions/execute` and returns the connector JSON.
+pub(crate) async fn execute_zalo_action_core(
+    state: &ConnectorsState,
+    account_id: Option<&str>,
+    action: &str,
+    args: Vec<Value>,
+    proactive: bool,
+) -> Result<Value, ZaloSendError> {
+    let action_name = action.trim();
+    if action_name.is_empty() {
+        return Err(ZaloSendError::BadInput(
+            "Thiếu tên hàm Zalo API (action).".to_string(),
+        ));
+    }
+    if is_forbidden_zca_action(action_name) {
+        return Err(ZaloSendError::Forbidden(format!(
+            "Hàm Zalo API '{action_name}' bị chặn vì lý do bảo mật phiên đăng nhập."
+        )));
+    }
+    let acc = normalize_account_id(account_id);
+    query_zalo_connector_core(
+        state,
+        "/actions/execute",
+        &json!({
+            "account_id": acc,
+            "action": action_name,
+            "args": args,
+            "proactive": proactive,
+        }),
+    )
+    .await
+}
+
+/// Fetches the raw action catalog via `POST /actions/catalog`.
+pub(crate) async fn fetch_zalo_catalog(state: &ConnectorsState) -> Result<Value, ZaloSendError> {
+    query_zalo_connector_core(state, "/actions/catalog", &json!({})).await
+}
+
+/// Finds one catalog entry by `action` (trimmed, ASCII case-insensitive).
+pub(crate) fn find_catalog_action<'a>(catalog: &'a Value, action: &str) -> Option<&'a Value> {
+    let needle = action.trim();
+    catalog
+        .get("actions")
+        .and_then(Value::as_array)?
+        .iter()
+        .find(|item| {
+            item.get("action")
+                .and_then(Value::as_str)
+                .is_some_and(|a| a.trim().eq_ignore_ascii_case(needle))
+        })
+}
+
+/// Filters the catalog by category/kind/query (and drops `sample_args` unless asked),
+/// always excluding `FORBIDDEN_ZCA_ACTIONS`. Returns
+/// `{ok,total,matched,categories,running_accounts,actions}`.
+pub(crate) fn filter_zalo_catalog(
+    catalog: &Value,
+    category: Option<&str>,
+    kind: Option<&str>,
+    query: Option<&str>,
+    include_samples: bool,
+) -> Value {
+    fn clean(v: Option<&str>) -> Option<&str> {
+        v.map(str::trim).filter(|s| !s.is_empty())
+    }
+    let all_actions = catalog
+        .get("actions")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let total = catalog
+        .get("total")
+        .and_then(Value::as_u64)
+        .unwrap_or(all_actions.len() as u64);
+    let categories = catalog
+        .get("categories")
+        .cloned()
+        .unwrap_or_else(|| json!([]));
+    let running_accounts = catalog
+        .get("running_accounts")
+        .cloned()
+        .unwrap_or_else(|| json!([]));
+
+    let cat_filter = clean(category);
+    let kind_filter = clean(kind);
+    let query_filter = clean(query).map(str::to_lowercase);
+
+    let mut filtered: Vec<Value> = Vec::new();
+    for item in all_actions {
+        if item
+            .get("action")
+            .and_then(Value::as_str)
+            .is_some_and(is_forbidden_zca_action)
+        {
+            continue;
+        }
+        if let Some(expected_cat) = cat_filter {
+            let matched_cat = item
+                .get("category")
+                .and_then(Value::as_str)
+                .is_some_and(|c| c.eq_ignore_ascii_case(expected_cat));
+            if !matched_cat {
+                continue;
+            }
+        }
+        if let Some(expected_kind) = kind_filter {
+            let matched_kind = item
+                .get("kind")
+                .and_then(Value::as_str)
+                .is_some_and(|k| k.eq_ignore_ascii_case(expected_kind));
+            if !matched_kind {
+                continue;
+            }
+        }
+        if let Some(ref needle) = query_filter {
+            let matches_field = |key: &str| {
+                item.get(key)
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| s.to_lowercase().contains(needle.as_str()))
+            };
+            if !(matches_field("action")
+                || matches_field("summary")
+                || matches_field("args_hint"))
+            {
+                continue;
+            }
+        }
+
+        if !include_samples {
+            if let Value::Object(mut obj) = item {
+                obj.remove("sample_args");
+                filtered.push(Value::Object(obj));
+                continue;
+            }
+        }
+        filtered.push(item);
+    }
+
+    json!({
+        "ok": true,
+        "total": total,
+        "matched": filtered.len(),
+        "categories": categories,
+        "running_accounts": running_accounts,
+        "actions": filtered,
+    })
 }
 
 /// Executes a single safe `zca-js` API action via `POST /actions/execute` on the Zalo connector.
@@ -294,30 +455,10 @@ pub(crate) async fn execute_zalo_action(
     proactive: bool,
 ) -> ToolOutput {
     let action_name = action.trim();
-    if action_name.is_empty() {
-        return ToolOutput::err("Thiếu tên hàm Zalo API (action).");
-    }
-    if is_forbidden_zca_action(action_name) {
-        return ToolOutput::err(format!(
-            "Hàm Zalo API '{action_name}' bị chặn vì lý do bảo mật phiên đăng nhập."
-        ));
-    }
-
-    let acc = normalize_account_id(account_id);
-    let resp = match query_zalo_connector(
-        state,
-        "/actions/execute",
-        &json!({
-            "account_id": acc,
-            "action": action_name,
-            "args": args,
-            "proactive": proactive,
-        }),
-    )
-    .await
+    let resp = match execute_zalo_action_core(state, account_id, action_name, args, proactive).await
     {
         Ok(val) => val,
-        Err(out) => return out,
+        Err(err) => return ToolOutput::err(err.into_message()),
     };
 
     match serde_json::to_string_pretty(&resp) {
@@ -424,87 +565,21 @@ impl ToolHandler for ZaloListCapabilitiesTool {
             }
         };
 
-        let catalog = match query_zalo_connector(&self.state, "/actions/catalog", &json!({})).await {
+        let catalog = match fetch_zalo_catalog(&self.state).await {
             Ok(val) => val,
-            Err(out) => return out,
+            Err(err) => return ToolOutput::err(err.into_message()),
         };
 
-        let all_actions = catalog
-            .get("actions")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let total = catalog
-            .get("total")
-            .and_then(Value::as_u64)
-            .unwrap_or(all_actions.len() as u64);
-        let categories = catalog
-            .get("categories")
-            .cloned()
-            .unwrap_or_else(|| json!([]));
-        let running_accounts = catalog
-            .get("running_accounts")
-            .cloned()
-            .unwrap_or_else(|| json!([]));
-
-        let cat_filter = clean_opt_str(parsed.category);
-        let kind_filter = clean_opt_str(parsed.kind);
-        let query_filter = clean_opt_str(parsed.query).map(|q| q.to_lowercase());
         let include_samples = parsed.include_samples.unwrap_or(false);
-
-        let mut filtered: Vec<Value> = Vec::new();
-        for item in all_actions {
-            if let Some(ref expected_cat) = cat_filter {
-                let matched_cat = item
-                    .get("category")
-                    .and_then(Value::as_str)
-                    .is_some_and(|c| c.eq_ignore_ascii_case(expected_cat));
-                if !matched_cat {
-                    continue;
-                }
-            }
-            if let Some(ref expected_kind) = kind_filter {
-                let matched_kind = item
-                    .get("kind")
-                    .and_then(Value::as_str)
-                    .is_some_and(|k| k.eq_ignore_ascii_case(expected_kind));
-                if !matched_kind {
-                    continue;
-                }
-            }
-            if let Some(ref needle) = query_filter {
-                let matches_field = |key: &str| {
-                    item.get(key)
-                        .and_then(Value::as_str)
-                        .is_some_and(|s| s.to_lowercase().contains(needle.as_str()))
-                };
-                if !(matches_field("action")
-                    || matches_field("summary")
-                    || matches_field("args_hint"))
-                {
-                    continue;
-                }
-            }
-
-            if !include_samples {
-                if let Value::Object(mut obj) = item {
-                    obj.remove("sample_args");
-                    filtered.push(Value::Object(obj));
-                    continue;
-                }
-            }
-            filtered.push(item);
-        }
-
-        let matched = filtered.len();
-        let result_json = json!({
-            "ok": true,
-            "total": total,
-            "matched": matched,
-            "categories": categories,
-            "running_accounts": running_accounts,
-            "actions": filtered,
-        });
+        let result_json = filter_zalo_catalog(
+            &catalog,
+            parsed.category.as_deref(),
+            parsed.kind.as_deref(),
+            parsed.query.as_deref(),
+            include_samples,
+        );
+        let total = result_json.get("total").cloned().unwrap_or(Value::Null);
+        let matched = result_json.get("matched").cloned().unwrap_or(Value::Null);
 
         match serde_json::to_string_pretty(&result_json) {
             Ok(text) => ToolOutput::ok(text).with_detail(json!({

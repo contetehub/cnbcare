@@ -390,6 +390,46 @@ impl ChannelMode {
     }
 }
 
+/// Loại của một hàm Zalo theo danh mục connector: đọc / sửa / gửi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ZaloActionKind {
+    Read,
+    Write,
+    Send,
+}
+
+impl ZaloActionKind {
+    /// "read"→Read, "write"→Write, "send"→Send (trim, không phân biệt hoa thường);
+    /// None/rỗng/giá trị lạ → Send (chặt nhất).
+    pub fn from_catalog(raw: Option<&str>) -> Self {
+        let v = raw.map(str::trim).unwrap_or_default();
+        if v.eq_ignore_ascii_case("read") {
+            Self::Read
+        } else if v.eq_ignore_ascii_case("write") {
+            Self::Write
+        } else {
+            Self::Send
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Write => "write",
+            Self::Send => "send",
+        }
+    }
+
+    pub fn label_vi(self) -> &'static str {
+        match self {
+            Self::Read => "đọc",
+            Self::Write => "sửa",
+            Self::Send => "gửi",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct QcConfig {
     #[serde(default)]
@@ -424,6 +464,11 @@ struct StoredChannel {
     all_report_groups: bool,
     allowed_group_ids: Vec<String>,
     allow_tag_all: bool,
+    /// Dữ liệu cũ thiếu trường = false = chỉ đọc.
+    #[serde(default)]
+    allow_write: bool,
+    #[serde(default)]
+    allow_send: bool,
     rate_per_minute: u32,
     daily_quota: u32,
     day_key: String,
@@ -586,6 +631,8 @@ pub struct ChannelSummaryView {
     pub all_report_groups: bool,
     pub allowed_group_ids: Vec<String>,
     pub allow_tag_all: bool,
+    pub allow_write: bool,
+    pub allow_send: bool,
     pub rate_per_minute: u32,
     pub daily_quota: u32,
     pub daily_sends: u32,
@@ -614,6 +661,8 @@ pub struct ConnectEndpoints {
     pub messages: &'static str,
     pub send: &'static str,
     pub chat: &'static str,
+    pub capabilities: &'static str,
+    pub call: &'static str,
 }
 
 impl ConnectEndpoints {
@@ -624,6 +673,8 @@ impl ConnectEndpoints {
             messages: "/connect/v1/zalo/messages",
             send: "/connect/v1/zalo/send",
             chat: "/connect/v1/chat",
+            capabilities: "/connect/v1/zalo/capabilities",
+            call: "/connect/v1/zalo/call",
         }
     }
 }
@@ -653,6 +704,9 @@ pub struct ChannelInfoResponse {
     pub all_report_groups: bool,
     pub allowed_group_ids: Vec<String>,
     pub allow_tag_all: bool,
+    pub allow_write: bool,
+    pub allow_send: bool,
+    pub allowed_kinds: Vec<ZaloActionKind>,
     pub rate_per_minute: u32,
     pub daily_quota: u32,
     pub daily_remaining: u32,
@@ -670,12 +724,31 @@ pub struct QuickConnectPolicy {
     pub all_report_groups: bool,
     pub allowed_group_ids: Vec<String>,
     pub allow_tag_all: bool,
+    pub allow_write: bool,
+    pub allow_send: bool,
     pub rate_per_minute: u32,
     pub daily_quota: u32,
     pub expires_at: Option<DateTime<Utc>>,
 }
 
 impl QuickConnectPolicy {
+    /// Đọc luôn được; sửa/gửi chỉ khi khóa được bật riêng.
+    pub fn allows_kind(&self, kind: ZaloActionKind) -> bool {
+        match kind {
+            ZaloActionKind::Read => true,
+            ZaloActionKind::Write => self.allow_write,
+            ZaloActionKind::Send => self.allow_send,
+        }
+    }
+
+    /// Luôn có Read đứng đầu.
+    pub fn allowed_kinds(&self) -> Vec<ZaloActionKind> {
+        [ZaloActionKind::Read, ZaloActionKind::Write, ZaloActionKind::Send]
+            .into_iter()
+            .filter(|k| self.allows_kind(*k))
+            .collect()
+    }
+
     pub fn can_use_zalo(&self) -> bool {
         !self.global_paused && self.active && self.mode.allows_zalo()
     }
@@ -899,6 +972,8 @@ impl QuickConnectStore {
                     all_report_groups: ch.all_report_groups,
                     allowed_group_ids: ch.allowed_group_ids,
                     allow_tag_all: ch.allow_tag_all,
+                    allow_write: ch.allow_write,
+                    allow_send: ch.allow_send,
                     rate_per_minute: ch.rate_per_minute,
                     daily_quota: ch.daily_quota,
                     daily_sends,
@@ -1131,6 +1206,62 @@ impl QuickConnectStore {
         Ok(true)
     }
 
+    /// Bật/tắt sửa và gửi cho một khóa; ghi sự kiện "channel_kinds_changed".
+    /// 404 nếu không có kênh, 410 nếu đã thu hồi.
+    pub async fn set_channel_kinds(
+        &self,
+        channel_id: &str,
+        allow_write: bool,
+        allow_send: bool,
+    ) -> Result<ChannelSummaryView, QuickConnectError> {
+        let _guard = self.op_lock.lock().await;
+        let Some(mut ch) = self.load_channel(channel_id).await? else {
+            return Err(QuickConnectError::not_found("Không tìm thấy kênh Quick Connect"));
+        };
+        if ch.is_revoked() {
+            return Err(QuickConnectError::gone("Kênh Quick Connect đã bị thu hồi"));
+        }
+        ch.allow_write = allow_write;
+        ch.allow_send = allow_send;
+        self.save_channel(&ch).await?;
+
+        let now = Utc::now();
+        let on_off = |b: bool| if b { "on" } else { "off" };
+        self.append_event_locked(SecurityEvent::build(
+            now,
+            "channel_kinds_changed",
+            Some(ch.id.clone()),
+            None,
+            Some(ch.name.clone()),
+            None,
+            Some(format!("write={} send={}", on_off(allow_write), on_off(allow_send))),
+        ))
+        .await;
+
+        Ok(ChannelSummaryView {
+            daily_sends: ch.effective_daily_sends(now),
+            daily_remaining: ch.daily_remaining(now),
+            status: ch.status_label(now),
+            id: ch.id,
+            name: ch.name,
+            key_preview: ch.key_preview,
+            mode: ch.mode,
+            all_report_groups: ch.all_report_groups,
+            allowed_group_ids: ch.allowed_group_ids,
+            allow_tag_all: ch.allow_tag_all,
+            allow_write: ch.allow_write,
+            allow_send: ch.allow_send,
+            rate_per_minute: ch.rate_per_minute,
+            daily_quota: ch.daily_quota,
+            total_sends: ch.total_sends,
+            created_at: ch.created_at,
+            expires_at: ch.expires_at,
+            revoked_at: ch.revoked_at,
+            last_used_at: ch.last_used_at,
+            last_ip: ch.last_ip,
+        })
+    }
+
     pub async fn claim_ticket(
         &self,
         raw_code: &str,
@@ -1271,6 +1402,9 @@ impl QuickConnectStore {
             all_report_groups: ticket.all_report_groups,
             allowed_group_ids: ticket.allowed_group_ids.clone(),
             allow_tag_all: ticket.allow_tag_all,
+            // Khóa mới ghép luôn chỉ đọc; sửa/gửi bật sau ở bảng điều khiển.
+            allow_write: false,
+            allow_send: false,
             rate_per_minute: ticket.rate_per_minute,
             daily_quota: ticket.daily_quota,
             day_key: vn_day_key(now),
@@ -1373,6 +1507,8 @@ impl QuickConnectStore {
             all_report_groups: ch.all_report_groups,
             allowed_group_ids: ch.allowed_group_ids,
             allow_tag_all: ch.allow_tag_all,
+            allow_write: ch.allow_write,
+            allow_send: ch.allow_send,
             rate_per_minute: ch.rate_per_minute,
             daily_quota: ch.daily_quota,
             expires_at: ch.expires_at,
@@ -1426,6 +1562,8 @@ impl QuickConnectStore {
             all_report_groups: ch.all_report_groups,
             allowed_group_ids: ch.allowed_group_ids.clone(),
             allow_tag_all: ch.allow_tag_all,
+            allow_write: ch.allow_write,
+            allow_send: ch.allow_send,
             rate_per_minute: ch.rate_per_minute,
             daily_quota: ch.daily_quota,
             expires_at: ch.expires_at,
@@ -1633,6 +1771,9 @@ impl QuickConnectStore {
             all_report_groups: policy.all_report_groups,
             allowed_group_ids: policy.allowed_group_ids.clone(),
             allow_tag_all: policy.allow_tag_all,
+            allow_write: policy.allow_write,
+            allow_send: policy.allow_send,
+            allowed_kinds: policy.allowed_kinds(),
             rate_per_minute: policy.rate_per_minute,
             daily_quota: policy.daily_quota,
             daily_remaining,
@@ -1652,4 +1793,53 @@ pub fn is_valid_qc_id(id: &str) -> bool {
 /// Helper building an audit detail string for successful Zalo dispatches without logging message text.
 pub fn zalo_sent_audit_detail(thread_id: &str, delivery_id: &str) -> String {
     json!({ "thread_id": thread_id, "delivery_id": delivery_id }).to_string()
+}
+
+/// Ok(()) nếu khóa được bật loại `kind`; ngược lại 403.
+pub fn check_action_kind(
+    policy: &QuickConnectPolicy,
+    action: &str,
+    kind: ZaloActionKind,
+) -> Result<(), QuickConnectError> {
+    if policy.allows_kind(kind) {
+        return Ok(());
+    }
+    Err(QuickConnectError::forbidden(format!(
+        "Khóa kết nối này chưa được bật quyền {} (loại '{}') nên không gọi được hàm '{}'.",
+        kind.label_vi(),
+        kind.as_str(),
+        action
+    )))
+}
+
+/// Hàm Zalo tổng quát nhận tham số theo vị trí nên không xác định chắc nhóm đích:
+/// chỉ khóa "mọi nhóm báo cáo" được dùng.
+pub fn check_call_group_scope(policy: &QuickConnectPolicy) -> Result<(), QuickConnectError> {
+    if policy.all_report_groups {
+        return Ok(());
+    }
+    Err(QuickConnectError::forbidden(
+        "Khóa kết nối này chỉ được phép một số nhóm Zalo nên không dùng được hàm Zalo tổng quát (cần khóa 'mọi nhóm báo cáo').",
+    ))
+}
+
+/// Chuỗi JSON ngắn cho nhật ký lần gọi hàm Zalo; không chứa args, khóa hay nội dung tin.
+pub fn zalo_call_audit_detail(
+    action: &str,
+    kind: Option<ZaloActionKind>,
+    account_id: Option<&str>,
+    reason: Option<&str>,
+) -> String {
+    let mut detail = serde_json::Map::new();
+    detail.insert("action".into(), json!(action));
+    if let Some(k) = kind {
+        detail.insert("kind".into(), json!(k.as_str()));
+    }
+    if let Some(a) = account_id {
+        detail.insert("account_id".into(), json!(a));
+    }
+    if let Some(r) = reason {
+        detail.insert("reason".into(), json!(r));
+    }
+    Value::Object(detail).to_string()
 }

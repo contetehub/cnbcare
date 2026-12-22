@@ -15,8 +15,8 @@ use agent_proto::{
     valid_channel_name, AgentPlugin, Authenticator, CaseServicePort, CaseSpec, ChannelAdapter,
     ChannelHost, ChatHistoryReader, MessageObserver, ModelRouter, ObservedMessage,
     PluginBackgroundJob, PluginBundle, PluginContext, PluginDbMigrator, PostModelHook,
-    PostToolHook, PreModelHook, PreToolHook, ProactiveSender, ServiceHub, SessionSectionProvider,
-    StepSectionProvider, ToolHandler, TurnGraphSpec, TurnSectionProvider,
+    PostToolHook, PreModelHook, PreToolHook, ProactiveSender, RoleEntry, ServiceHub,
+    SessionSectionProvider, StepSectionProvider, ToolHandler, TurnGraphSpec, TurnSectionProvider,
 };
 use axum::Router;
 use core_loop::graph_rules::{check_case_spec, check_turn_graph_spec};
@@ -85,6 +85,7 @@ pub struct Contributions {
     pub turn_graph: Option<Arc<TurnGraphSpec>>,
     pub cases: Vec<(String, Arc<CaseSpec>)>,
     pub jobs: Vec<PluginBackgroundJob>,
+    pub roles: Vec<RoleEntry>,
 }
 
 struct LoadedPlugin {
@@ -383,6 +384,8 @@ impl PluginHost {
             })
             .unwrap_or((None, None, None, None));
 
+        // Khóa `role` chung cho mọi plugin (H1); đọc trước khi `merged` chuyển vào ctx.
+        let role_cfg = merged.get("role").cloned();
         let ctx = PluginContext {
             plugin_name: name.to_string(),
             tenant_id: self.tenant_id.clone(),
@@ -402,7 +405,7 @@ impl PluginHost {
             self_url,
         };
 
-        let (bundle, exec_client) = match runtime {
+        let (mut bundle, exec_client) = match runtime {
             ResolvedRuntime::Builtin => {
                 let builtin = self
                     .builtins
@@ -434,8 +437,15 @@ impl PluginHost {
             }
         };
 
+        let overridden = match bundle.role.as_mut() {
+            Some(role) => role
+                .apply_overrides(name, role_cfg.as_ref())
+                .map_err(|err| PluginError::config(name, err.to_string())),
+            None => Ok(()),
+        };
+
         // Validate candidate bundle internally and against already loaded plugins.
-        if let Err(err) = self.validate_candidate(name, &bundle) {
+        if let Err(err) = overridden.and_then(|()| self.validate_candidate(name, &bundle)) {
             if let Some(client) = exec_client {
                 client.shutdown().await;
             }
@@ -549,6 +559,31 @@ impl PluginHost {
             }
             out.jobs
                 .extend(loaded.bundle.background_jobs.iter().cloned());
+            if let Some(ref role) = loaded.bundle.role {
+                out.roles.push(RoleEntry {
+                    plugin: plugin_name.clone(),
+                    spec: role.clone(),
+                });
+            }
+        }
+        out
+    }
+
+    /// (plugin nhân sự, plugin nó `requires` mà chưa bật), từ manifest của plugin đang bật có `role`.
+    pub fn missing_requires(&self) -> Vec<(String, String)> {
+        let Ok(guard) = self.loaded.read() else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for (plugin_name, loaded) in guard.iter() {
+            if loaded.bundle.role.is_none() {
+                continue;
+            }
+            for req in &loaded.source.manifest.requires {
+                if !guard.contains_key(req) {
+                    out.push((plugin_name.clone(), req.clone()));
+                }
+            }
         }
         out
     }
@@ -749,7 +784,10 @@ impl PluginHost {
         let mut my_channels = BTreeSet::new();
         for ch in &bundle.channels {
             let ch_name = ch.name();
-            if !valid_channel_name(ch_name) || RESERVED_CHANNELS.contains(&ch_name) {
+            if !valid_channel_name(ch_name)
+                || RESERVED_CHANNELS.contains(&ch_name)
+                || ch_name.starts_with("http-")
+            {
                 return Err(PluginError::load(
                     name,
                     format!("invalid channel name {ch_name:?}"),
@@ -800,6 +838,11 @@ impl PluginHost {
 
         if let Some(ref tg) = bundle.turn_graph {
             check_turn_graph_spec(tg).map_err(|err| PluginError::load(name, err.to_string()))?;
+        }
+
+        if let Some(ref role) = bundle.role {
+            role.check_shape(name)
+                .map_err(|err| PluginError::load(name, err.to_string()))?;
         }
 
         // 2. Check uniqueness against all currently loaded plugins.

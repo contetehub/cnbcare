@@ -15,6 +15,7 @@ members = [
     "crates/plugins-conv-skills",
     "crates/plugin-knowledge",
     "crates/plugin-knowledge-admin",
+    "crates/plugins-roles",
     "crates/agent-server",
 ]
 
@@ -67,6 +68,7 @@ runtime-store = { path = "crates/runtime-store" }
 runtime-dispatch = { path = "crates/runtime-dispatch" }
 runtime-cases-plugins = { path = "crates/runtime-cases-plugins" }
 plugins-auth-conn = { path = "crates/plugins-auth-conn" }
+plugins-roles = { path = "crates/plugins-roles" }
 plugins-care-jev = { path = "crates/plugins-care-jev" }
 plugin-skills = { path = "crates/plugin-skills" }
 plugins-conv-skills = { path = "crates/plugins-conv-skills" }

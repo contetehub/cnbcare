@@ -51,6 +51,9 @@ export interface QuickConnectChannel {
   revoked_at: string | null;
   last_used_at: string | null;
   last_ip: string | null;
+  /** Read is always allowed; write/send are opt-in per key. Missing in old data → false. */
+  allow_write: boolean;
+  allow_send: boolean;
 }
 
 export interface QuickConnectEvent {
@@ -145,11 +148,17 @@ export const QUICK_CONNECT_EVENT_LABELS: Record<string, string> = {
   chat_denied: "Chặn gọi AI",
   pause_enabled: "Bật tạm dừng khẩn cấp",
   pause_disabled: "Mở lại kênh ngoài",
+  zalo_call: "Gọi hàm Zalo",
+  zalo_call_denied: "Từ chối gọi hàm Zalo",
+  zalo_call_failed: "Gọi hàm Zalo lỗi",
+  channel_kinds_changed: "Đổi quyền khóa",
 };
 
 /** Events highlighted as high-visibility security alerts in the audit log. */
 export function isSecurityAlertEvent(kind: string): boolean {
-  return kind === "ticket_reuse_blocked" || kind === "zalo_send_denied";
+  return (
+    kind === "ticket_reuse_blocked" || kind === "zalo_send_denied" || kind === "zalo_call_denied"
+  );
 }
 
 /** Build an inline SVG data URI directly from backend-generated `qr_svg` without external QR services. */
@@ -177,10 +186,21 @@ type RawGroupsResponse =
       zalo_error?: unknown;
     };
 
+// Old stored keys lack the kind fields: treat anything but `true` as off (read-only).
+function normalizeChannel(channel: QuickConnectChannel): QuickConnectChannel {
+  return {
+    ...channel,
+    allow_write: channel.allow_write === true,
+    allow_send: channel.allow_send === true,
+  };
+}
+
 function normalizeState(raw: RawStateResponse): QuickConnectState {
   const groups = Array.isArray(raw.groups) ? (raw.groups as QuickConnectGroup[]) : [];
   const tickets = Array.isArray(raw.tickets) ? (raw.tickets as QuickConnectTicketSummary[]) : [];
-  const channels = Array.isArray(raw.channels) ? (raw.channels as QuickConnectChannel[]) : [];
+  const channels = Array.isArray(raw.channels)
+    ? (raw.channels as QuickConnectChannel[]).map(normalizeChannel)
+    : [];
   const events = Array.isArray(raw.events) ? (raw.events as QuickConnectEvent[]) : [];
   const zaloOnline =
     typeof raw.zalo_online === "boolean"
@@ -256,4 +276,15 @@ export async function deleteQuickConnectChannel(channelId: string): Promise<void
 
 export async function setQuickConnectPause(paused: boolean): Promise<QuickConnectPauseResult> {
   return agentApi.post<QuickConnectPauseResult>(`${QUICK_CONNECT_BASE}/pause`, { paused });
+}
+
+export async function setQuickConnectChannelKinds(
+  channelId: string,
+  kinds: { allow_write: boolean; allow_send: boolean },
+): Promise<QuickConnectChannel> {
+  const res = await agentApi.post<{ channel: QuickConnectChannel }>(
+    `${QUICK_CONNECT_BASE}/channels/${encodeURIComponent(channelId)}/kinds`,
+    { allow_write: kinds.allow_write, allow_send: kinds.allow_send },
+  );
+  return normalizeChannel(res.channel);
 }

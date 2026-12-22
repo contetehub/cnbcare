@@ -84,6 +84,7 @@ dependencies = [
  "plugins-auth-conn",
  "plugins-care-jev",
  "plugins-conv-skills",
+ "plugins-roles",
  "regex",
  "reqwest",
  "runtime-cases-plugins",
@@ -2176,6 +2177,15 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "plugins-roles"
+version = "0.1.0"
+dependencies = [
+ "agent-proto",
+ "anyhow",
+ "async-trait",
 ]
 
 [[package]]

@@ -1356,10 +1356,12 @@ async fn run_chat_loop(runtime: &Arc<AppRuntime>, initial_session: Option<String
             },
             "/prompt" => {
                 let snap = runtime.live.current();
+                // Cùng env như lượt CLI thật: nhân sự chọn theo kênh `cli`.
+                let env = snap.for_turn(CLI_CHANNEL, false).env;
                 let mem_data = load_session_memory(runtime).await;
                 match runtime
                     .prompt
-                    .build_session_prompt(&snap.env, &mem_data, &snap.section_names)
+                    .build_session_prompt(&env, &mem_data, &snap.section_names)
                     .await
                 {
                     Ok(stored) => {
@@ -1378,7 +1380,7 @@ async fn run_chat_loop(runtime: &Arc<AppRuntime>, initial_session: Option<String
                         };
                         let ctx = runtime
                             .prompt
-                            .build_transient_context(&snap.env, &turn, &step, &[]);
+                            .build_transient_context(&env, &turn, &step, &[]);
                         println!("--- system prompt ---\n{}", stored.text);
                         println!(
                             "--- context block ---\n{}",
@@ -1476,6 +1478,7 @@ async fn run_chat_loop(runtime: &Arc<AppRuntime>, initial_session: Option<String
                                 existing.as_ref(),
                                 snap.loop_config.max_output_tokens,
                                 true,
+                                history.len(),
                             )
                             .await
                         {
@@ -1558,6 +1561,8 @@ async fn run_chat_loop(runtime: &Arc<AppRuntime>, initial_session: Option<String
         };
 
         let snap = runtime.live.current();
+        // Nhân sự do code chọn theo kênh `cli`, như dispatcher (L4).
+        let setup = snap.for_turn(CLI_CHANNEL, false);
         let observer = Arc::new(ConsoleObserver::new());
         let input = RunTurnInput {
             tenant_id: runtime.tenant_id.clone(),
@@ -1575,12 +1580,12 @@ async fn run_chat_loop(runtime: &Arc<AppRuntime>, initial_session: Option<String
             is_proactive: false,
             case_turn_key: None,
             trusted: None,
-            env: snap.env,
+            env: setup.env,
             section_names: snap.section_names,
             loop_config: snap.loop_config,
-            allowed_tools: snap.allowed_tools,
-            turn_graph: snap.turn_graph,
-            extra_instructions: Vec::new(),
+            allowed_tools: setup.allowed_tools,
+            turn_graph: setup.turn_graph,
+            extra_instructions: setup.extra_instructions,
         };
 
         let outcome = runtime

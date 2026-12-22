@@ -56,6 +56,7 @@ const PLUGINS_HREF = `${AGENT_HREF}/plugins`;
 
 const BEFORE_PLUGINS: readonly NavItem[] = [
   { to: `${AGENT_HREF}/overview`, label: "Tổng quan", icon: IconOverview, needs: AGENT },
+  { to: `${AGENT_HREF}/chat`, label: "Chat thử", icon: IconChat, needs: AGENT },
   { to: `${AGENT_HREF}/sessions`, label: "Phiên chat", icon: IconChat, needs: AGENT },
   { to: `${AGENT_HREF}/traces`, label: "Trace", icon: IconTrace, needs: AGENT },
   { to: `${AGENT_HREF}/cases`, label: "Ca", icon: IconCase, needs: AGENT },

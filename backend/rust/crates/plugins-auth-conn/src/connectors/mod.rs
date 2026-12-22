@@ -9,6 +9,7 @@ pub mod tools;
 pub mod zalo_actions_admin;
 pub mod zalo_actions_core;
 pub mod zalo_actions_social;
+pub mod zalo_tools;
 
 use std::sync::Arc;
 
@@ -17,9 +18,10 @@ use async_trait::async_trait;
 
 pub use channel::{ChannelInboundError, ChannelSettings, ConnectorChannel, ConnectorKeyLookup};
 pub use plugin::{
-    is_valid_connector_name, owns_channel, ChannelRulesSection, ChannelSummary, ChannelToolsHook,
-    ConnectorError, ConnectorSummary, ConnectorsState, RestoreChannelsJob,
+    is_valid_connector_name, owns_channel, ChannelDisabledToolsHook, ChannelRulesSection,
+    ChannelSummary, ChannelToolsHook, ConnectorError, ConnectorSummary, ConnectorsState, RestoreChannelsJob,
 };
+pub use zalo_tools::ZaloToolsPlugin;
 
 /// Pure-Rust `connectors` plugin implementing `agent_proto::AgentPlugin`.
 #[derive(Debug, Default, Clone, Copy)]
@@ -48,13 +50,14 @@ impl AgentPlugin for ConnectorsPlugin {
         let mut bundle = PluginBundle::default();
         bundle.admin_routes = Some(routes::connector_admin_routes(state.clone()));
         bundle.hook_routes = Some(routes::connector_hook_routes(state.clone()));
-        bundle.tools.extend(tools::connector_tools(state.clone()));
         bundle
             .turn_sections
             .push(Arc::new(ChannelRulesSection::new(state.clone())));
+        // Channel-only: the per-channel `disabled_tools` switch. The Zalo tool guard
+        // (`ChannelToolsHook`) is registered by the `zalo_tools` plugin (L7).
         bundle
             .pre_tool_hooks
-            .push(Arc::new(ChannelToolsHook::new(state.clone())));
+            .push(Arc::new(ChannelDisabledToolsHook::new(state.clone())));
         bundle.background_jobs.push(PluginBackgroundJob {
             plugin: self.name().to_string(),
             name: "restore".to_string(),

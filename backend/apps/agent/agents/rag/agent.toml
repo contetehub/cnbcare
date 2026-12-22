@@ -9,6 +9,8 @@ name = "rag"
 tools = ["get_datetime", "web_search", "web_fetch"]
 timezone = "Asia/Ho_Chi_Minh"
 failure_reply = "Xin lỗi, hiện em chưa trả lời được. Anh/chị vui lòng nhắn lại sau ít phút ạ."
+# thiếu nhân sự (plugin có role) thì agent không khởi động
+require_roles = true
 
 [agent.variables]
 # filled into {{...}} of SOUL.md and AGENTS.md when the profile loads
@@ -20,7 +22,8 @@ sections = ["identity", "rules", "tool_usage", "memory", "user_memory", "environ
 
 [context]
 window_tokens = 128000
-compact_at = 0.75
+compact_at = 0.30
+chars_per_token = 2.2
 keep_recent_ratio = 0.20
 
 [memory]
@@ -69,8 +72,11 @@ queue_typing_max_wait_s = 5.0
 # conversations: keeps the conversations of the channels switched on in its page (all off until then);
 # follow_up: writes once more to a chat contact whose one-to-one chat went quiet, as a case on the case engine (no
 # channel until its setting "channels" names some, and only while cases_enabled is on);
-# connectors: the chat platforms (Zalo...) that run as their own services and sign in with a key from its page
-enabled = ["web", "knowledge", "jev", "skills", "conversations", "follow_up", "connectors"]
+# connectors: the chat platforms (Zalo...) that run as their own services and sign in with a key from its page;
+# le_tan: the Receptionist (Lễ tân) virtual staff, default role of the customer-reply lane (its tools come from the code)
+# zalo_tools: 6 Zalo tools, granted only to dieu_hanh
+# dieu_hanh: Operations staff (Điều hành), internal dashboard channel `http-ops` only
+enabled = ["web", "knowledge", "jev", "skills", "conversations", "follow_up", "connectors", "le_tan", "zalo_tools", "dieu_hanh"]
 
 [plugins.skills]
-agent_writes = true
+agent_writes = false

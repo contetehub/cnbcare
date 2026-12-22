@@ -8,7 +8,7 @@ pub mod web;
 
 pub use connectors::{
     ChannelSettings, ChannelSummary, ConnectorChannel, ConnectorError, ConnectorSummary,
-    ConnectorsPlugin, ConnectorsState,
+    ConnectorsPlugin, ConnectorsState, ZaloToolsPlugin,
 };
 pub use quick_connect::{
     ChannelMode, QuickConnectError, QuickConnectPolicy, QuickConnectStore, SecurityEvent,

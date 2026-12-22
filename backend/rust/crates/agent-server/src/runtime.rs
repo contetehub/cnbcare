@@ -6,14 +6,14 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use agent_proto::{
     CaseServicePort, ChannelAdapter, ChannelHost, ChatHistoryReader, GuardScannerPort,
     InboundMessage, MemoryBackend, ModelClient, ModelError, ModelRouter, ModelSettings,
-    PluginDbMigrator, ProactiveSender, Provider, ServiceHub, SessionStore, TokenUsagePort, Tracer,
-    TurnRunnerPort, DEFAULT_TENANT,
+    PluginDbMigrator, ProactiveSender, Provider, RoleError, RoleTable, ServiceHub, SessionStore,
+    TokenUsagePort, Tracer, TurnRunnerPort, DEFAULT_TENANT,
 };
 use async_trait::async_trait;
 use chrono::Utc;
@@ -47,6 +47,26 @@ use crate::assembly::{
 pub const DATABASE_URL_ENV: &str = "AGENT_DATABASE_URL";
 pub const MIGRATION_URL_ENV: &str = "AGENT_MIGRATION_DATABASE_URL";
 pub const BUNDLED_PLUGINS_DIR_ENV: &str = "AGENT_BUNDLED_PLUGINS_DIR";
+
+/// Dựng và kiểm bảng nhân sự từ các plugin đang bật: `requires` (luật 1) rồi `check_roles` (luật 2–6).
+fn role_table(
+    host: &PluginHost,
+    tools: &DynamicToolExecutor,
+    settings: &SharedSettings,
+) -> Result<RoleTable, RoleError> {
+    if let Some((plugin, req)) = host.missing_requires().into_iter().next() {
+        return Err(RoleError(format!(
+            "nhân sự {plugin} cần plugin {req} đang bật; thêm \"{req}\" vào [plugins] enabled"
+        )));
+    }
+    let contributions = host.contributions();
+    agent_proto::check_roles(
+        contributions.roles,
+        &tools.known_tool_names(),
+        !contributions.cases.is_empty(),
+        settings.current_sync().profile.agent.require_roles,
+    )
+}
 
 /// Locates the bundled plugins directory in priority order:
 /// 1. `AGENT_BUNDLED_PLUGINS_DIR` env var
@@ -186,6 +206,7 @@ pub struct AppRuntime {
     pub dispatcher: Dispatcher,
     pub channel_hub: Arc<ChannelHub>,
     pub activity: Activity,
+    last_roles: Arc<RwLock<Option<Arc<RoleTable>>>>,
 }
 
 impl AppRuntime {
@@ -291,7 +312,7 @@ impl AppRuntime {
         let late_channels = Arc::new(LateChannelHost::new());
         let services = Arc::new(ServiceHub::new());
 
-        // PluginHost with all 7 built-in pure-Rust plugins registered.
+        // PluginHost with all 8 built-in pure-Rust plugins registered.
         let plugin_host = Arc::new(
             PluginHost::new(
                 pool.clone(),
@@ -313,6 +334,9 @@ impl AppRuntime {
                 Arc::new(plugins_conv_skills::ConversationsPlugin::new()),
                 Arc::new(plugins_care_jev::FollowUpPlugin::new()),
                 Arc::new(plugins_auth_conn::ConnectorsPlugin::new()),
+                Arc::new(plugins_auth_conn::ZaloToolsPlugin::new()),
+                Arc::new(plugins_roles::LeTanPlugin::new()),
+                Arc::new(plugins_roles::DieuHanhPlugin::new()),
             ]),
         );
 
@@ -386,15 +410,37 @@ impl AppRuntime {
             .with_tracer(Arc::clone(&tracer) as Arc<dyn Tracer>),
         );
 
+        // Bảng nhân sự hợp lệ gần nhất; `None` cho tới khi `start()` kiểm xong lần đầu.
+        let last_roles: Arc<RwLock<Option<Arc<RoleTable>>>> = Arc::new(RwLock::new(None));
+
         // LiveAgent snapshot rebuilt whenever plugin_host or settings version advances.
         let live = {
             let s = Arc::clone(&settings);
             let h = Arc::clone(&plugin_host);
             let t = Arc::clone(&tools);
             let p = Arc::clone(&prompt);
+            let lr = Arc::clone(&last_roles);
             let builder = Arc::new(move || {
                 let effective = s.current_sync();
                 let contributions = h.contributions();
+                // Sau khi đã chạy mà bảng sai: giữ bảng hợp lệ gần nhất (danh sách cho phép chỉ thu hẹp,
+                // rơi về "không nhân sự" sẽ mở hết công cụ). Trước `start()` chưa cảnh báo.
+                let roles = match role_table(&h, &t, &s) {
+                    Ok(table) => {
+                        let table = Arc::new(table);
+                        if let Ok(mut g) = lr.write() {
+                            *g = Some(Arc::clone(&table));
+                        }
+                        Some(table)
+                    }
+                    Err(err) => {
+                        let last = lr.read().ok().and_then(|g| g.clone());
+                        if last.is_some() {
+                            warn!(error = %err, "bảng nhân sự sai sau khi bật/tắt plugin; giữ bảng hợp lệ gần nhất");
+                        }
+                        last
+                    }
+                };
                 let mut prompt_env = effective.profile.prompt_env();
                 prompt_env.tool_names = t.tool_names();
                 let section_names = p.effective_section_names();
@@ -412,6 +458,7 @@ impl AppRuntime {
                     allowed_tools: None,
                     turn_graph: contributions.turn_graph,
                     budget: effective.budget,
+                    roles,
                 }
             });
 
@@ -612,6 +659,7 @@ impl AppRuntime {
             dispatcher,
             channel_hub,
             activity,
+            last_roles,
         })
     }
 
@@ -619,6 +667,12 @@ impl AppRuntime {
     pub async fn start(&self) -> anyhow::Result<()> {
         self.plugin_manager.start().await?;
         self.settings.start().await?;
+        // Bảng nhân sự sai thì agent không khởi động (luật 1–6 của hợp đồng nhân sự).
+        let table = role_table(&self.plugin_host, &self.tools, &self.settings)
+            .map_err(|err| anyhow::anyhow!("bảng nhân sự không hợp lệ: {err}"))?;
+        if let Ok(mut g) = self.last_roles.write() {
+            *g = Some(Arc::new(table));
+        }
         self.live.rebuild();
         Ok(())
     }

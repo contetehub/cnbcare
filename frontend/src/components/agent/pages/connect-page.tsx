@@ -28,6 +28,7 @@ import {
   qrSvgDataUri,
   refreshQuickConnectGroups,
   revokeQuickConnectChannel,
+  setQuickConnectChannelKinds,
   setQuickConnectPause,
   type CreatedQuickConnectTicket,
   type QuickConnectChannel,
@@ -381,6 +382,27 @@ export function ConnectPage() {
     }
   }
 
+  async function handleChannelKinds(
+    channel: QuickConnectChannel,
+    kinds: { allow_write: boolean; allow_send: boolean },
+  ) {
+    setBusy(`kinds-${channel.id}`);
+    setBanner(null);
+    try {
+      const updated = await setQuickConnectChannelKinds(channel.id, kinds);
+      setState((prev) =>
+        prev
+          ? { ...prev, channels: prev.channels.map((c) => (c.id === updated.id ? updated : c)) }
+          : prev,
+      );
+      setBanner({ tone: "success", text: `Đã đổi quyền khóa "${channel.name}".` });
+    } catch (err) {
+      setBanner({ tone: "danger", text: errorText(err) });
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function handleDeleteChannel(channel: QuickConnectChannel) {
     const ok = await confirm({
       title: "Xóa bản ghi kênh này?",
@@ -609,7 +631,15 @@ export function ConnectPage() {
                       <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-label">
                         GET {displayOrigin}/connect/v1/zalo/messages?thread_id=...&amp;limit=50&amp;sender=...
                       </code>
-                      .
+                      . Tra danh mục hàm Zalo qua{" "}
+                      <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-label">
+                        GET /connect/v1/zalo/capabilities
+                      </code>{" "}
+                      và gọi hàm theo tên qua{" "}
+                      <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-label">
+                        POST /connect/v1/zalo/call
+                      </code>{" "}
+                      (khóa mới chỉ đọc; bật Sửa/Gửi ở danh sách kênh bên dưới).
                     </li>
                   </ol>
                 </div>
@@ -985,7 +1015,7 @@ export function ConnectPage() {
 
                       <div className="grid gap-x-6 gap-y-1 text-small text-ink-soft sm:grid-cols-2 lg:grid-cols-3">
                         <p>
-                          <span className="font-medium text-ink">Quyền:</span>{" "}
+                          <span className="font-medium text-ink">Chế độ:</span>{" "}
                           {QUICK_CONNECT_MODE_LABELS[channel.mode]}
                         </p>
                         <p>
@@ -1018,6 +1048,50 @@ export function ConnectPage() {
                           </span>
                         </p>
                       </div>
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-ink-soft">
+                        <span>
+                          <span className="font-medium text-ink">Quyền:</span>{" "}
+                          {["Đọc", channel.allow_write && "Sửa", channel.allow_send && "Gửi"]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                        {(
+                          [
+                            { label: "Đọc", checked: true, locked: true, next: null },
+                            {
+                              label: "Sửa",
+                              checked: channel.allow_write,
+                              locked: false,
+                              next: { allow_write: !channel.allow_write, allow_send: channel.allow_send },
+                            },
+                            {
+                              label: "Gửi",
+                              checked: channel.allow_send,
+                              locked: false,
+                              next: { allow_write: channel.allow_write, allow_send: !channel.allow_send },
+                            },
+                          ] as const
+                        ).map((opt) => (
+                          <label key={opt.label} className="inline-flex items-center gap-1.5">
+                            <input
+                              type="checkbox"
+                              checked={opt.checked}
+                              disabled={opt.locked || !status.active || busy !== ""}
+                              onChange={() => {
+                                if (opt.next) void handleChannelKinds(channel, opt.next);
+                              }}
+                              className="h-4 w-4 shrink-0 accent-brand-500"
+                            />
+                            {opt.label}
+                          </label>
+                        ))}
+                      </div>
+                      {!channel.all_report_groups && (
+                        <p className="text-label text-ink-soft">
+                          Khóa giới hạn nhóm không dùng được lệnh gọi hàm Zalo tổng quát
+                        </p>
+                      )}
 
                       {channel.revoked_at && (
                         <p className="text-label text-danger">
