@@ -531,6 +531,9 @@ type MockQuickConnectChannel = {
   revoked_at: string | null;
   last_used_at: string | null;
   last_ip: string | null;
+  /** Read is always allowed; write/send are opt-in per key (new keys start read-only). */
+  allow_write: boolean;
+  allow_send: boolean;
 };
 
 type MockQuickConnectEvent = {
@@ -592,6 +595,8 @@ let quickConnectChannels: MockQuickConnectChannel[] = [
     revoked_at: null,
     last_used_at: isoFromNow(-18 * MIN),
     last_ip: "10.0.0.24",
+    allow_write: false,
+    allow_send: true,
   },
 ];
 
@@ -738,6 +743,33 @@ function registerQuickConnect(r: Router): void {
       detail: "Đã thu hồi khóa kênh.",
     });
     return { body: updated };
+  });
+  // Mirrors `handle_qc_set_channel_kinds`: 404 unknown key, 410 revoked key, 422 bad body, else `{ channel }`.
+  r.post("/v1/plugins/web/quick-connect/channels/{channel_id}/kinds", null, (ctx): Reply => {
+    const found = quickConnectChannels.find((c) => c.id === ctx.params.channel_id);
+    if (!found) return { status: 404, body: { detail: "Không tìm thấy kênh Quick Connect" } };
+    if (found.revoked_at) {
+      return { status: 410, body: { detail: "Kênh Quick Connect đã bị thu hồi" } };
+    }
+    const input = bodyOf<{ allow_write?: unknown; allow_send?: unknown }>(ctx);
+    if (typeof input.allow_write !== "boolean" || typeof input.allow_send !== "boolean") {
+      return { status: 422, body: { detail: "Dữ liệu không hợp lệ" } };
+    }
+    const updated: MockQuickConnectChannel = {
+      ...found,
+      allow_write: input.allow_write,
+      allow_send: input.allow_send,
+    };
+    quickConnectChannels = quickConnectChannels.map((c) => (c.id === found.id ? updated : c));
+    const onOff = (b: boolean) => (b ? "on" : "off");
+    pushQuickConnectEvent({
+      kind: "channel_kinds_changed",
+      channel_id: found.id,
+      label: found.name,
+      ip: null,
+      detail: `write=${onOff(updated.allow_write)} send=${onOff(updated.allow_send)}`,
+    });
+    return { body: { channel: updated } };
   });
   r.delete("/v1/plugins/web/quick-connect/channels/{channel_id}", null, (ctx): Reply => {
     const found = quickConnectChannels.find((c) => c.id === ctx.params.channel_id);
