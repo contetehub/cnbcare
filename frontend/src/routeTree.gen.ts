@@ -23,6 +23,7 @@ import { Route as AdminAdminAgentIndexRouteImport } from './routes/_admin/admin/
 import { Route as AdminAdminAuthIndexRouteImport } from './routes/_admin/admin/auth/index'
 import { Route as AdminDevKitIndexRouteImport } from './routes/_admin/dev/kit/index'
 import { Route as AdminAdminAgentCasesIndexRouteImport } from './routes/_admin/admin/agent/cases/index'
+import { Route as AdminAdminAgentChatIndexRouteImport } from './routes/_admin/admin/agent/chat/index'
 import { Route as AdminAdminAgentConnectIndexRouteImport } from './routes/_admin/admin/agent/connect/index'
 import { Route as AdminAdminAgentModelIndexRouteImport } from './routes/_admin/admin/agent/model/index'
 import { Route as AdminAdminAgentOverviewIndexRouteImport } from './routes/_admin/admin/agent/overview/index'
@@ -103,6 +104,12 @@ const AdminAdminAgentCasesIndexRoute =
   AdminAdminAgentCasesIndexRouteImport.update({
     id: '/cases/',
     path: '/cases/',
+    getParentRoute: () => AdminAdminAgentRouteRoute,
+  } as any)
+const AdminAdminAgentChatIndexRoute =
+  AdminAdminAgentChatIndexRouteImport.update({
+    id: '/chat/',
+    path: '/chat/',
     getParentRoute: () => AdminAdminAgentRouteRoute,
   } as any)
 const AdminAdminAgentConnectIndexRoute =
@@ -186,6 +193,7 @@ export interface FileRoutesByFullPath {
   '/admin/auth/': typeof AdminAdminAuthIndexRoute
   '/dev/kit/': typeof AdminDevKitIndexRoute
   '/admin/agent/cases/': typeof AdminAdminAgentCasesIndexRoute
+  '/admin/agent/chat/': typeof AdminAdminAgentChatIndexRoute
   '/admin/agent/connect/': typeof AdminAdminAgentConnectIndexRoute
   '/admin/agent/model/': typeof AdminAdminAgentModelIndexRoute
   '/admin/agent/overview/': typeof AdminAdminAgentOverviewIndexRoute
@@ -211,6 +219,7 @@ export interface FileRoutesByTo {
   '/admin/auth': typeof AdminAdminAuthIndexRoute
   '/dev/kit': typeof AdminDevKitIndexRoute
   '/admin/agent/cases': typeof AdminAdminAgentCasesIndexRoute
+  '/admin/agent/chat': typeof AdminAdminAgentChatIndexRoute
   '/admin/agent/connect': typeof AdminAdminAgentConnectIndexRoute
   '/admin/agent/model': typeof AdminAdminAgentModelIndexRoute
   '/admin/agent/overview': typeof AdminAdminAgentOverviewIndexRoute
@@ -239,6 +248,7 @@ export interface FileRoutesById {
   '/_admin/admin/auth/': typeof AdminAdminAuthIndexRoute
   '/_admin/dev/kit/': typeof AdminDevKitIndexRoute
   '/_admin/admin/agent/cases/': typeof AdminAdminAgentCasesIndexRoute
+  '/_admin/admin/agent/chat/': typeof AdminAdminAgentChatIndexRoute
   '/_admin/admin/agent/connect/': typeof AdminAdminAgentConnectIndexRoute
   '/_admin/admin/agent/model/': typeof AdminAdminAgentModelIndexRoute
   '/_admin/admin/agent/overview/': typeof AdminAdminAgentOverviewIndexRoute
@@ -267,6 +277,7 @@ export interface FileRouteTypes {
     | '/admin/auth/'
     | '/dev/kit/'
     | '/admin/agent/cases/'
+    | '/admin/agent/chat/'
     | '/admin/agent/connect/'
     | '/admin/agent/model/'
     | '/admin/agent/overview/'
@@ -292,6 +303,7 @@ export interface FileRouteTypes {
     | '/admin/auth'
     | '/dev/kit'
     | '/admin/agent/cases'
+    | '/admin/agent/chat'
     | '/admin/agent/connect'
     | '/admin/agent/model'
     | '/admin/agent/overview'
@@ -319,6 +331,7 @@ export interface FileRouteTypes {
     | '/_admin/admin/auth/'
     | '/_admin/dev/kit/'
     | '/_admin/admin/agent/cases/'
+    | '/_admin/admin/agent/chat/'
     | '/_admin/admin/agent/connect/'
     | '/_admin/admin/agent/model/'
     | '/_admin/admin/agent/overview/'
@@ -444,6 +457,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAdminAgentCasesIndexRouteImport
       parentRoute: typeof AdminAdminAgentRouteRoute
     }
+    '/_admin/admin/agent/chat/': {
+      id: '/_admin/admin/agent/chat/'
+      path: '/chat'
+      fullPath: '/admin/agent/chat/'
+      preLoaderRoute: typeof AdminAdminAgentChatIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
+    }
     '/_admin/admin/agent/connect/': {
       id: '/_admin/admin/agent/connect/'
       path: '/connect'
@@ -527,6 +547,7 @@ declare module '@tanstack/react-router' {
 interface AdminAdminAgentRouteRouteChildren {
   AdminAdminAgentIndexRoute: typeof AdminAdminAgentIndexRoute
   AdminAdminAgentCasesIndexRoute: typeof AdminAdminAgentCasesIndexRoute
+  AdminAdminAgentChatIndexRoute: typeof AdminAdminAgentChatIndexRoute
   AdminAdminAgentConnectIndexRoute: typeof AdminAdminAgentConnectIndexRoute
   AdminAdminAgentModelIndexRoute: typeof AdminAdminAgentModelIndexRoute
   AdminAdminAgentOverviewIndexRoute: typeof AdminAdminAgentOverviewIndexRoute
@@ -543,6 +564,7 @@ interface AdminAdminAgentRouteRouteChildren {
 const AdminAdminAgentRouteRouteChildren: AdminAdminAgentRouteRouteChildren = {
   AdminAdminAgentIndexRoute: AdminAdminAgentIndexRoute,
   AdminAdminAgentCasesIndexRoute: AdminAdminAgentCasesIndexRoute,
+  AdminAdminAgentChatIndexRoute: AdminAdminAgentChatIndexRoute,
   AdminAdminAgentConnectIndexRoute: AdminAdminAgentConnectIndexRoute,
   AdminAdminAgentModelIndexRoute: AdminAdminAgentModelIndexRoute,
   AdminAdminAgentOverviewIndexRoute: AdminAdminAgentOverviewIndexRoute,
