@@ -787,6 +787,7 @@ impl ContextCompactor for DynamicCompactor {
         existing: Option<&CompactionRecord>,
         max_output_tokens: u32,
         force: bool,
+        turn_start: usize,
     ) -> anyhow::Result<CompactedHistory> {
         let (manager, _) = self.get_or_build();
         if let Some(mgr) = manager {
@@ -798,6 +799,7 @@ impl ContextCompactor for DynamicCompactor {
                 existing,
                 max_output_tokens,
                 force,
+                turn_start,
             )
             .await
         } else {

@@ -1478,6 +1478,7 @@ async fn run_chat_loop(runtime: &Arc<AppRuntime>, initial_session: Option<String
                                 existing.as_ref(),
                                 snap.loop_config.max_output_tokens,
                                 true,
+                                history.len(),
                             )
                             .await
                         {

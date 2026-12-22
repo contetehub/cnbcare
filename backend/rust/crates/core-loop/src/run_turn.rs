@@ -32,7 +32,7 @@ pub const FLUSH_NOTE: &str =
      the memory tool. Otherwise reply: nothing to save.";
 
 /// Prefix for every harness-authored note injected into the conversation as a user message.
-pub const SYSTEM_NOTE_PREFIX: &str = "[System";
+pub use agent_proto::elide::SYSTEM_NOTE_PREFIX;
 
 pub const UNSENT_NOTE: &str =
     "[System] The person wrote again before your last answer was sent, so that answer was NOT \
@@ -570,6 +570,7 @@ impl<'a> TurnExecution<'a> {
                 self.compaction.as_ref(),
                 self.max_output_tokens,
                 force,
+                self.turn_start,
             )
             .await?;
 
