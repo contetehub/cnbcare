@@ -6,7 +6,7 @@ import { CHANNEL_LABEL } from "../logic";
 import { useAccounts } from "../parts";
 import { ui } from "../sdk";
 import type { Account } from "../types";
-import { AccountDrawer } from "./account-drawer";
+import { AccountDialog } from "./account-dialog";
 import { AccountRole } from "./account-role";
 import { AccountSkills } from "./account-skills";
 import { QrLogin } from "./qr-login";
@@ -63,7 +63,7 @@ export function AccountsPage() {
         ))}
       </div>
       {editing && (
-        <AccountDrawer account={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={saved} />
+        <AccountDialog account={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={saved} />
       )}
       {skillsFor && <AccountSkills account={skillsFor} onClose={() => setSkillsFor(null)} />}
       {qrFor && (

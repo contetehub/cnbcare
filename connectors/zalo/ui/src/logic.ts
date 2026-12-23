@@ -173,12 +173,40 @@ export function personItems(
   );
 }
 
-/** The items whose name or id holds the search text, ignoring case; all of them for an empty search. */
+/** The items that were on when the form opened first, then the rest; each part keeps its order. */
+export function chosenFirst(items: readonly Item[], savedOn: readonly string[]): Item[] {
+  const on = new Set(savedOn);
+  return [...items.filter((item) => on.has(item.id)), ...items.filter((item) => !on.has(item.id))];
+}
+
+/** Lower case without Vietnamese marks ("Lê Đức" is "le duc"); `đ` is a letter of its own, NFD does not split it. */
+function folded(text: string): string {
+  return text
+    .toLowerCase()
+    .replaceAll("đ", "d")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+/** An item with its folded name and id, so a long list is folded once and not on every key. */
+export interface SearchEntry {
+  item: Item;
+  text: string;
+}
+
+export function searchEntries(items: readonly Item[]): SearchEntry[] {
+  return items.map((item) => ({ item, text: folded(`${item.name}\n${item.id}`) }));
+}
+
+/** The items whose name or id holds every word of the search, in any order; all of them for an empty search. */
+export function searched(entries: readonly SearchEntry[], query: string): Item[] {
+  const words = folded(query).split(/\s+/).filter(Boolean);
+  return entries.filter(({ text }) => words.every((word) => text.includes(word))).map(({ item }) => item);
+}
+
+/** `searched` for a list that is not kept: ignores case and Vietnamese marks. */
 export function matching(items: readonly Item[], query: string): Item[] {
-  const needle = query.trim().toLocaleLowerCase();
-  return items.filter(
-    (item) => needle === "" || item.name.toLocaleLowerCase().includes(needle) || item.id.toLocaleLowerCase().includes(needle),
-  );
+  return searched(searchEntries(items), query);
 }
 
 export const EMPTY_OA_KEYS: OaKeys = { app_id: "", app_secret: "", oa_secret_key: "", refresh_token: "" };

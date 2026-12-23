@@ -9,8 +9,9 @@
 # http://api:8000), so the same image runs against any address, set with `docker run -e` or `environment:`. Unset, it
 # falls back to CONTETE_API_URL, then 127.0.0.1:8000.
 #
-# The build keeps the repo layout (frontend/ next to backend/): globals.css scans the agent plugins' page
-# sources (backend/apps/agent/plugins/*/ui/src, the only part of backend/ the ignore file lets in).
+# The build keeps the repo layout (frontend/ next to backend/ and connectors/): globals.css scans the page sources of
+# the agent plugins (backend/apps/agent/plugins/*/ui/src) and of the connectors (connectors/*/ui/src), the only parts
+# of backend/ and connectors/ the ignore file lets in. A new connector with pages needs its own COPY line below.
 FROM oven/bun:1-alpine AS deps
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/bun.lock ./
@@ -21,6 +22,7 @@ FROM oven/bun:1-alpine AS builder
 WORKDIR /app/frontend
 COPY --from=deps /app/frontend/node_modules ./node_modules
 COPY backend/apps/agent/plugins /app/backend/apps/agent/plugins
+COPY connectors/zalo/ui/src /app/connectors/zalo/ui/src
 # the OpenAPI file is the input of `bun run gen:types` (kept committed, so a build does not regenerate it)
 COPY frontend/ ./
 RUN mkdir -p public && bun run build
