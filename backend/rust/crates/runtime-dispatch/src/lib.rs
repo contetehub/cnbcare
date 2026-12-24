@@ -3,6 +3,7 @@
 
 pub mod activity;
 pub mod channel_hub;
+pub mod delegate;
 pub mod dispatcher;
 pub mod ingress;
 pub mod live;
@@ -17,6 +18,10 @@ pub use channel_hub::{
     is_skip, ChannelHub, ChannelHubBuilder, ChannelStatus, ChannelsProvider, DeliverySettings,
     FailureReplyProvider, HeardHook, ObserversProvider, RefreshHook, CLOSE_GRACE_S,
     MAX_ERROR_CHARS, MAX_INBOUND_CHARS, OBSERVER_TIMEOUT_S, RESERVED_CHANNELS, SKIP_REPLY,
+};
+pub use delegate::{
+    NestedTurnDelegator, DELEGATE_SOFT_RATIO, MAX_DELEGATIONS_PER_TURN, MIN_DELEGATE_S,
+    PARENT_RESERVE_S,
 };
 pub use dispatcher::{
     check_token_budget, local_day_start, BeforeTurnHook, BudgetSpentError, DispatchSettings,

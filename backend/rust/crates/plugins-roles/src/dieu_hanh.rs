@@ -61,6 +61,7 @@ impl AgentPlugin for DieuHanhPlugin {
                 proactive: false,
                 turn_graph: false,
                 prompt: PROMPT.to_owned(),
+                delegates: Vec::new(),
             }),
             ..PluginBundle::default()
         })

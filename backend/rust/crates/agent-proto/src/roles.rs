@@ -9,6 +9,16 @@ use serde_json::Value;
 
 use crate::{valid_channel_name, ToolAudience};
 
+/// Một cấp dưới được phép nhận việc: nhân sự và kênh nội bộ mà lượt con chạy trên đó.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RoleDelegate {
+    /// Tên plugin nhân sự nhận việc.
+    pub role: String,
+    /// Tên kênh đầy đủ (không phải tiền tố) của lượt con.
+    pub channel: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RoleSpec {
@@ -25,6 +35,9 @@ pub struct RoleSpec {
     pub turn_graph: bool,
     #[serde(default)]
     pub prompt: String,
+    /// Cấp dưới nhân sự này được giao việc; rỗng thì không giao cho ai.
+    #[serde(default)]
+    pub delegates: Vec<RoleDelegate>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -250,6 +263,94 @@ pub fn check_tool_audience(
     Ok(())
 }
 
+/// Luật 8: danh sách cấp dưới phải khép kín và chỉ sâu một tầng. Gọi sau `check_tool_audience`.
+pub fn check_delegates(table: &RoleTable) -> Result<(), RoleError> {
+    for e in table.entries.iter().filter(|e| !e.spec.delegates.is_empty()) {
+        let boss = e.plugin.as_str();
+
+        // (1) Người giao là nhân sự nội bộ có kênh riêng.
+        let reason = if e.spec.default {
+            Some("mặc định")
+        } else if e.spec.proactive {
+            Some("chủ động")
+        } else if e.spec.channels.is_empty() {
+            Some("không khai kênh")
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            return Err(err(format!(
+                "nhân sự {boss} ({reason}) có khai cấp dưới; chỉ nhân sự không mặc định, không chủ động, có khai kênh mới được giao việc"
+            )));
+        }
+
+        // (2) Không ghi trùng cấp dưới hay kênh con.
+        let mut roles = BTreeSet::new();
+        let mut channels = BTreeSet::new();
+        for d in &e.spec.delegates {
+            if !roles.insert(d.role.as_str()) {
+                return Err(err(format!("nhân sự {boss}: cấp dưới {} ghi hai lần", d.role)));
+            }
+            if !channels.insert(d.channel.as_str()) {
+                return Err(err(format!("nhân sự {boss}: kênh giao việc {} ghi hai lần", d.channel)));
+            }
+        }
+
+        for d in &e.spec.delegates {
+            // (3) Không tự giao cho mình.
+            if d.role == boss {
+                return Err(err(format!("nhân sự {boss}: không được khai chính mình làm cấp dưới")));
+            }
+
+            // (4) Người nhận phải có ở làn trả lời.
+            let Some(target) = table.entries.iter().find(|t| t.plugin == d.role && !t.spec.proactive) else {
+                return Err(err(format!(
+                    "nhân sự {boss} khai cấp dưới {} nhưng làn {} không có nhân sự nào tên đó; bật plugin nhân sự đó hoặc bỏ tên này",
+                    d.role,
+                    lane_name(false)
+                )));
+            };
+
+            // (5) Độ sâu đúng một tầng nên không có vòng giao việc.
+            if !target.spec.delegates.is_empty() {
+                return Err(err(format!(
+                    "nhân sự {boss} khai cấp dưới {} nhưng {} cũng có cấp dưới; chỉ được giao việc một tầng",
+                    d.role, d.role
+                )));
+            }
+
+            // (6) Tên kênh con đúng dạng.
+            if !valid_channel_name(&d.channel) {
+                return Err(err(format!(
+                    "nhân sự {boss}: kênh giao việc {:?} cho {} không hợp lệ",
+                    d.channel, d.role
+                )));
+            }
+
+            // (7) Kênh con không được là kênh mở được từ cổng.
+            if table.has_exact_channel(&d.channel) {
+                return Err(err(format!(
+                    "nhân sự {boss}: kênh giao việc {} cho {} trùng kênh một nhân sự đã khai; kênh giao việc phải là tên riêng",
+                    d.channel, d.role
+                )));
+            }
+
+            // (8) Kênh con phải ra đúng người nhận.
+            let picked = table.pick(&d.channel, false).map(|t| t.plugin.as_str());
+            if picked != Some(d.role.as_str()) {
+                return Err(err(format!(
+                    "nhân sự {boss}: kênh giao việc {} ra nhân sự {} chứ không phải {}",
+                    d.channel,
+                    picked.unwrap_or("không có"),
+                    d.role
+                )));
+            }
+        }
+    }
+
+    Ok(())
+}
+
 impl RoleTable {
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
@@ -279,5 +380,14 @@ impl RoleTable {
         self.entries
             .iter()
             .any(|e| e.spec.channels.iter().any(|p| p == channel))
+    }
+
+    /// Cấp dưới `role` của nhân sự phục vụ `parent_channel` ở làn trả lời, kèm mục khai của nó.
+    /// `None` khi không khai, hoặc khi kênh con không còn ra đúng nhân sự đó.
+    pub fn delegate_of(&self, parent_channel: &str, role: &str) -> Option<(&RoleEntry, &RoleDelegate)> {
+        let parent = self.pick(parent_channel, false)?;
+        let d = parent.spec.delegates.iter().find(|d| d.role == role)?;
+        let entry = self.pick(&d.channel, false)?;
+        (entry.plugin == role).then_some((entry, d))
     }
 }

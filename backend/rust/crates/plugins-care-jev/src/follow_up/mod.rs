@@ -103,6 +103,7 @@ impl AgentPlugin for FollowUpPlugin {
             proactive: true,
             turn_graph: false,
             prompt: String::new(),
+            delegates: Vec::new(),
         });
         Ok(bundle)
     }

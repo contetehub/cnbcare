@@ -18,6 +18,7 @@ runtime-dispatch.workspace = true
 runtime-cases-plugins.workspace = true
 plugins-auth-conn.workspace = true
 plugins-roles.workspace = true
+plugin-delegation.workspace = true
 plugins-care-jev.workspace = true
 plugin-skills.workspace = true
 plugins-conv-skills.workspace = true

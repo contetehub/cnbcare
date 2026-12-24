@@ -41,6 +41,7 @@ impl AgentPlugin for LeTanPlugin {
                 proactive: false,
                 turn_graph: true,
                 prompt: String::new(),
+                delegates: Vec::new(),
             }),
             ..PluginBundle::default()
         })

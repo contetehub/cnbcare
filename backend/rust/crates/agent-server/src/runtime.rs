@@ -1,5 +1,5 @@
-//! Runtime assembly: discovers bundled/agent/installed plugins, registers all
-//! 7 built-in Rust plugins alongside dynamic plugins,
+//! Runtime assembly: discovers bundled/agent/installed plugins, registers the
+//! built-in Rust plugins alongside dynamic plugins,
 //! and wires PostgreSQL stores, model router, case engine, turn runner, dispatcher,
 //! proactive outbox, channel hub, and activity views.
 
@@ -29,8 +29,8 @@ use runtime_cases_plugins::{
 use runtime_dispatch::{
     check_token_budget, local_day_start, Activity, BeforeTurnHook, ChannelHub, ChannelsProvider,
     DeliverySettings, DispatchSettings, Dispatcher, HeardHook, LiveAgent, LiveAgentSnapshot,
-    ObserversProvider, OverBudgetHook, ProactiveService, RefreshHook, CLOSE_GRACE_S,
-    DISPATCHER_CLOSE_GRACE_S,
+    NestedTurnDelegator, ObserversProvider, OverBudgetHook, ProactiveService, RefreshHook,
+    CLOSE_GRACE_S, DISPATCHER_CLOSE_GRACE_S,
 };
 use runtime_store::{
     load_profile, AgentDatabase, AgentSettingsStore, DynamicModelRouter, ModelAdmin,
@@ -51,7 +51,8 @@ pub const BUNDLED_PLUGINS_DIR_ENV: &str = "AGENT_BUNDLED_PLUGINS_DIR";
 
 /// Dựng và kiểm bảng nhân sự từ các plugin đang bật: `requires` (luật 1), `check_roles` (luật 2–6)
 /// rồi `check_tool_audience` (luật 7: công cụ `Internal` chỉ ở nhân sự không mặc định, không chủ động,
-/// có khai kênh, và cả hai làn phải có nhân sự).
+/// có khai kênh, và cả hai làn phải có nhân sự), cuối cùng `check_delegates` (luật 8: danh sách cấp dưới
+/// khép kín, sâu một tầng).
 fn role_table(
     host: &PluginHost,
     tools: &DynamicToolExecutor,
@@ -70,6 +71,7 @@ fn role_table(
         settings.current_sync().profile.agent.require_roles,
     )?;
     agent_proto::check_tool_audience(&table, &tools.known_tool_audience())?;
+    agent_proto::check_delegates(&table)?;
     Ok(table)
 }
 
@@ -374,7 +376,7 @@ impl AppRuntime {
         let late_channels = Arc::new(LateChannelHost::new());
         let services = Arc::new(ServiceHub::new());
 
-        // PluginHost with all 8 built-in pure-Rust plugins registered.
+        // PluginHost with the built-in pure-Rust plugins registered.
         let plugin_host = Arc::new(
             PluginHost::new(
                 pool.clone(),
@@ -399,6 +401,8 @@ impl AppRuntime {
                 Arc::new(plugins_auth_conn::ZaloToolsPlugin::new()),
                 Arc::new(plugins_roles::LeTanPlugin::new()),
                 Arc::new(plugins_roles::DieuHanhPlugin::new()),
+                Arc::new(plugin_delegation::DelegationPlugin::new()),
+                Arc::new(plugins_roles::TruongNhomPlugin::new()),
             ]),
         );
 
@@ -605,6 +609,17 @@ impl AppRuntime {
                 tracer: Arc::clone(&tracer),
             }));
 
+        // Cổng giao việc giữa các nhân sự; cũng trước `start()`, để plugin thấy lúc đăng ký.
+        plugin_host
+            .services()
+            .provide_role_delegator(Arc::new(NestedTurnDelegator::new(
+                live.clone(),
+                Arc::clone(&turn_runner) as Arc<dyn TurnRunnerPort>,
+                Arc::clone(&sessions),
+                Arc::clone(&over_budget),
+                Arc::clone(&tracer) as Arc<dyn Tracer>,
+            )));
+
         let dispatch_settings = DispatchSettings::from_profile(&profile, tenant_id.clone());
         let dispatcher = Dispatcher::builder(
             live.clone(),
@@ -744,7 +759,7 @@ impl AppRuntime {
     pub async fn start(&self) -> anyhow::Result<()> {
         self.plugin_manager.start().await?;
         self.settings.start().await?;
-        // Bảng nhân sự sai thì agent không khởi động (luật 1–7 của hợp đồng nhân sự).
+        // Bảng nhân sự sai thì agent không khởi động (luật 1–8 của hợp đồng nhân sự).
         let table = role_table(&self.plugin_host, &self.tools, &self.settings)
             .map_err(|err| anyhow::anyhow!("bảng nhân sự không hợp lệ: {err}"))?;
         if let Ok(mut g) = self.last_roles.write() {

@@ -1,0 +1,11 @@
+[package]
+name = "plugin-delegation"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+agent-proto.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true

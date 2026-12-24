@@ -76,7 +76,9 @@ queue_typing_max_wait_s = 5.0
 # le_tan: the Receptionist (Lễ tân) virtual staff, default role of the customer-reply lane (its tools come from the code)
 # zalo_tools: 6 Zalo tools, granted only to dieu_hanh
 # dieu_hanh: Operations staff (Điều hành), internal dashboard channel `http-ops` and `ops-*` (owner's private Zalo messages)
-enabled = ["web", "knowledge", "jev", "skills", "conversations", "follow_up", "connectors", "le_tan", "zalo_tools", "dieu_hanh"]
+# delegation: the delegate_task tool, granted only to truong_nhom
+# truong_nhom: Team lead staff (Trưởng nhóm), internal dashboard channel `http-lead`; hands work to dieu_hanh and le_tan
+enabled = ["web", "knowledge", "jev", "skills", "conversations", "follow_up", "connectors", "le_tan", "zalo_tools", "dieu_hanh", "delegation", "truong_nhom"]
 
 [plugins.skills]
 agent_writes = false

@@ -397,6 +397,51 @@ let sessions: MockSession[] = [
       },
     ],
   },
+  {
+    session_id: "cnb:http-lead:dashboard-mau-02:0",
+    channel: "http-lead",
+    user_id: "dashboard-mau-02",
+    created_at: isoFromNow(-60 * MIN),
+    updated_at: isoFromNow(-58 * MIN),
+    summary: null,
+    messages: [
+      {
+        role: "user",
+        text: "Nhờ Điều hành xem đang theo dõi những nhóm Zalo nào rồi báo lại mình.",
+        tools: [],
+        at: isoFromNow(-60 * MIN),
+      },
+      {
+        role: "assistant",
+        text: "Điều hành báo: đang theo dõi 2 nhóm là Nhóm Kỹ thuật mẫu và Nhóm Kinh doanh mẫu.",
+        tools: ["delegate_task"],
+        at: isoFromNow(-58 * MIN),
+      },
+    ],
+  },
+  // Phiên con của phiên `http-lead` ở trên: việc Trưởng nhóm giao cho Điều hành.
+  {
+    session_id: "cnb:ops-_lead:cnb:http-lead:dashboard-mau-02:0:0",
+    channel: "ops-_lead",
+    user_id: "dashboard-mau-02",
+    created_at: isoFromNow(-60 * MIN),
+    updated_at: isoFromNow(-59 * MIN),
+    summary: null,
+    messages: [
+      {
+        role: "user",
+        text: "Liệt kê các nhóm Zalo đang theo dõi, ghi tên từng nhóm.",
+        tools: [],
+        at: isoFromNow(-60 * MIN),
+      },
+      {
+        role: "assistant",
+        text: "Đang theo dõi 2 nhóm: Nhóm Kỹ thuật mẫu và Nhóm Kinh doanh mẫu.",
+        tools: ["zalo_list_groups"],
+        at: isoFromNow(-59 * MIN),
+      },
+    ],
+  },
 ];
 
 const TURN_IDS = [

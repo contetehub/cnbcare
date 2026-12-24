@@ -1,10 +1,11 @@
 // Chat thử: an admin talks to the agent from the dashboard, as Lễ tân (channel `http`, the way a customer is answered)
 // or as Điều hành (`sub_channel: "ops"`, channel `http-ops`: internal Zalo work on the owner's orders, dashboard admins
-// only). Each pick has its own conversation: switching starts a new one, so the two staff never share a session.
+// only) or as Trưởng nhóm (`sub_channel: "lead"`, channel `http-lead`: hands work to the other two, dashboard admins
+// only). Each pick has its own conversation: switching starts a new one, so the staff never share a session.
 // Calls `POST /agent/v1/chat` (not streamed); an answer that takes longer than the gateway waits comes back as 202
 // and is polled on `/agent/v1/ingress/<id>` until it is done.
-// With Điều hành picked, the drafts its send tools made (phanh gửi tin) show under the chat with "Gửi" / "Hủy": they
-// reload after every answer and every few seconds while some are pending. Nothing is approved for the user.
+// With Điều hành or Trưởng nhóm picked, the drafts the send tools made (phanh gửi tin) show under the chat with
+// "Gửi" / "Hủy": they reload after every answer and every few seconds while some are pending. Nothing is approved for the user.
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { Badge, Button, Card, Empty, Notice, PageHeader } from "@/components/agent/plugin-kit";
@@ -15,19 +16,25 @@ import { FIELD_CONTROL_CLASS } from "@/ui/field";
 import { cx } from "@/ui/classnames";
 import { Tabs } from "@/ui/tabs";
 
-type Staff = "le_tan" | "dieu_hanh";
+type Staff = "le_tan" | "dieu_hanh" | "truong_nhom";
 
 /** The `sub_channel` each pick sends; Lễ tân sends none (plain `http`). Must match `^[a-z0-9]{1,16}$`. */
-const SUB_CHANNEL: Record<Staff, string | undefined> = { le_tan: undefined, dieu_hanh: "ops" };
+const SUB_CHANNEL: Record<Staff, string | undefined> = {
+  le_tan: undefined,
+  dieu_hanh: "ops",
+  truong_nhom: "lead",
+};
 
 const STAFF_TABS = [
   { id: "le_tan", label: "Lễ tân" },
   { id: "dieu_hanh", label: "Điều hành" },
+  { id: "truong_nhom", label: "Trưởng nhóm" },
 ] as const;
 
-const FORBIDDEN_TEXT = "Chỉ quản trị viên đã đăng nhập mới chat được với Điều hành.";
+const FORBIDDEN_TEXT = "Chỉ quản trị viên đã đăng nhập mới chat được với nhân sự này.";
 const POLL_MS = 2000;
-const POLL_TRIES = 90;
+/** Long enough for a Trưởng nhóm turn, which may run up to 300 seconds. */
+const POLL_TRIES = 170;
 const MAX_TEXT = 8000;
 const DRAFT_POLL_MS = 4000;
 
@@ -61,7 +68,7 @@ function newId(prefix: string): string {
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function isStaff(id: string): id is Staff {
-  return id === "le_tan" || id === "dieu_hanh";
+  return id === "le_tan" || id === "dieu_hanh" || id === "truong_nhom";
 }
 
 /** The reply of a turn: answered at once, or (202) polled until the agent is done. */
@@ -99,7 +106,8 @@ export function ChatPage() {
   /** Bumped on every new chat: an answer that arrives for an older chat is dropped. */
   const generation = useRef(0);
   const endRef = useRef<HTMLDivElement | null>(null);
-  const drafts = usePendingDrafts(staff === "dieu_hanh", DRAFT_POLL_MS);
+  const showsDrafts = staff !== "le_tan";
+  const drafts = usePendingDrafts(showsDrafts, DRAFT_POLL_MS);
   const reloadDrafts = drafts.reload;
 
   useEffect(() => {
@@ -142,12 +150,12 @@ export function ChatPage() {
     } finally {
       if (generation.current === mine) {
         setBusy(false);
-        if (staff === "dieu_hanh") void reloadDrafts();
+        if (showsDrafts) void reloadDrafts();
       }
     }
   }
 
-  const staffLabel = staff === "dieu_hanh" ? "Điều hành" : "Lễ tân";
+  const staffLabel = STAFF_TABS.find((tab) => tab.id === staff)?.label ?? "";
 
   return (
     <div>
@@ -171,7 +179,8 @@ export function ChatPage() {
         segmented
       />
       <p className="-mt-2 mb-4 text-small text-ink-soft">
-        Lễ tân: trả lời như với khách. Điều hành: việc Zalo nội bộ theo lệnh, chỉ quản trị viên.
+        Lễ tân: trả lời như với khách. Điều hành: việc Zalo nội bộ theo lệnh, chỉ quản trị viên.{" "}
+        Trưởng nhóm: nhận việc rồi giao cho Điều hành hoặc Lễ tân, chỉ quản trị viên.
       </p>
       <div id={`chat-staff-panel-${staff}`} role="tabpanel" aria-labelledby={`chat-staff-tab-${staff}`}>
         <Card
@@ -230,7 +239,7 @@ export function ChatPage() {
           </form>
         </Card>
       </div>
-      {staff === "dieu_hanh" && (
+      {showsDrafts && (
         <div className="mt-3">
           <Card
             title="Nháp chờ duyệt"
@@ -246,22 +255,24 @@ export function ChatPage() {
             }
           >
             <p className="mb-3 text-small text-ink-soft">
-              Tin Zalo Điều hành định gửi chờ bạn duyệt ở đây. Bấm Gửi mới gửi thật.
+              Tin Zalo đang chờ bạn duyệt. Bấm Gửi mới gửi thật.
             </p>
             <SendGuardDraftList
               drafts={drafts.drafts}
               loaded={drafts.loaded}
               error={drafts.error}
               onChanged={reloadDrafts}
-              emptyText="Điều hành chưa tạo nháp nào đang chờ."
+              emptyText="Chưa có nháp nào đang chờ."
             />
           </Card>
         </div>
       )}
-      {staff === "dieu_hanh" && (
+      {showsDrafts && (
         <div className="mt-3">
           <Notice tone="warning">
-            Điều hành làm việc thật trên Zalo (đọc tin, gửi tin nhóm). Kiểm kỹ lệnh trước khi gửi.
+            {staff === "truong_nhom"
+              ? "Trưởng nhóm giao việc thật cho Điều hành trên Zalo. Kiểm kỹ lệnh trước khi gửi."
+              : "Điều hành làm việc thật trên Zalo (đọc tin, gửi tin nhóm). Kiểm kỹ lệnh trước khi gửi."}
           </Notice>
         </div>
       )}

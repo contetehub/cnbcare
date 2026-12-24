@@ -33,6 +33,11 @@ pub const ROLE_DIRECTORY_SERVICE: &str = "role_directory";
 pub const CHANNEL_POLICY_SERVICE: &str = "channel_policy";
 pub const PERSONA_POLICY_SERVICE: &str = "persona_policy";
 pub const TOKEN_METER_SERVICE: &str = "token_meter";
+pub const ROLE_DELEGATOR_SERVICE: &str = "role_delegator";
+/// Trần độ dài lời giao việc (ký tự Unicode).
+pub const MAX_DELEGATE_TASK_CHARS: usize = 4_000;
+/// Trần cứng của một lần giao việc, tính cả bước kiểm (giây).
+pub const DELEGATE_HARD_S: f64 = 90.0;
 
 pub fn valid_channel_name(name: &str) -> bool {
     let bytes = name.as_bytes();
@@ -1449,6 +1454,49 @@ pub trait RoleDirectory: Send + Sync {
     fn role_for(&self, channel: &str, proactive: bool) -> Option<RoleBrief>;
 }
 
+#[derive(Debug, Clone)]
+pub struct DelegateReply {
+    pub role: String,
+    pub title: String,
+    pub session_id: String,
+    pub turn_id: String,
+    pub text: String,
+    pub stop: TraceStop,
+    pub steps: i32,
+}
+
+#[derive(Debug, Error)]
+pub enum DelegateError {
+    #[error("Không giao việc được từ cuộc chat này.")]
+    NotHere,
+    #[error("Không giao được cho \"{role}\". Chỉ giao được cho: {allowed}.")]
+    NotAllowed { role: String, allowed: String },
+    #[error("Lời giao việc trống hoặc dài quá {0} ký tự.")]
+    BadTask(usize),
+    #[error("Đã giao đủ {0} việc trong lượt này. Trả lời bằng những gì đã có.")]
+    Limit(u32),
+    #[error("Không còn đủ thời gian trong lượt này để giao thêm việc. Trả lời bằng những gì đã có.")]
+    NoTime,
+    #[error("Nhân sự này đang làm một việc khác của cùng cuộc chat.")]
+    Busy,
+    #[error("Đã hết trần token trong ngày nên chưa giao việc.")]
+    Budget,
+    #[error("Quá {0} giây chưa xong nên đã dừng. Việc có thể đã tạo nháp hoặc đã gửi tin mà sổ chưa kịp ghi. Không tự giao lại: trước hết bảo người chat kiểm nháp đang chờ duyệt và cuộc chat với người nhận.")]
+    Timeout(u32),
+    #[error("Việc giao bị lỗi ({0}).")]
+    Failed(String),
+}
+
+/// Giao việc giữa các nhân sự (H10). Cấp dưới là dữ liệu trong `RoleSpec::delegates`;
+/// mọi điều kiện kiểm lại ngay trước khi chạy (H5). Máy chủ agent cung cấp.
+#[async_trait]
+pub trait RoleDelegator: Send + Sync {
+    /// Cấp dưới mà nhân sự của lượt này được giao; rỗng khi không được giao ai.
+    fn targets(&self, ctx: &ToolContext) -> Vec<RoleBrief>;
+    async fn delegate(&self, ctx: &ToolContext, role: &str, task: &str)
+        -> Result<DelegateReply, DelegateError>;
+}
+
 /// Chính sách theo kênh cho tin chủ động. Plugin giữ kênh cung cấp.
 #[async_trait]
 pub trait ChannelPolicy: Send + Sync {
@@ -1643,6 +1691,15 @@ impl ServiceHub {
     pub fn token_meter(&self) -> Option<Arc<dyn TokenMeter>> {
         self.get_raw(TOKEN_METER_SERVICE)
             .and_then(|v| v.downcast_ref::<Arc<dyn TokenMeter>>().cloned())
+    }
+
+    pub fn provide_role_delegator(&self, svc: Arc<dyn RoleDelegator>) {
+        self.provide_raw(ROLE_DELEGATOR_SERVICE, Arc::new(svc));
+    }
+
+    pub fn role_delegator(&self) -> Option<Arc<dyn RoleDelegator>> {
+        self.get_raw(ROLE_DELEGATOR_SERVICE)
+            .and_then(|v| v.downcast_ref::<Arc<dyn RoleDelegator>>().cloned())
     }
 }
 
