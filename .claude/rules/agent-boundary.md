@@ -12,6 +12,9 @@ CNB Agent là sản phẩm trợ lý AI độc lập, không gắn với hệ th
 - **L2, L3.** (Không còn áp dụng.) Tiến trình agent không giữ khóa, mật khẩu hay tài khoản của hệ thống nào khác.
 - **L4. Dữ liệu vào agent theo một đường:** tài liệu quản trị viên đã duyệt trong kho tri thức. Người đang chat là kênh và ID
   của cuộc chat do mã gắn, model không chọn được. Nhân sự của một lượt do code chọn theo kênh; model không chọn được.
+  Ngoại lệ hẹp là giao việc: nhân sự có khai danh sách cấp dưới (`role.delegates`) được nêu tên một cấp dưới trong danh
+  sách đó; code kiểm lại ngay trước khi chạy và tự gắn kênh của lượt con. Kênh của lượt con (`ops-_lead`, `http-_lead`) là
+  dữ liệu khai sẵn, không mở được từ cổng hay connector.
   Kênh connector đăng ký với `require_role = true` (Zalo quét QR, Zalo OA) chỉ hoạt động khi quản trị viên đã gán vai trên bảng
   điều khiển; chưa gán, hoặc vai không còn bật, thì mã của plugin `connectors` bỏ tin trước khi tới model. Vai Điều hành
   chỉ mở cho tin nhắn riêng từ người trong danh sách của kênh; người khác không được trả lời. Model và connector không
@@ -36,7 +39,8 @@ CNB Agent là sản phẩm trợ lý AI độc lập, không gắn với hệ th
   **Chưa làm (giai đoạn 2):** agent chỉ ở mạng nội bộ, `web_*` và connector cũng qua proxy, chỉ cho đích trong danh sách
   chủ duyệt.
 - **L7. Danh sách plugin của profile `rag` và danh sách công cụ của từng nhân sự là danh sách chủ đã duyệt.** Plugin:
-  `web`, `knowledge`, `jev`, `skills`, `conversations`, `follow_up`, `connectors`, `le_tan`, `zalo_tools`, `dieu_hanh`.
+  `web`, `knowledge`, `jev`, `skills`, `conversations`, `follow_up`, `connectors`, `le_tan`, `zalo_tools`, `dieu_hanh`,
+  `delegation`, `truong_nhom` (hai plugin cuối chưa được chủ duyệt chi tiết: xem ngày 24/12/2026).
   Công cụ theo nhân sự: Lễ tân
   `get_datetime`, `memory`, `web_search`, `web_fetch`, `kb_search`, `kb_read`, `scenario_search`, `skill_list`, `skill_view`,
   `skill_search`; Chăm sóc `get_datetime`, `kb_search`, `kb_read`, `case_done`, `case_wait_until` (chủ duyệt ngày
@@ -44,7 +48,9 @@ CNB Agent là sản phẩm trợ lý AI độc lập, không gắn với hệ th
   `scenario_search`, `skill_list`, `skill_view`, `skill_search`, `zalo_list_groups`, `zalo_get_group_messages`,
   `zalo_send_group_message`, `zalo_list_capabilities`, `zalo_call_api`, `zalo_recent_events` (chủ duyệt ngày
   22/12/2026). Điều hành phục vụ kênh nội bộ `http-ops` của bảng điều khiển (chỉ quản trị viên đã đăng nhập mở được) và
-  kênh `ops-*` (chủ nhắn riêng từ Zalo, chủ duyệt ngày 22/12/2026).
+  kênh `ops-*` (chủ nhắn riêng từ Zalo, chủ duyệt ngày 22/12/2026), kể cả `ops-_lead` cho việc Trưởng nhóm giao.
+  Trưởng nhóm 11 công cụ: 10 công cụ của Lễ tân và `delegate_task`; phục vụ kênh nội bộ `http-lead` của bảng điều khiển
+  (chỉ quản trị viên đã đăng nhập mở được).
   Khách trên Zalo quét QR và Zalo OA ra Lễ tân chỉ khi tài khoản đó được gán vai Lễ tân. Khách trên kênh Zalo Bot
   và các kênh `qc-*`, `http`, `cli` vẫn ra Lễ tân. Chăm sóc bật tắt theo từng kênh connector, mặc định tắt (chủ duyệt
   ngày 22/12/2026).
@@ -99,6 +105,14 @@ CNB Agent là sản phẩm trợ lý AI độc lập, không gắn với hệ th
   qua trần, sổ, tạm dừng toàn cục). Thông báo nháp và câu trả lời câu lệnh do mã soạn, gửi lại đúng cuộc chat đó, không
   tính vào trần. Trên kênh `ops-*`, `zalo_call_api` chỉ chạy thao tác đọc và gửi; thao tác sửa bị từ chối, chỉ làm được
   trên bảng điều khiển.
+  **Ngày 24/12/2026: chủ yêu cầu có leader. Các chi tiết dưới đây là phương án mặc định, chờ chủ xem.**
+  (a) Trưởng nhóm là nhân sự thứ tư, plugin `truong_nhom`; công cụ `delegate_task` ở plugin `delegation`, khai `Internal`.
+  (b) Trưởng nhóm chỉ giao cho Điều hành (kênh `ops-_lead`) và Lễ tân (kênh `http-_lead`). Chưa giao được cho Chăm sóc.
+  (c) Người nhận việc chạy với đúng công cụ và lời dặn của mình, không giao tiếp cho ai. Mỗi lượt giao tối đa 3 việc, mỗi
+  việc tối đa 90 giây, tính vào trần token chung.
+  (d) Điều hành nhận việc có quyền như kênh `ops-*`: chỉ đọc và gửi, thao tác sửa bị từ chối, tin gửi qua `SendGuard`. Nháp
+  từ `ops-_lead` chỉ duyệt được trên bảng điều khiển.
+  (e) Không giao việc được từ nhóm chat, tin chủ động hay lượt của ca.
   **Kênh chat ngoài (Zalo…) là connector, dịch vụ riêng ngoài agent** (`connectors/<tên>`, giao thức
   `docs/CONNECTOR-PROTOCOL.md`): plugin `connectors` của agent chỉ làm kênh, không biết nền tảng nào; tool Zalo nằm ở
   plugin `zalo_tools` (6 công cụ, chỉ Điều hành dùng); connector không có DB agent, chỉ có khóa riêng của nó do

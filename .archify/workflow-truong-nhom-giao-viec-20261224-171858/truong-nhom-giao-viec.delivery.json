@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "1c1ff0aa-8cad-4f1b-99e6-998052b8135b",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "E:\\Desktop\\cnbcare\\.archify\\workflow-truong-nhom-giao-viec-20261224-171858\\candidate.json",
+  "output": "E:\\Desktop\\cnbcare\\.archify\\workflow-truong-nhom-giao-viec-20261224-171858\\truong-nhom-giao-viec.html",
+  "specification": {
+    "sha256": "32feba448aed7ce9b5477e87457adcb93161d246d93e7527bc68647e328c3c4f",
+    "bytes": 21702
+  },
+  "artifact": {
+    "sha256": "0b17290111694c62e2c392fb06d69548e3e720698f95b1a609ee180ddcc0501e",
+    "bytes": 997079
+  }
+}

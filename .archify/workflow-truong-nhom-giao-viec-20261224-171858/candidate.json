@@ -1,0 +1,524 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Trưởng nhóm giao việc: từ tab Trưởng nhóm → delegate_task → lượt con → câu trả lời gộp",
+    "locale": "vi",
+    "quality_profile": "showcase",
+    "output": ".archify/workflow-truong-nhom-giao-viec-20261224-171858/truong-nhom-giao-viec.html",
+    "legend": {
+      "entries": {
+        "frontend": {
+          "label": "Giao diện"
+        },
+        "backend": {
+          "label": "Mã và nhân sự"
+        },
+        "security": {
+          "label": "Bước kiểm"
+        },
+        "messagebus": {
+          "label": "Dừng"
+        },
+        "database": {
+          "label": "Kho ghi"
+        },
+        "external": {
+          "label": "Bên ngoài"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "dash",
+      "label": "Bảng điều khiển và cổng HTTP"
+    },
+    {
+      "id": "lead",
+      "label": "Trưởng nhóm (kênh http-lead)"
+    },
+    {
+      "id": "stop",
+      "label": "Từ chối và hết giờ",
+      "variant": "exception"
+    },
+    {
+      "id": "gate",
+      "label": "Cổng giao việc (code kiểm, 12 bước)"
+    },
+    {
+      "id": "child",
+      "label": "Lượt con của người nhận việc"
+    },
+    {
+      "id": "brake",
+      "label": "Công cụ Zalo và phanh gửi"
+    },
+    {
+      "id": "approve",
+      "label": "Duyệt nháp trên bảng điều khiển"
+    }
+  ],
+  "phases": [
+    {
+      "id": "p_in",
+      "label": "Cửa vào",
+      "fromCol": 0,
+      "toCol": 1,
+      "variant": "security"
+    },
+    {
+      "id": "p_gate",
+      "label": "Giao và kiểm",
+      "fromCol": 2,
+      "toCol": 3
+    },
+    {
+      "id": "p_run",
+      "label": "Chạy và trả kết quả",
+      "fromCol": 4,
+      "toCol": 5,
+      "variant": "emphasis"
+    }
+  ],
+  "mainPath": [
+    "a_tab",
+    "a_gate",
+    "l_pick",
+    "l_call",
+    "c_check",
+    "c_limit",
+    "c_run",
+    "c_result",
+    "l_result",
+    "a_reply"
+  ],
+  "nodes": [
+    {
+      "id": "a_tab",
+      "lane": "dash",
+      "col": 0,
+      "type": "frontend",
+      "label": "Tab Trưởng nhóm",
+      "sublabel": "sub_channel = lead",
+      "tag": "đã đăng nhập",
+      "explanation": "frontend/src/components/agent/pages/chat-page.tsx dòng 21–32: trang Chat thử có tab Trưởng nhóm, gửi sub_channel = lead. Dòng 75–92 (askAgent): POST /v1/chat; chưa xong thì hỏi lại mỗi 2 giây, tối đa 170 lần (dòng 35–37)."
+    },
+    {
+      "id": "a_gate",
+      "lane": "dash",
+      "col": 1,
+      "type": "security",
+      "label": "Cổng HTTP kiểm",
+      "sublabel": "sub_channel_of",
+      "tag": "L4",
+      "explanation": "agent-server/src/gateway.rs dòng 881–932 (handle_chat): thân sai trả 422 (dòng 886–892). sub_channel_of (dòng 301–329): sai dạng 1–16 ký tự a-z0-9 trả 400; không phải quản trị viên hoặc là khóa Kết nối nhanh trả 403; đúng thì ghép thành http-lead. ensure_channel_served (dòng 331–356): phải có nhân sự khai đúng tên kênh (so bằng, has_exact_channel, agent-proto/src/roles.rs dòng 378–383), không thì 404. Dạng tên không cho dấu gạch dưới nên http-_lead không mở được từ cổng."
+    },
+    {
+      "id": "a_stop",
+      "lane": "dash",
+      "col": 2,
+      "type": "messagebus",
+      "label": "Cổng từ chối",
+      "sublabel": "422 → 400 → 403 → 404",
+      "tag": "dừng",
+      "explanation": "agent-server/src/gateway.rs dòng 886–899: dừng trước khi có lượt nào. Không phải quản trị viên thì giao diện hiện: Chỉ quản trị viên đã đăng nhập mới chat được với nhân sự này (chat-page.tsx dòng 34, 95)."
+    },
+    {
+      "id": "a_reply",
+      "lane": "dash",
+      "col": 5,
+      "type": "frontend",
+      "label": "Câu trả lời trên chat",
+      "sublabel": "chờ 60 giây, rồi hỏi lại",
+      "tag": "một câu gộp",
+      "explanation": "agent-server/src/gateway.rs dòng 57 và 922: cổng chờ mặc định 60 giây; chưa xong thì trả 202 kèm ingress_id (answer_record, dòng 1131–1145). Trang hỏi lại mỗi 2 giây, tối đa 170 lần (chat-page.tsx dòng 35–37, 81–90). Lượt cha tối đa 300 giây (backend/apps/agent/agents/rag/agent.toml dòng 53)."
+    },
+    {
+      "id": "l_pick",
+      "lane": "lead",
+      "col": 1,
+      "type": "backend",
+      "label": "Chọn nhân sự theo kênh",
+      "sublabel": "for_turn → truong_nhom",
+      "tag": "model không chọn",
+      "explanation": "runtime-dispatch/src/live.rs dòng 86–105 (for_turn) gọi RoleTable::pick (agent-proto/src/roles.rs dòng 359–376): tiền tố kênh dài nhất thắng. plugins-roles/src/truong_nhom.rs dòng 49–61: kênh http-lead, 11 công cụ (dòng 10–22), hai cấp dưới dieu_hanh → ops-_lead (dòng 58) và le_tan → http-_lead (dòng 59). Danh sách này là phương án mặc định, chờ chủ xem."
+    },
+    {
+      "id": "l_call",
+      "lane": "lead",
+      "col": 2,
+      "type": "backend",
+      "label": "Model gọi delegate_task",
+      "sublabel": "{role, task} · 95 giây",
+      "tag": "từng việc một",
+      "explanation": "plugin-delegation/src/lib.rs dòng 61–87: hai tham số role và task; trần công cụ 95 giây (dòng 81), kết quả tối đa 7.000 ký tự (dòng 82), read_only = false (dòng 83). Vì không phải chỉ đọc nên các việc chạy lần lượt (core-llm-tools/src/tools/executor.rs dòng 164–191). Công cụ khai Internal (dòng 95–97). Lời dặn của Trưởng nhóm: truong_nhom.rs dòng 24–30."
+    },
+    {
+      "id": "l_result",
+      "lane": "lead",
+      "col": 5,
+      "type": "backend",
+      "label": "Trưởng nhóm gộp kết quả",
+      "sublabel": "giao tiếp hoặc trả lời",
+      "tag": "chừa 30 giây",
+      "explanation": "plugin-delegation/src/lib.rs dòng 99–119: được thì trả Kết quả từ <nhân sự>; lỗi thì trả câu lỗi của cổng giao việc. reply_text (dòng 122–144): dừng giữa chừng thì ghi rõ ở dòng đầu, câu trả lời dài quá 6.000 ký tự thì cắt. Model đọc kết quả rồi giao việc tiếp (tối đa 3 việc mỗi lượt) hoặc viết câu trả lời cuối. Cổng giao việc chừa 30 giây cho câu trả lời này (runtime-dispatch/src/delegate.rs dòng 30)."
+    },
+    {
+      "id": "x_refuse",
+      "lane": "stop",
+      "col": 3,
+      "type": "messagebus",
+      "label": "Từ chối giao việc",
+      "sublabel": "câu lỗi cho model đọc",
+      "tag": "không chạy lượt con",
+      "explanation": "Câu lỗi ở agent-proto/src/lib.rs dòng 1468–1488. Bước 1 NotHere, 2 BadTask, 3 và 4 NotAllowed (kèm tên các cấp dưới giao được), 5 NoTime, 6 Failed(session), 7 Busy, 8 Budget hoặc Failed(budget), 9 Limit, 10 Failed(session). Tất cả trả về trước khi lượt con chạy (runtime-dispatch/src/delegate.rs dòng 147–240)."
+    },
+    {
+      "id": "x_timeout",
+      "lane": "stop",
+      "col": 4,
+      "type": "messagebus",
+      "label": "Hết giờ hoặc lỗi",
+      "sublabel": "Timeout · Failed(loại lỗi)",
+      "tag": "không tự giao lại",
+      "explanation": "runtime-dispatch/src/delegate.rs dòng 287–322. Quá hạn: lượt con bị cắt, cổng ghi thay một dòng sổ lượt với error_kind = timeout, chờ ghi tối đa 2 giây (dòng 38, 312–320); ghi lỗi hoặc quá 2 giây thì chỉ ghi log, vẫn trả Timeout về lượt cha. Câu lỗi (agent-proto/src/lib.rs dòng 1484): \"Quá {0} giây chưa xong nên đã dừng. Việc có thể đã tạo nháp hoặc đã gửi tin mà sổ chưa kịp ghi. Không tự giao lại: trước hết bảo người chat kiểm nháp đang chờ duyệt và cuộc chat với người nhận.\" Nháp nằm ở khối Nháp chờ duyệt trên bảng điều khiển, tin đã gửi nằm trong cuộc chat Zalo. Lý do: lượt con bị cắt giữa lúc gửi thì giấy phép gửi bị bỏ ngang, không ghi sổ (plugins-auth-conn/src/send_guard.rs dòng 545–546, 589–595). Lượt con lỗi thì trả Failed kèm loại lỗi. Cổng không tự thử lại."
+    },
+    {
+      "id": "c_check",
+      "lane": "gate",
+      "col": 2,
+      "type": "security",
+      "label": "Bước 1–4: được giao không?",
+      "sublabel": "NestedTurnDelegator",
+      "tag": "kiểm bằng code",
+      "explanation": "runtime-dispatch/src/delegate.rs. Bước 1 (dòng 147–157): không phải tin chủ động, không phải nhóm, không phải lượt của ca, có kênh và mã tin. Bước 2 (dòng 159–163): lời giao không trống, tối đa 4.000 ký tự. Bước 3 (dòng 165–172): role phải nằm trong danh sách cấp dưới đã khai (delegate_of, agent-proto/src/roles.rs dòng 385–392). Bước 4 (dòng 174–178): kênh con phải ra đúng nhân sự đó. Model chỉ nêu tên cấp dưới; kênh con do code gắn."
+    },
+    {
+      "id": "c_limit",
+      "lane": "gate",
+      "col": 3,
+      "type": "security",
+      "label": "Bước 5–9: giờ, khóa, trần",
+      "sublabel": "tối đa 90 giây · 3 việc",
+      "tag": "dưới 20 giây: thôi",
+      "explanation": "runtime-dispatch/src/delegate.rs. Bước 5 (dòng 180–188): hạn = số nhỏ hơn giữa 90 giây và (300 giây trừ thời gian đã dùng trừ 30 giây); còn dưới 20 giây thì NoTime. Bước 6 (dòng 190–195): mã phiên con, cùng cuộc chat cha thì cùng phiên con. Bước 7 (dòng 197–202): khóa phiên con, đang bận thì Busy, không chờ. Bước 8 (dòng 204–215): trần token trong ngày; không đọc được sổ thì không chạy. Bước 9 (dòng 217–225): đếm việc, tối đa 3 việc mỗi lượt cha."
+    },
+    {
+      "id": "c_run",
+      "lane": "gate",
+      "col": 4,
+      "type": "backend",
+      "label": "Bước 10–11: chạy lượt con",
+      "sublabel": "max_turn_s = hạn × 0,8",
+      "tag": "không qua hàng đợi",
+      "explanation": "runtime-dispatch/src/delegate.rs. Bước 10 (dòng 227–240): mở phiên con. Bước 11 (dòng 242–274): chạy ngay trong lời gọi công cụ (dòng 3–6), với đúng công cụ và lời dặn của người nhận, thêm lời dặn (dòng 40–42): việc do một nhân sự khác giao, không hỏi lại được; chỉ làm việc trong tin mới nhất, việc cũ chưa có câu trả lời là đã bị dừng, không tự làm tiếp. max_turn_s của lượt con = hạn × 0,8 (tối đa 72 giây) để tự kết thúc trước khi bị cắt; hạn cứng tính từ đầu hàm. Cổng chờ lượt con xong rồi mới sang bước 12. Mã tin: <mã tin cha>#d<n>."
+    },
+    {
+      "id": "c_result",
+      "lane": "gate",
+      "col": 5,
+      "type": "backend",
+      "label": "Bước 12: trả kết quả",
+      "sublabel": "DelegateReply",
+      "tag": "về lượt cha",
+      "explanation": "runtime-dispatch/src/delegate.rs dòng 276–286: tên nhân sự, phiên con, mã lượt, câu trả lời, lý do dừng, số bước. Kết quả chỉ về lượt cha, không giao ra kênh chat nào."
+    },
+    {
+      "id": "k_dh",
+      "lane": "child",
+      "col": 4,
+      "type": "backend",
+      "label": "Điều hành",
+      "sublabel": "kênh ops-_lead",
+      "tag": "đọc và gửi",
+      "explanation": "plugins-roles/src/dieu_hanh.rs dòng 9–26 (16 công cụ) và dòng 56–65 (kênh http-ops, ops-; không có cấp dưới). ops-_lead khớp tiền tố ops- nên có quyền như kênh ops-*: chỉ đọc và gửi. Quyền này là phương án mặc định, chờ chủ xem."
+    },
+    {
+      "id": "k_lt",
+      "lane": "child",
+      "col": 5,
+      "type": "backend",
+      "label": "Lễ tân",
+      "sublabel": "kênh http-_lead",
+      "tag": "soạn thử",
+      "explanation": "plugins-roles/src/le_tan.rs dòng 6–17 (10 công cụ) và dòng 36–45: nhân sự mặc định của làn trả lời khách, không có cấp dưới. http-_lead không khớp tiền tố nào nên về Lễ tân. Câu trả lời chỉ về Trưởng nhóm, không gửi cho khách. Kênh http-* là kênh nội bộ nên không áp bản thể (plugin-skills/src/persona_policy.rs dòng 46–50)."
+    },
+    {
+      "id": "g_write",
+      "lane": "brake",
+      "col": 3,
+      "type": "messagebus",
+      "label": "Thao tác sửa: từ chối",
+      "sublabel": "chỉ làm trên bảng điều khiển",
+      "tag": "L7 (e)",
+      "explanation": "plugins-auth-conn/src/connectors/zalo_actions_core.rs dòng 725–733: kênh bắt đầu bằng ops- mà thao tác là loại sửa thì trả: Thao tác này chỉ làm được trên bảng điều khiển. Muốn sửa thì người chat chọn thẳng tab Điều hành (kênh http-ops)."
+    },
+    {
+      "id": "g_guard",
+      "lane": "brake",
+      "col": 4,
+      "type": "security",
+      "label": "Phanh SendGuard",
+      "sublabel": "agent_send_guard",
+      "tag": "duyệt: mặc định bật",
+      "explanation": "zalo_send_group_message: plugins-auth-conn/src/connectors/tools.rs dòng 1095–1242. zalo_call_api: zalo_actions_core.rs dòng 748–836. Cả hai lấy phanh qua agent_send_guard (tools.rs dòng 384–409); không lấy được thì từ chối gửi. Thao tác đọc và 3 tín hiệu (đang gõ, đã xem, đã nhận) không qua phanh (zalo_actions_core.rs dòng 735–746)."
+    },
+    {
+      "id": "g_draft",
+      "lane": "brake",
+      "col": 5,
+      "type": "database",
+      "label": "Nháp chờ duyệt",
+      "sublabel": "CHƯA GỬI · giữ 24 giờ",
+      "tag": "không báo qua Zalo",
+      "explanation": "create_draft: plugins-auth-conn/src/send_guard.rs dòng 1121–1193, tối đa 50 nháp chờ. Công cụ trả cho Điều hành: CHƯA GỬI (tools.rs dòng 455–511). ops-_lead không phải kênh chủ đã đăng ký nên notify_owner_draft trả false, không báo qua Zalo (connectors/plugin.rs dòng 231–269); lệnh duyệt trên Zalo chỉ nhận nháp của đúng kênh đó (connectors/routes.rs dòng 735–737). Vì vậy nháp này chỉ duyệt được trên bảng điều khiển."
+    },
+    {
+      "id": "p_btn",
+      "lane": "approve",
+      "col": 5,
+      "type": "frontend",
+      "label": "Chủ bấm Gửi hoặc Hủy",
+      "sublabel": "khối Nháp chờ duyệt",
+      "tag": "model không duyệt",
+      "explanation": "frontend/src/components/agent/pages/chat-page.tsx dòng 242–269: khối Nháp chờ duyệt ngay dưới khung chat, hoặc trang Sổ gửi tin. Máy chủ: plugins-auth-conn/src/web/routes.rs dòng 1213–1247 (duyệt) và 1249–1260 (hủy). Duyệt qua run_draft_approval (dòng 1145–1211): vẫn kiểm tạm dừng và trần; vượt trần thì nháp vẫn chờ."
+    },
+    {
+      "id": "p_out",
+      "lane": "approve",
+      "col": 4,
+      "type": "external",
+      "label": "Gửi qua connector Zalo",
+      "sublabel": "trần 5 người · 20 nhóm",
+      "tag": "ghi sổ 30 ngày",
+      "explanation": "Trần mỗi người nhận mỗi ngày: mặc định 5 tin tới một người, 20 tin tới một nhóm; sổ giữ 30 ngày, không lưu nội dung (plugins-auth-conn/src/send_guard.rs dòng 39–48, 132–163). Kết quả ghi bằng permit.sent() hoặc permit.failed() (dòng 564–586). Khi chủ tắt duyệt, công cụ gửi thẳng nhưng vẫn giữ chỗ trong trần và ghi sổ (tools.rs dòng 1185–1242; zalo_actions_core.rs dòng 792–836)."
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_tab",
+      "from": "a_tab",
+      "to": "a_gate",
+      "label": "POST /v1/chat",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_gate_stop",
+      "from": "a_gate",
+      "to": "a_stop",
+      "label": "không đạt",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "id": "e_gate_pick",
+      "from": "a_gate",
+      "to": "l_pick",
+      "label": "http-lead",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_pick_call",
+      "from": "l_pick",
+      "to": "l_call",
+      "label": "11 công cụ",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_call_check",
+      "from": "l_call",
+      "to": "c_check",
+      "label": "role, task",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_check_limit",
+      "from": "c_check",
+      "to": "c_limit",
+      "label": "đạt",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_check_ref",
+      "from": "c_check",
+      "to": "x_refuse",
+      "label": "bước 1–4",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "id": "e_limit_ref",
+      "from": "c_limit",
+      "to": "x_refuse",
+      "label": "bước 5–9",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "id": "e_limit_run",
+      "from": "c_limit",
+      "to": "c_run",
+      "label": "đạt",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_run_time",
+      "from": "c_run",
+      "to": "x_timeout",
+      "label": "quá hạn / lỗi",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "id": "e_run_dh",
+      "from": "c_run",
+      "to": "k_dh",
+      "label": "chạy và chờ",
+      "role": "branch"
+    },
+    {
+      "id": "e_run_lt",
+      "from": "c_run",
+      "to": "k_lt",
+      "label": "chạy và chờ",
+      "role": "branch"
+    },
+    {
+      "id": "e_run_res",
+      "from": "c_run",
+      "to": "c_result",
+      "label": "xong",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_res_lead",
+      "from": "c_result",
+      "to": "l_result",
+      "label": "Kết quả từ…",
+      "role": "return",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_ref_lead",
+      "from": "x_refuse",
+      "to": "l_result",
+      "label": "câu lỗi",
+      "role": "error",
+      "variant": "dashed"
+    },
+    {
+      "id": "e_time_lead",
+      "from": "x_timeout",
+      "to": "l_result",
+      "label": "câu lỗi",
+      "role": "error",
+      "variant": "dashed"
+    },
+    {
+      "id": "e_lead_reply",
+      "from": "l_result",
+      "to": "a_reply",
+      "label": "trả lời cuối",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_dh_write",
+      "from": "k_dh",
+      "to": "g_write",
+      "label": "sửa",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "id": "e_dh_guard",
+      "from": "k_dh",
+      "to": "g_guard",
+      "label": "gửi",
+      "role": "branch"
+    },
+    {
+      "id": "e_guard_draft",
+      "from": "g_guard",
+      "to": "g_draft",
+      "label": "duyệt bật",
+      "role": "branch"
+    },
+    {
+      "id": "e_guard_out",
+      "from": "g_guard",
+      "to": "p_out",
+      "label": "duyệt tắt",
+      "role": "branch",
+      "variant": "dashed"
+    },
+    {
+      "id": "e_draft_btn",
+      "from": "g_draft",
+      "to": "p_btn",
+      "label": "chờ chủ",
+      "role": "async",
+      "variant": "dashed"
+    },
+    {
+      "id": "e_btn_out",
+      "from": "p_btn",
+      "to": "p_out",
+      "label": "Gửi",
+      "role": "branch"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Trạng thái",
+      "items": [
+        "Chủ yêu cầu có leader ngày 24/12/2026",
+        "Mọi chi tiết của Trưởng nhóm trong sơ đồ này (kênh, công cụ, cấp dưới, các con số) là phương án mặc định, chờ chủ xem"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Các con số",
+      "items": [
+        "Tối đa 3 việc mỗi lượt, chạy lần lượt",
+        "Mỗi việc tối đa 90 giây; công cụ 95 giây để cổng dừng trước",
+        "Chừa 30 giây cho câu trả lời cuối; còn dưới 20 giây thì không giao",
+        "Lượt con tự kết thúc ở 0,8 của hạn; lượt cha tối đa 300 giây",
+        "delegate.rs dòng 27–38; agent-proto/src/lib.rs dòng 38–40"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Lỗi theo từng bước",
+      "items": [
+        "1 không giao được từ cuộc chat này · 2 lời giao trống hoặc quá 4.000 ký tự",
+        "3, 4 không phải cấp dưới đã khai, hoặc kênh con ra nhân sự khác",
+        "5 hết thời gian · 6 mã phiên con lỗi · 7 người nhận đang bận",
+        "8 hết trần token hoặc không đọc được sổ · 9 đủ 3 việc",
+        "10 không mở được phiên con · 12 hết giờ hoặc lượt con lỗi",
+        "Hết giờ: không tự giao lại; trước hết người chat kiểm nháp đang chờ duyệt và cuộc chat với người nhận"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Quyền của lượt con",
+      "items": [
+        "Điều hành trên ops-_lead: đọc và gửi; thao tác sửa bị từ chối; tin gửi qua SendGuard",
+        "Lễ tân trên http-_lead: soạn thử, không gửi cho khách",
+        "Người nhận không giao tiếp cho ai (luật 8, roles.rs dòng 266–352)",
+        "Chưa giao được cho Chăm sóc"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Nguồn",
+      "items": [
+        "Bản làm việc chưa commit trên nhánh master (gốc 113713f5); số dòng ghi trong phần giải thích của từng nút",
+        "Đường dẫn tính từ backend/rust/crates/ trừ khi ghi khác",
+        "Đọc từ mã, chưa chạy thử trên máy chủ thật"
+      ]
+    }
+  ]
+}

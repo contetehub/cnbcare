@@ -31,7 +31,7 @@ Không có `make` (Windows thuần) thì chạy tay các lệnh trong từng cô
 |---|---|
 | `backend/rust` | lõi harness Rust, động cơ ca, các crate plugin và máy chủ `agent-server` |
 | `backend/apps/agent` | hồ sơ agent (`agents/rag`, `agents/dev`) và manifest/giao diện plugin trong `plugins/` |
-| `backend/apps/agent/plugins` | `web` (đăng nhập, dashboard), `knowledge` (kho tri thức, tìm kiếm), `jev` (chấm bằng chứng), `skills`, `conversations`, `follow_up`, `connectors`, `le_tan` |
+| `backend/apps/agent/plugins` | `web` (đăng nhập, dashboard), `knowledge` (kho tri thức, tìm kiếm), `jev` (chấm bằng chứng), `skills`, `conversations`, `follow_up`, `connectors`, `le_tan`, `zalo_tools`, `dieu_hanh`, `delegation`, `truong_nhom` |
 | `connectors/zalo` | connector Zalo (Rust `rust/`, Bun bridge `bridge/`, giao diện `ui/`), nói chuyện với agent qua giao thức có ký ([docs/CONNECTOR-PROTOCOL.md](docs/CONNECTOR-PROTOCOL.md)) |
 | `frontend` | dashboard (TanStack Start, bun) và backend giả để phát triển |
 | `infra` | compose, Caddy, sao lưu và khôi phục |

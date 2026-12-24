@@ -21,7 +21,8 @@ cho harness. Mọi tính năng (RAG, kỹ năng, chăm sóc lại…) là **plug
   không bao giờ sửa con trỏ, trạng thái hay bản ghi ca của động cơ, chỉ đi qua giao diện ca của runtime. **Plugin không
   phụ thuộc chéo plugin khác**: hợp đồng dịch vụ nhiều plugin cùng dùng nằm ở crate nền `agent-proto`, không phụ thuộc
   vào `runtime-*` hay plugin cụ thể. Ngoại lệ duy nhất: **plugin nhân sự** (gói đăng ký có `role`) được ghi tên công cụ
-  của plugin khác trong `role.tools` và tên plugin đó trong `requires` của `plugin.toml`. Đây là phụ thuộc theo tên,
+  của plugin khác trong `role.tools`, tên nhân sự khác trong `role.delegates` và lời dặn của mình, và tên các plugin đó
+  trong `requires` của `plugin.toml`. Đây là phụ thuộc theo tên,
   không phụ thuộc crate. Tên không có công cụ, hoặc plugin trong `requires` chưa bật, thì agent không khởi động. Lõi và
   động cơ chỉ đọc `role` như dữ liệu, không biết tên nhân sự nào. Harness không mang hợp đồng của một tính năng cụ thể,
   không gọi tên plugin nào (kể cả trong cảnh báo).
@@ -59,7 +60,11 @@ cho harness. Mọi tính năng (RAG, kỹ năng, chăm sóc lại…) là **plug
   một khái niệm dùng được cho mọi ca (cạnh lỗi, `room_today`, **nhân sự theo kênh `RoleSpec`**…), không phải một ngoại
   lệ cho một plugin. Một nhu cầu riêng của plugin thì giải ở plugin (nút mã, state, cách đặt khóa ca). Nhân sự chọn theo
   tiền tố kênh và theo làn (trả lời khách / chủ động), dùng chung cho mọi kênh và mọi plugin. Không thêm cách chọn riêng
-  cho một kênh hay một plugin. Gán vai cho kênh không đổi cách chọn nhân sự: nó chỉ quyết định tin nào được vào kênh nào.
+  cho một kênh hay một plugin. Giao việc giữa nhân sự dùng một khái niệm chung: `RoleSpec.delegates` khai cặp (nhân sự,
+  kênh con), cổng `RoleDelegator` chạy lượt con; lúc dựng bảng, `check_delegates` từ chối khi cấp dưới không tồn tại, là
+  chính mình, lại có cấp dưới, hoặc kênh con không ra đúng nhân sự đó (chủ yêu cầu có leader ngày 24/12/2026; chi tiết
+  là phương án mặc định chờ chủ xem).
+  Gán vai cho kênh không đổi cách chọn nhân sự: nó chỉ quyết định tin nào được vào kênh nào.
   Công cụ khai đối tượng dùng bằng `ToolHandler::audience()`: mặc định `Anyone`, `Internal` cho công cụ chỉ dành nội
   bộ. Lúc dựng bảng nhân sự, `check_tool_audience` từ chối khi nhân sự mặc định, chủ động hoặc không khai kênh được cấp
   công cụ `Internal`, hoặc khi có công cụ `Internal` mà một làn chưa có nhân sự. Luật chỉ đọc dữ liệu nhân sự, không
