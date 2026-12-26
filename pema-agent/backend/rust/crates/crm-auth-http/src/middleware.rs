@@ -5,6 +5,8 @@
 //!   cookie with HTTP 401 `"Bạn chưa đăng nhập."`.
 //! - When `state.gateway_public_keys.is_empty()`, `/api/v1/agent-gateway/*` immediately returns
 //!   HTTP 404 `"Không tìm thấy."` (L2).
+//! - `/api/v1/hub/webhooks/ghtk/*` and `/api/v1/hub-internal/*` have no staff session: their handlers
+//!   check the webhook secret in the path and the HMAC signature themselves.
 //! - For `/api/v1/admin/<family>/*`: verifies the session cookie up front, inserts
 //!   [`crm_contracts::auth::AuthenticatedUser`] into request extensions (so [`crate::extractors::CurrentUser`]
 //!   reuses it without a second DB query), enforces [`router_permission`] for families without
@@ -36,10 +38,16 @@ pub const ADMIN_PREFIX: &str = "/api/v1/admin/";
 pub const AGENT_GATEWAY_PREFIX: &str = "/api/v1/agent-gateway";
 
 /// Routes under `/api/v1/` that authenticate without a staff session cookie.
+///
+/// - `hub/webhooks/ghtk/`: called by GHTK; the handler checks the secret carried by the URL.
+/// - `hub-internal/`: called by the hub connectors; the handler checks the HMAC signature
+///   (`settings.hub_internal_key`, 404 while it is unset).
 pub const PUBLIC_API_PREFIXES: &[&str] = &[
     "/api/v1/auth/login",
     "/api/v1/.well-known/",
     "/api/v1/agent-gateway/",
+    "/api/v1/hub/webhooks/ghtk/",
+    "/api/v1/hub-internal/",
 ];
 
 /// Admin families whose services do not write their own `clinic.audit_log` row (SEC-23).

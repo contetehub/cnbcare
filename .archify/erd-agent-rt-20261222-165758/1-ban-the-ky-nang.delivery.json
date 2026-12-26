@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "69867d29-aee8-4552-a3ee-630ac8ad7521",
+  "status": "current",
+  "command": "deliver",
+  "type": "erd",
+  "input": "E:\\Desktop\\cnbcare\\.archify\\erd-agent-rt-20261222-165758\\1-ban-the-ky-nang.candidate.json",
+  "output": "E:\\Desktop\\cnbcare\\.archify\\erd-agent-rt-20261222-165758\\1-ban-the-ky-nang.html",
+  "specification": {
+    "sha256": "50c33b9406707a726048827bc3a56340f22b9a7c224db24e3ccb913b57eb8259",
+    "bytes": 13925
+  },
+  "artifact": {
+    "sha256": "b655615f209a844fd74695af115f7c7c52804e2996e1c3c3a79ab106471ea03f",
+    "bytes": 1012455
+  }
+}

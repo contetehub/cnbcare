@@ -1,0 +1,52 @@
+[
+  {
+    "code": "L70.0",
+    "name": "Trứng cá thông thường",
+    "conclusion": "Mụn trứng cá thông thường."
+  },
+  {
+    "code": "L20.9",
+    "name": "Viêm da cơ địa, không đặc hiệu",
+    "conclusion": "Viêm da cơ địa."
+  },
+  {
+    "code": "L21.9",
+    "name": "Viêm da tiết bã, không đặc hiệu",
+    "conclusion": "Viêm da tiết bã."
+  },
+  {
+    "code": "L23.9",
+    "name": "Viêm da tiếp xúc dị ứng, nguyên nhân chưa xác định",
+    "conclusion": "Viêm da tiếp xúc dị ứng."
+  },
+  {
+    "code": "L50.9",
+    "name": "Mày đay, không đặc hiệu",
+    "conclusion": "Mày đay."
+  },
+  {
+    "code": "L40.0",
+    "name": "Vảy nến thông thường",
+    "conclusion": "Vảy nến thông thường."
+  },
+  {
+    "code": "L63.9",
+    "name": "Rụng tóc từng vùng, không đặc hiệu",
+    "conclusion": "Rụng tóc từng vùng."
+  },
+  {
+    "code": "L81.1",
+    "name": "Nám da",
+    "conclusion": "Nám da."
+  },
+  {
+    "code": "B35.4",
+    "name": "Nấm da thân",
+    "conclusion": "Nấm da thân."
+  },
+  {
+    "code": "L71.9",
+    "name": "Trứng cá đỏ, không đặc hiệu",
+    "conclusion": "Trứng cá đỏ."
+  }
+]

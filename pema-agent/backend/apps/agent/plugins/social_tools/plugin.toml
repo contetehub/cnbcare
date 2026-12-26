@@ -1,0 +1,6 @@
+name = "social_tools"
+version = "0.1.0"
+description = "Cong cu dieu hanh kenh Pancake/FB va TikTok qua SendGuard."
+api = 1
+runtime = "builtin"
+requires = ["connectors"]

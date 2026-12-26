@@ -751,6 +751,97 @@ dependencies = [
 ]
 
 [[package]]
+name = "crm-feat-hub-ghtk"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "crm-auth-http",
+ "crm-contracts",
+ "crm-db-core",
+ "crm-hub-types",
+ "hex",
+ "rand 0.8.8",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "crm-feat-hub-misa"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "crm-auth-http",
+ "crm-contracts",
+ "crm-db-core",
+ "crm-hub-types",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "crm-feat-hub-rx"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "crm-auth-http",
+ "crm-contracts",
+ "crm-db-core",
+ "crm-domain",
+ "crm-hub-types",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "crm-feat-hub-social"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "crm-auth-http",
+ "crm-contracts",
+ "crm-crypto",
+ "crm-db-core",
+ "crm-feat-appointments",
+ "crm-hub-types",
+ "hex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "crm-feat-orders"
 version = "0.1.0"
 dependencies = [
@@ -829,6 +920,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "crm-hub-types"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm",
+ "base64 0.22.1",
+ "chrono",
+ "hex",
+ "hmac",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "uuid",
+]
+
+[[package]]
 name = "crm-live"
 version = "0.1.0"
 dependencies = [
@@ -898,9 +1006,14 @@ dependencies = [
  "crm-feat-care",
  "crm-feat-cskh",
  "crm-feat-finance",
+ "crm-feat-hub-ghtk",
+ "crm-feat-hub-misa",
+ "crm-feat-hub-rx",
+ "crm-feat-hub-social",
  "crm-feat-orders",
  "crm-feat-patients",
  "crm-feat-profile-resources",
+ "crm-hub-types",
  "crm-live",
  "crm-migrate",
  "crm-rules-data",

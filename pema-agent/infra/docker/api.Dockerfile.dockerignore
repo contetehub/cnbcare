@@ -28,3 +28,5 @@ docs
 backend/apps
 backend/packages
 backend/bridges
+backend/agent-rust
+connectors

@@ -1,0 +1,9 @@
+# Build context is connectors/zalo/. Keep it small and keep secrets out of the image.
+**/target
+**/node_modules
+**/node_modules.old
+**/dist
+**/.local
+**/.env
+**/.env.*
+.git

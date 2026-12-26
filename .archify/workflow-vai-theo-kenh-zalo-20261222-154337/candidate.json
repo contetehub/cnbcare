@@ -1,0 +1,176 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Vai theo từng tài khoản Zalo: tin tới zalo-<id> được trả lời, chuyển Điều hành hay dừng",
+    "locale": "vi",
+    "quality_profile": "showcase",
+    "output": ".archify/workflow-vai-theo-kenh-zalo-20261222-154337/vai-theo-kenh-zalo.html",
+    "legend": {
+      "entries": {
+        "frontend": { "label": "Giao diện" },
+        "backend": { "label": "Mã và nhân sự" },
+        "security": { "label": "Bước kiểm" },
+        "messagebus": { "label": "Dừng" },
+        "database": { "label": "Kho ghi" },
+        "external": { "label": "Bên ngoài" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "care", "label": "Chăm sóc (follow_up)" },
+    { "id": "assign", "label": "Gán vai cho kênh" },
+    { "id": "gate", "label": "Cửa vào: plugin connectors" },
+    { "id": "staff", "label": "Nhân sự trả lời" },
+    { "id": "stop", "label": "Dừng, không tới model", "variant": "exception" }
+  ],
+  "phases": [
+    { "id": "p_in", "label": "Nhận tin và gán vai", "fromCol": 0, "toCol": 1 },
+    { "id": "p_mode", "label": "Tính chế độ kênh", "fromCol": 2, "toCol": 2, "variant": "security" },
+    { "id": "p_run", "label": "Giao tin và trả lời", "fromCol": 3, "toCol": 5, "variant": "emphasis" }
+  ],
+  "mainPath": ["z_in", "z_owner", "z_mode", "z_route", "r_lt", "r_send"],
+  "nodes": [
+    {
+      "id": "c_policy", "lane": "care", "col": 2, "type": "security",
+      "label": "ChannelPolicy", "sublabel": "proactive_on(kênh)", "tag": "connectors trả lời",
+      "explanation": "connectors/assignments.rs dòng 446–456. None (chưa biết) khi chưa có dấu assignments-ready, kênh chưa đăng ký, proactive còn trống hoặc chưa tính được chế độ. Some(false) khi kênh không có bản ghi vai. Some(true) chỉ khi ô Chăm sóc bật và chế độ kênh là customers. Giao ước ở agent-proto/src/lib.rs dòng 1442–1447, nên follow_up không phụ thuộc connectors. Danh sách kênh cũ của follow_up được đổ sang một lần bằng seed_proactive (assignments.rs dòng 458–478; follow_up/mod.rs dòng 28–53)."
+    },
+    {
+      "id": "c_open", "lane": "care", "col": 3, "type": "backend",
+      "label": "Mở hoặc đánh thức ca", "sublabel": "heard", "tag": "cần Some(true)",
+      "explanation": "follow_up/case.rs dòng 297–353 (heard), gọi từ observer dòng 570–574. Chỉ xét câu trả lời của agent trong chat riêng, không phải tin chủ động, có user_id, và proactive_on trả Some(true) (dòng 306); khác thì không mở ca."
+    },
+    {
+      "id": "c_check", "lane": "care", "col": 4, "type": "security",
+      "label": "Nút quiet và check", "sublabel": "channel_gate", "tag": "hỏi lại ngay trước gửi",
+      "explanation": "follow_up/case.rs dòng 280–295 (channel_gate): Some(true) đi tiếp; Some(false) đóng ca; None đợi 10 phút rồi chạy lại đúng nút đó. Gọi ở đầu quiet (dòng 357), đầu check (dòng 449) và một lần cuối trong check ngay trước khi sang write (dòng 495–498), sau khi đã đọc trần ngày room_today."
+    },
+    {
+      "id": "c_write", "lane": "care", "col": 5, "type": "backend",
+      "label": "Chăm sóc viết tin", "sublabel": "nút write", "tag": "làn chủ động",
+      "explanation": "follow_up/case.rs dòng 499–503: check cho đi thì sang write. Nhân sự Chăm sóc là mặc định của làn chủ động (follow_up/mod.rs dòng 93–103). Tin gửi trên kênh gốc nên vẫn qua check_may_reply của kênh đó (connectors/channel.rs dòng 337–340)."
+    },
+    {
+      "id": "a_card", "lane": "assign", "col": 0, "type": "frontend",
+      "label": "Thẻ tài khoản Zalo", "sublabel": "ô Vai, ô Chăm sóc", "tag": "quản trị viên",
+      "explanation": "connectors/zalo/ui/src/pages/account-role.tsx: đọc vai dòng 20–32, lưu ngay khi đổi dòng 34–47. Ô Vai chỉ hiện với tài khoản zalo_personal (dòng 55); ô Chăm sóc chỉ bật được khi đang trả lời khách (dòng 56, 110–115). Xóa tài khoản thì gỡ vai trước, gỡ không được thì không xóa (pages/accounts.tsx, hàm remove)."
+    },
+    {
+      "id": "a_route", "lane": "assign", "col": 1, "type": "backend",
+      "label": "GET / PUT vai của kênh", "sublabel": "/assignments/:channel", "tag": "404 · 422 · 503",
+      "explanation": "Đường đầy đủ: /v1/plugins/connectors/assignments/:channel. connectors/routes.rs dòng 173–176, xử lý dòng 299–326: thân sai 422. set_assignment (assignments.rs dòng 391–435): giữ op_lock, kênh không thuộc connector nào hoặc bắt đầu bằng ops- thì 404, ensure_assignments chưa xong thì 503, vai không nằm trong danh sách của kênh thì 422, rồi mới lưu. Có hiệu lực từ tin kế tiếp. Không công cụ nào của model và không connector nào gọi được đường này."
+    },
+    {
+      "id": "a_kv", "lane": "assign", "col": 2, "type": "database",
+      "label": "Kho gán vai", "sublabel": "assign:<kênh>", "tag": "role · proactive",
+      "explanation": "assignments.rs dòng 27–40 và 110–116: khóa assign:<kênh> giữ role và proactive, khóa assignments-ready là dấu đã chuyển đổi xong. Ghi kho trước, xong mới cập nhật bản trong RAM (dòng 193–205). Bản ghi không đọc được thì coi là chưa gán (im lặng) và mã không tự ghi đè (dòng 162–165)."
+    },
+    {
+      "id": "a_up", "lane": "assign", "col": 3, "type": "backend",
+      "label": "Chuyển đổi khi nâng cấp", "sublabel": "ensure_assignments", "tag": "một lần",
+      "explanation": "assignments.rs dòng 207–262, trả Result<bool>. Mỗi kênh đã lưu mà chưa có bản ghi nhận vai đang trả lời khách trên kênh đó (role_for(kênh, false)), proactive để trống; xong hết mới ghi dấu assignments-ready và trả true. Danh bạ chưa có nhân sự cho kênh thì trả false, không ghi dấu. Gọi lúc khôi phục kênh (plugin.rs dòng 753), trước khi lưu kênh mới (dòng 672), khi gán vai, và job restore thử lại mỗi 5 giây tới khi xong (dòng 1226–1231)."
+    },
+    {
+      "id": "a_dir", "lane": "assign", "col": 4, "type": "backend",
+      "label": "RoleDirectory", "sublabel": "role_for(kênh, làn)", "tag": "bảng nhân sự đang chạy",
+      "explanation": "agent-server/src/runtime.rs dòng 76–88 và 494–496: đọc bảng nhân sự của snapshot đang chạy qua RoleTable::pick (agent-proto/src/roles.rs dòng 258–275). Bảng mới sai luật sau khi bật hoặc tắt plugin thì giữ bảng hợp lệ gần nhất (runtime.rs dòng 445–461). connectors chỉ so tên vai như dữ liệu, không biết tên nhân sự nào."
+    },
+    {
+      "id": "z_in", "lane": "gate", "col": 0, "type": "external",
+      "label": "Tin tới zalo-<id>", "sublabel": "POST inbound đã ký", "tag": "từ connector",
+      "explanation": "connectors/routes.rs dòng 461–498: kiểm chữ ký, kiểm connector sở hữu kênh, thân sai 400, kênh chưa đăng ký 404, tin rỗng trả 200 và dừng. Tài khoản quét QR đăng ký kênh với require_role = true (connectors/zalo/rust/crates/zalo-server/src/service.rs dòng 1183–1189)."
+    },
+    {
+      "id": "z_owner", "lane": "gate", "col": 1, "type": "security",
+      "label": "Tin riêng của chủ?", "sublabel": "is_owner_dm", "tag": "code quyết",
+      "explanation": "connectors/routes.rs dòng 514; owners.rs dòng 101–116: thread_type = user, conversation_id = user_id, không phải tin observe, và cặp (kênh, user_id) nằm trong danh sách chủ. Tin nhóm không bao giờ đạt. Kết quả này chỉ được dùng sau khi biết chế độ kênh."
+    },
+    {
+      "id": "z_mode", "lane": "gate", "col": 2, "type": "security",
+      "label": "Chế độ của kênh", "sublabel": "channel_mode", "tag": "customers · owners_only · silent",
+      "explanation": "connectors/routes.rs dòng 516–525; assignments.rs dòng 58–78 và 264–291. Kênh không cần vai (bot, OA): customers. Chưa gán, hoặc vai không khớp nhân sự nào của kênh: silent. Vai trùng nhân sự phục vụ kênh gốc: customers. Vai trùng nhân sự phục vụ ops-<kênh>: owners_only. Chưa có danh bạ hoặc chưa có dấu chuyển đổi: NotReady. Hồ sơ không có nhân sự nào thì mọi kênh là customers; hồ sơ rag bắt buộc có nhân sự nên không rơi vào đây."
+    },
+    {
+      "id": "z_route", "lane": "gate", "col": 3, "type": "backend",
+      "label": "Giao tin", "sublabel": "kênh gốc hay ops-<kênh>", "tag": "model không chọn",
+      "explanation": "connectors/routes.rs dòng 526–570. Tin riêng của chủ: câu lệnh duyệt hoặc hủy nháp do mã xử lý và trả lời ngay, không tới model (dòng 526–541); tin khác chuyển sang ops-<kênh>, kênh này chưa đăng ký thì 503, không rơi về kênh gốc (dòng 545–554). Tin của người khác vào kênh gốc (dòng 556), chỉ xảy ra ở chế độ customers."
+    },
+    {
+      "id": "r_dh", "lane": "staff", "col": 3, "type": "backend",
+      "label": "Điều hành", "sublabel": "kênh ops-zalo-<id>", "tag": "có công cụ Zalo",
+      "explanation": "plugins-roles/src/dieu_hanh.rs dòng 54–67: khai kênh http-ops và ops-, không mặc định, không chủ động. Chỉ tin riêng của người trong danh sách tới được đây, ở cả hai chế độ customers và owners_only."
+    },
+    {
+      "id": "r_lt", "lane": "staff", "col": 4, "type": "backend",
+      "label": "Lễ tân", "sublabel": "kênh zalo-<id>", "tag": "mặc định làn khách",
+      "explanation": "plugins-roles/src/le_tan.rs dòng 34–45: không khai kênh, mặc định của làn trả lời khách, không có công cụ Zalo nội bộ. Bảng nhân sự từ chối khởi động nếu nhân sự mặc định cầm công cụ Internal (agent-proto/src/roles.rs dòng 203–251)."
+    },
+    {
+      "id": "r_send", "lane": "staff", "col": 5, "type": "security",
+      "label": "Kiểm lại rồi gửi", "sublabel": "check_may_reply", "tag": "vai đổi giữa chừng",
+      "explanation": "connectors/channel.rs dòng 236–246 và 337–340; owners.rs dòng 195–198; plugin.rs dòng 863–868 (may_reply trả Result<bool, NotReady>). Kênh gốc chỉ gửi khi còn customers; kênh ops- gửi khi chưa silent. Không được phép: lỗi vĩnh viễn, không gửi, không thử lại. NotReady: thử lại sau 3 giây."
+    },
+    {
+      "id": "s_drop", "lane": "stop", "col": 2, "type": "messagebus",
+      "label": "Bỏ tin", "sublabel": "200, ingress_id null", "tag": "không lưu",
+      "explanation": "connectors/routes.rs dòng 517–525: silent, hoặc owners_only mà không phải tin riêng của chủ. Tin không được lưu, connector coi như đã giao xong. Tin quan sát (/observed) ở hai chế độ này cũng dừng với 200 (dòng 633–637). Tín hiệu đang gõ (/typing) khi silent hoặc chưa sẵn sàng trả 200 và dừng (dòng 691–695)."
+    },
+    {
+      "id": "s_wait", "lane": "stop", "col": 1, "type": "messagebus",
+      "label": "Chưa sẵn sàng", "sublabel": "503, connector gửi lại", "tag": "NotReady",
+      "explanation": "connectors/routes.rs dòng 521 (inbound) và 638 (observed): đang khởi động, chưa biết vai của kênh nên trả 503 để connector gửi lại, không mất tin và không trả lời nhầm. Riêng tín hiệu đang gõ thì trả 200."
+    }
+  ],
+  "edges": [
+    { "id": "e_in_owner", "from": "z_in", "to": "z_owner", "label": "hợp lệ", "variant": "emphasis" },
+    { "id": "e_owner_mode", "from": "z_owner", "to": "z_mode", "label": "có / không", "variant": "emphasis" },
+    { "id": "e_mode_route", "from": "z_mode", "to": "z_route", "label": "được nhận", "variant": "emphasis" },
+    { "id": "e_route_lt", "from": "z_route", "to": "r_lt", "label": "khách (customers)", "variant": "emphasis" },
+    { "id": "e_route_dh", "from": "z_route", "to": "r_dh", "label": "chủ nhắn riêng", "role": "branch" },
+    { "id": "e_lt_send", "from": "r_lt", "to": "r_send", "label": "trả lời", "variant": "emphasis" },
+    { "id": "e_dh_send", "from": "r_dh", "to": "r_send", "label": "trả lời chủ", "role": "branch" },
+    { "id": "e_mode_drop", "from": "z_mode", "to": "s_drop", "label": "silent · không phải chủ", "role": "error", "variant": "security" },
+    { "id": "e_mode_wait", "from": "z_mode", "to": "s_wait", "label": "NotReady", "role": "error", "variant": "dashed" },
+    { "id": "e_card_route", "from": "a_card", "to": "a_route", "label": "lưu", "role": "branch" },
+    { "id": "e_route_kv", "from": "a_route", "to": "a_kv", "label": "ghi", "role": "branch" },
+    { "id": "e_up_kv", "from": "a_up", "to": "a_kv", "label": "vai cũ", "role": "branch" },
+    { "id": "e_dir_up", "from": "a_dir", "to": "a_up", "label": "ai trả lời", "role": "branch" },
+    { "id": "e_kv_mode", "from": "a_kv", "to": "z_mode", "label": "vai đã gán", "role": "branch" },
+    { "id": "e_dir_mode", "from": "a_dir", "to": "z_mode", "label": "ai phục vụ kênh", "role": "branch" },
+    { "id": "e_kv_policy", "from": "a_kv", "to": "c_policy", "label": "proactive + vai", "role": "branch" },
+    { "id": "e_policy_open", "from": "c_policy", "to": "c_open", "label": "bật", "role": "branch" },
+    { "id": "e_send_open", "from": "r_send", "to": "c_open", "label": "đã trả lời khách", "role": "async", "variant": "dashed" },
+    { "id": "e_open_check", "from": "c_open", "to": "c_check", "label": "khách im lặng", "role": "async" },
+    { "id": "e_policy_check", "from": "c_policy", "to": "c_check", "label": "hỏi lại: bật / tắt / chưa biết", "role": "branch", "variant": "security" },
+    { "id": "e_check_write", "from": "c_check", "to": "c_write", "label": "còn bật", "role": "branch" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Ba chế độ của kênh Zalo quét QR",
+      "items": [
+        "customers (vai Lễ tân): khách ra Lễ tân, chủ nhắn riêng ra Điều hành qua ops-",
+        "owners_only (vai Điều hành): chỉ nhận tin riêng của người trong danh sách, còn lại bỏ",
+        "silent (chưa gán, hoặc vai không còn dùng được): bỏ mọi tin, kể cả tin của chủ"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Chăm sóc hỏi ChannelPolicy",
+      "items": [
+        "Bật: đi tiếp. Tắt: đóng ca. Chưa biết: đợi 10 phút, chạy lại đúng nút",
+        "Hỏi khi mở ca, đầu quiet, đầu check và lần cuối trong check ngay trước khi viết tin",
+        "Ca chỉ mở sau câu trả lời của agent cho khách trong chat riêng"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Nguồn",
+      "items": [
+        "Bản làm việc chưa commit trên nhánh feat/nhan-su-ao-plugin (gốc 9c020511); số dòng ghi trong phần giải thích của từng nút",
+        "connectors/ là backend/rust/crates/plugins-auth-conn/src/connectors/; follow_up/ là backend/rust/crates/plugins-care-jev/src/follow_up/"
+      ]
+    }
+  ]
+}

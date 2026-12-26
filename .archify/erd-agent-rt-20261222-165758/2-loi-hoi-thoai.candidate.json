@@ -1,0 +1,666 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "Schema agent_rt (2/4): lõi, phiên, hàng đợi, trace và ca",
+    "locale": "vi",
+    "output": ".archify/erd-agent-rt-20261222-165758/2-loi-hoi-thoai.html",
+    "quality_profile": "standard"
+  },
+  "layout": {
+    "mode": "grid"
+  },
+  "entities": [
+    {
+      "id": "agent_turn",
+      "label": "agent_turn",
+      "tag": "trace",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "turn_id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "tenant_id",
+          "type": "text"
+        },
+        {
+          "name": "session_id",
+          "type": "text"
+        },
+        {
+          "name": "agent",
+          "type": "text"
+        },
+        {
+          "name": "model",
+          "type": "text"
+        },
+        {
+          "name": "channel",
+          "type": "text"
+        },
+        {
+          "name": "user_id",
+          "type": "text"
+        },
+        {
+          "name": "started_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "duration_ms",
+          "type": "integer"
+        },
+        {
+          "name": "stop",
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "type": "integer"
+        },
+        {
+          "name": "error_kind",
+          "type": "text"
+        },
+        {
+          "name": "compactions",
+          "type": "integer"
+        },
+        {
+          "name": "input_tokens",
+          "type": "integer"
+        },
+        {
+          "name": "output_tokens",
+          "type": "integer"
+        },
+        {
+          "name": "cache_read_tokens",
+          "type": "integer"
+        },
+        {
+          "name": "cache_write_tokens",
+          "type": "integer"
+        },
+        {
+          "name": "reasoning_tokens",
+          "type": "integer"
+        }
+      ]
+    },
+    {
+      "id": "agent_turn_event",
+      "label": "agent_turn_event",
+      "tag": "trace",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "turn_id",
+          "type": "uuid",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "agent_turn.turn_id"
+        },
+        {
+          "name": "seq",
+          "type": "integer",
+          "key": "pk"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "step",
+          "type": "integer"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "duration_ms",
+          "type": "integer"
+        },
+        {
+          "name": "is_error",
+          "type": "boolean"
+        },
+        {
+          "name": "detail",
+          "type": "jsonb"
+        }
+      ]
+    },
+    {
+      "id": "agent_session",
+      "label": "agent_session",
+      "tag": "phiên",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "session_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "text"
+        },
+        {
+          "name": "channel",
+          "type": "text"
+        },
+        {
+          "name": "user_id",
+          "type": "text"
+        },
+        {
+          "name": "message_count",
+          "type": "integer"
+        },
+        {
+          "name": "prompt_text",
+          "type": "text"
+        },
+        {
+          "name": "prompt_fingerprint",
+          "type": "text"
+        },
+        {
+          "name": "summary",
+          "type": "text"
+        },
+        {
+          "name": "first_kept",
+          "type": "integer"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "agent_message",
+      "label": "agent_message",
+      "tag": "phiên",
+      "row": 1,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "agent_session.tenant_id"
+        },
+        {
+          "name": "session_id",
+          "type": "text",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "agent_session.session_id"
+        },
+        {
+          "name": "seq",
+          "type": "integer",
+          "key": "pk"
+        },
+        {
+          "name": "uid",
+          "type": "uuid",
+          "key": "uk"
+        },
+        {
+          "name": "message",
+          "type": "jsonb"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "agent_ingress",
+      "label": "agent_ingress",
+      "tag": "kênh chat",
+      "row": 0,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint identity",
+          "key": "pk"
+        },
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "channel",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "external_id",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "conversation_id",
+          "type": "text"
+        },
+        {
+          "name": "user_id",
+          "type": "text"
+        },
+        {
+          "name": "session_id",
+          "type": "text"
+        },
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "metadata",
+          "type": "jsonb"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "attempts",
+          "type": "integer"
+        },
+        {
+          "name": "error_kind",
+          "type": "text"
+        },
+        {
+          "name": "reply",
+          "type": "jsonb"
+        },
+        {
+          "name": "received_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "started_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "finished_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "delivery",
+          "type": "text"
+        },
+        {
+          "name": "delivery_attempts",
+          "type": "integer"
+        },
+        {
+          "name": "delivered_parts",
+          "type": "integer"
+        },
+        {
+          "name": "delivery_error",
+          "type": "text"
+        },
+        {
+          "name": "delivery_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "delivery_after",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "agent_conversation",
+      "label": "agent_conversation",
+      "tag": "kênh chat",
+      "row": 1,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "channel",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "conversation_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "epoch",
+          "type": "integer"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "agent_case",
+      "label": "agent_case",
+      "tag": "ca",
+      "row": 0,
+      "col": 3,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint identity",
+          "key": "pk"
+        },
+        {
+          "name": "tenant_id",
+          "type": "text"
+        },
+        {
+          "name": "agent",
+          "type": "text"
+        },
+        {
+          "name": "plugin",
+          "type": "text"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "key",
+          "type": "text"
+        },
+        {
+          "name": "channel",
+          "type": "text"
+        },
+        {
+          "name": "conversation_id",
+          "type": "text"
+        },
+        {
+          "name": "user_id",
+          "type": "text"
+        },
+        {
+          "name": "session_id",
+          "type": "text"
+        },
+        {
+          "name": "goal",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "node",
+          "type": "text"
+        },
+        {
+          "name": "state",
+          "type": "jsonb"
+        },
+        {
+          "name": "wait_for",
+          "type": "text"
+        },
+        {
+          "name": "wake_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "deadline",
+          "type": "timestamptz"
+        },
+        {
+          "name": "turns",
+          "type": "integer"
+        },
+        {
+          "name": "proactive_sent",
+          "type": "integer"
+        },
+        {
+          "name": "end_reason",
+          "type": "text"
+        },
+        {
+          "name": "version",
+          "type": "integer"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "closed_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "pending",
+          "type": "jsonb"
+        }
+      ]
+    },
+    {
+      "id": "agent_case_event",
+      "label": "agent_case_event",
+      "tag": "ca",
+      "row": 1,
+      "col": 3,
+      "attributes": [
+        {
+          "name": "case_id",
+          "type": "bigint",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "agent_case.id"
+        },
+        {
+          "name": "seq",
+          "type": "integer",
+          "key": "pk"
+        },
+        {
+          "name": "at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "node",
+          "type": "text"
+        },
+        {
+          "name": "detail",
+          "type": "jsonb"
+        }
+      ]
+    },
+    {
+      "id": "agent_memory",
+      "label": "agent_memory",
+      "tag": "bộ nhớ",
+      "row": 0,
+      "col": 4,
+      "attributes": [
+        {
+          "name": "tenant_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "target",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "user_id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "content",
+          "type": "text"
+        },
+        {
+          "name": "version",
+          "type": "integer"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "message-session",
+      "from": "agent_message",
+      "to": "agent_session",
+      "label": "FK, xóa theo",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "turnevent-turn",
+      "from": "agent_turn_event",
+      "to": "agent_turn",
+      "label": "FK, xóa theo",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "caseevent-case",
+      "from": "agent_case_event",
+      "to": "agent_case",
+      "label": "FK, xóa theo",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "turn-session",
+      "from": "agent_turn",
+      "to": "agent_session",
+      "label": "session_id",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "identifying": false,
+      "variant": "dashed"
+    },
+    {
+      "id": "ingress-session",
+      "from": "agent_ingress",
+      "to": "agent_session",
+      "label": "session_id",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "identifying": false,
+      "variant": "dashed"
+    },
+    {
+      "id": "conversation-session",
+      "from": "agent_conversation",
+      "to": "agent_session",
+      "label": "epoch",
+      "fromCardinality": "one",
+      "toCardinality": "many",
+      "identifying": false,
+      "variant": "dashed"
+    },
+    {
+      "id": "ingress-case",
+      "from": "agent_ingress",
+      "to": "agent_case",
+      "label": "case:id:lượt",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "identifying": false,
+      "variant": "dashed",
+      "toOptional": true
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Cách đọc",
+      "items": [
+        "Nét liền là FK thật (ON DELETE CASCADE); nét đứt chỉ khớp theo giá trị, DB không ràng buộc",
+        "agent_conversation.epoch nằm trong session_id: tăng epoch là sang phiên mới"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Nguồn",
+      "items": [
+        "Bản làm việc chưa commit trên nhánh feat/nhan-su-ao-plugin (gốc df7590bb); đọc từ mã, chưa đối chiếu với DB đang chạy",
+        "Bảng lõi: backend/rust/crates/runtime-store/src/db_roles.rs dòng 66 tới 418"
+      ]
+    }
+  ]
+}

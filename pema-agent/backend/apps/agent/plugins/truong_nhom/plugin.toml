@@ -1,0 +1,6 @@
+name = "truong_nhom"
+version = "0.1.0"
+description = "Virtual staff Team lead (Trưởng nhóm): reply-lane role for the internal `http-lead` channel that hands work to other staff; declares only a role, no tools of its own."
+api = 1
+runtime = "builtin"
+requires = ["knowledge", "skills", "conversations", "web", "platform_tools", "delegation", "le_tan", "dieu_hanh"]

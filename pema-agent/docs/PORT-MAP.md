@@ -1,6 +1,179 @@
-# PORT-MAP: zalo-agent (TypeScript) to Pema Agent (Python)
+# PORT-MAP: Kiến trúc Hợp nhất `feat/native-hub-connectors`, Sơ đồ Cổng & Ranh giới L1–L7
 
-> **Lịch sử (2026-10-16).** Tài liệu này tả thời zalo-agent. Schema `agent`, `clinic_agent`, role `agent_worker`, chuỗi migration cũ, Hộp thư và hàng chờ duyệt đã bị gỡ; DB hiện nay: [PLAN-db-baseline](PLAN-db-baseline.md), [HANDOFF](HANDOFF-agent-v2.md) mục "Database".
+> **Trạng thái hiện hành (nhánh `feat/native-hub-connectors`).** Phần 1–3 bên dưới mô tả kiến trúc hợp nhất **Pema CRM + CNB Agent + Zalo Connector + Hub Connectors (Pancake/Facebook, TikTok)** đang vận hành trên một stack thống nhất (`pema-agent/`). Phần 4 giữ lại bảng ánh xạ porting lịch sử (`zalo-agent` TypeScript → Pema Agent Python) để tra cứu nguồn gốc module; mã Python cũ đã gỡ từ commit `71f1eabc`.
+
+---
+
+## 1. Kiến trúc hợp nhất `feat/native-hub-connectors`
+
+Nhánh `feat/native-hub-connectors` hợp nhất **Pema Clinic CRM**, **CNB Agent + Zalo Connector** và **Hub Connectors gốc** (`connectors/hub` cho Pancake/Facebook & TikTok + `platform_tools` cho GHTK, MISA, Đơn thuốc Quốc gia) vào cùng một stack single-tenant (`name: pema-crm`, **1 stack = 1 phòng khám**), giữ nguyên ranh giới cô lập dữ liệu, mạng và xác thực giữa CRM, Agent và các connector:
+
+- **Unified Web (`pema-agent/frontend`, Bun + TanStack Start + Nitro + Tailwind v4, cổng host `3020`):** Thanh sidebar CRM được giữ nguyên sạch sẽ 100% cùng phân hệ gốc **Kênh & Liên thông** (`/hub/inbox`, `/hub/channels`, `/hub/shipping`, `/hub/prescriptions`, `/hub/misa`). Nhân sự có quyền `admin.agents` có **bong bóng nổi `ZaloAgentBubble`** trên toàn bộ màn hình CRM sau đăng nhập để chat trực tiếp với 3 vai trò tương tác — **Trưởng nhóm** (mặc định, `http-lead`), **Điều hành** (`http-ops`) và **Lễ tân** (`http`) — đồng thời duyệt nháp phanh gửi tin `SendGuard` ngay trên bong bóng. Nút bánh răng trên bong bóng mở **vùng cấu hình tab ngang `/admin/agent/*`** (`AgentPluginsProvider` chỉ bọc riêng bên trong `src/routes/_admin/admin/agent/route.tsx`, không tải trên các màn hình CRM thường) để quét QR / cấu hình Zalo OA, Pancake/TikTok, nhập API key Model, quản lý Connectors và Kho tri thức. Cả bong bóng nổi lẫn vùng `/admin/agent/*` đều gọi qua các server proxy same-origin `/agent/**`, `/connect/**`, `/connectors/**`. Trình duyệt chỉ giao tiếp same-origin với Unified Web (hoặc qua Caddy); các server route của frontend đọc biến môi trường **lúc runtime** để chuyển tiếp tới từng dịch vụ nội bộ.
+- **CRM Backend (`pema-agent/backend/rust/`, binary `pema-crm`, Rust + Axum + SQLx):** Quản lý dữ liệu phòng khám trên database `pema` (role `be_app`), quản lý phiên đăng nhập nhân viên (`pema_session`, HS256 cookie), cấp short-lived Ed25519 JWT cho Agent (`POST /api/v1/auth/agent-token`, yêu cầu quyền `admin.agents`, `iss = "pema-clinic"`, `aud = "pema-agent"`), cung cấp khóa công khai JWKS (`GET /api/v1/.well-known/jwks.json`), và cung cấp các route nội bộ ký `HMAC-SHA256` `/api/v1/hub-internal/*` (`PEMA_HUB_INTERNAL_KEY`) cho `platform_tools` của Agent.
+- **Agent Core (`pema-agent/backend/agent-rust/`, binary `agent`, workspace 18 crate Rust thuần, gồm `plugin-delegation` và `plugin-hub-tools`):** Chạy hồ sơ `agents/rag` với **4 nhân sự ảo** — **Lễ tân** (`le_tan`, **12 công cụ**: 10 công cụ nền + 2 công cụ chỉ-đọc `ghtk_estimate_fee`, `ghtk_track_order`), **Chăm sóc** (`follow_up`, **5 công cụ**), **Trưởng nhóm** (`truong_nhom`, kênh nội bộ `http-lead`, **13 công cụ**: 12 công cụ của Lễ tân + `delegate_task`) và **Điều hành** (`dieu_hanh`, kênh `http-ops` / `ops-*` / `ops-_lead`, **30 công cụ**: 12 công cụ của Lễ tân + 6 `zalo_tools` + 6 `social_tools` + 6 `platform_tools` nội bộ) — và **14 plugin** (bổ sung `social_tools`, `platform_tools` theo quyết định 25/12/2026) trên database riêng `cnb_agent` (role `agent_rt_app`, schema `agent_rt`), xác thực SSO từ `pema-crm` qua JWKS (hoặc khóa API `pak_*` / Quick Connect `cnb_ch_*` / token nội bộ `web`).
+- **Zalo Connector (`pema-agent/connectors/zalo/`, Rust `zalo-connector` + Bun bridge `zca-js`):** Dịch vụ kênh chat độc lập, không import mã nguồn CRM hay Agent, lưu tài khoản/token niêm phong (`PEMA_ZALO_SECRET_KEY`) và outbox bền trong SQLite riêng (volume `zalo-data`). Giao tiếp hai chiều với `agent:8088` qua giao thức connector v1 ký `HMAC-SHA256` ([`CONNECTOR-PROTOCOL.md`](CONNECTOR-PROTOCOL.md)); xác thực API quản trị connector qua `GET http://agent:8088/v1/plugins/web/me`.
+- **Hub Connectors (`pema-agent/connectors/hub/`, Rust `hub-server`, cổng nội bộ `8090`):** Một dịch vụ cho hai connector `pancake` (Pancake/Facebook) và `tiktok`, thay cầu nối sang ứng dụng PemaHub ngoài. Có database riêng `pema_hub_conn` (role `hub_conn_app`), dựng bởi `hub-migrate` chạy một lần. Nối với `agent:8088` theo giao thức connector với 2 khóa `CONNECTOR_KEY` độc lập (`PANCAKE_CONNECTOR_KEY`, `TIKTOK_CONNECTOR_KEY`); nhận gọi nội bộ từ `api` qua `/internal/v1/**` ký `HMAC-SHA256` (`PEMA_HUB_INTERNAL_KEY`); xác thực API quản trị qua `GET http://agent:8088/v1/plugins/web/me`; ra internet qua `egress:3128`.
+- **Squid Egress Proxy (`egress`, `pema-agent/infra/egress/squid.conf`):** Proxy ra internet nội bộ (`egress:3128`) dùng cho HTTP client của `api`, `agent`, `zalo` và `hub-connectors` (model, embedding, TypeSafe, Zalo Bot/bridge, Pancake, TikTok…).
+- **Caddy Reverse Proxy (tùy chọn, profile `proxy`):** Cửa công khai duy nhất (`80/443`) gắn trên mạng `edge`, kết thúc TLS (`auto` / `internal` / `off`), gắn security headers, giới hạn dung lượng body và chặn 404 truy cập ngoài tới `/api/v1/agent-gateway/*` và `/api/v1/hub-internal/*` (các webhook công khai như `/api/v1/hub/webhooks/ghtk/*` vẫn đi qua `/api/v1/*`).
+
+```text
+Trình duyệt / Khách hàng
+   │
+   ▼  (tùy chọn, profile proxy: 80/443 trên mạng `edge`, IP cố định 172.29.81.2)
+┌───────────────────────────────────────────────────────────────────────────────────────┐
+│ Caddy (80 / 443) [edge]                                                               │
+│  /api/v1/agent-gateway/* ──► 404 (chặn công khai)                                     │
+│  /api/v1/hub-internal/*  ──► 404 (chặn công khai; webhook /api/v1/hub/webhooks/* mở)  │
+│  /api/v1/*, /healthz ──────► api:8000 (body ≤4 MiB; ảnh ≤9 MiB; SSE no-buffer)        │
+│  /agent/* ─────────────────► frontend:3000 (body ≤13 MiB; SSE flush -1)               │
+│  /* (CRM UI, /hub/*, ZaloAgentBubble, /admin/agent/*, /connectors/*, /connect/*)      │
+│     ───────────────────────► frontend:3000                                            │
+└───────────────────────────────────────────────────────────────────────────────────────┘
+        │                                 │
+        ▼  [edge + default]               ▼  [edge + default]
+┌─────────────────────────────┐   ┌─────────────────────────────────────────────────────┐
+│ api:8000 (pema-crm)         │◄──│ frontend:3000 (Unified Web, host :3020)             │
+│  host :18020 (dev/no-px)    │   │  Sidebar CRM + /hub/* + ZaloAgentBubble             │
+│  POST /api/v1/auth/         │   │  /admin/agent/* (tab ngang từ nút bánh răng)        │
+│       agent-token (EdDSA)   │   │  /api/v1/*, /healthz ──────────► api:8000           │
+│  GET  /api/v1/.well-known/  │   │  /agent/{v1,ui}/* ─────────────► agent:8088 (EdDSA) │
+│       jwks.json             │   │  /connectors/zalo/* ───────────► zalo:8089  (EdDSA) │
+│  /api/v1/hub-internal/*     │   │  /connectors/{pancake,tiktok}/*► hub-connectors:8090│
+│   (HMAC PEMA_HUB_INTERNAL)  │   │  /connect/v1/* ────────────────► agent:8088 (8 rts, │
+│  ──► hub-connectors:8090    │   │                                  no cookie, cnb_ch_)│
+│      /internal/v1/* (HMAC)  │   └───────┬──────────────────────────┬──────────────────┘
+└──────┬──────────────┬───────┘           │                          │
+       │              │                   ▼ [default]                ▼ [default]
+       ▼ [default]    ▼ [default] ┌────────────────────────┐  ┌─────────────────────────┐
+┌────────────┐ ┌────────────────┐ │ agent:8088 (host:18088 │  │ zalo:8089 (host :18089  │
+│ redis:6379 │ │ postgres :5432 │◄┤ ở local override)      │◄─┤ ở local override)       │
+│ (host 6379)│ │ - DB pema      │ │  JWKS ◄── api:8000     │─►│  HMAC CONNECTOR_KEY     │
+└────────────┘ │   (be_app)     │ │  /api/v1/hub-internal/*│  │  SQLite (zalo-data)     │
+               │ - DB cnb_agent │ │   ──► api:8000 (HMAC)  │  └───────────┬─────────────┘
+               │ (agent_rt_app) │ └───────────┬────────────┘              │
+               │ - DB           │             │  ▲ HMAC (2 khóa độc lập:  │
+               │   pema_hub_conn│             │  │ PANCAKE_/TIKTOK_       │
+               │ (hub_conn_app) │◄────────────┼──┼────────────────────────┼──────────┐
+               └────────────────┘             │  ▼ CONNECTOR_KEY)         │          │
+                                              │ ┌─────────────────────────┴────────┐ │
+                                              │ │ hub-connectors:8090              │ │
+                                              │ │  (host :18090 ở local override)  │ │
+                                              │ │  /pancake/*, /tiktok/*           │ │
+                                              │ │  /internal/v1/* (HMAC từ api)    │ │
+                                              │ │  DB pema_hub_conn (hub_conn_app) │ │
+                                              │ └────────────────┬─────────────────┘ │
+                                              │                  │                   │
+                                              ▼                  ▼                   │
+                                       ┌─────────────────────────────────────────────┘
+                                       │  HTTP(S)_PROXY (api, agent, zalo, hub-connectors)
+                                       ▼  [default]
+                                ┌───────────────────────┐
+                                │ egress:3128 (Squid)   │
+                                └───────────────────────┘
+                         (chỉ mạng `default`, không gắn mạng `edge`)
+```
+
+---
+
+## 2. Sơ đồ Cổng (Port Map)
+
+Mọi cổng publish ra host đều bind mặc định vào loopback `127.0.0.1` (chỉ đổi sang IP Tailscale khi truy cập liên máy; không bind `0.0.0.0` trên máy có IP công khai trừ Caddy ở chế độ `PEMA_PROXY_TLS=auto`). Khi chạy kèm `infra/docker-compose.proxy.yml` (`--profile proxy`), cổng host của `api` và `frontend` được gỡ (`ports: !reset []`), chỉ còn Caddy mở `80/443`.
+
+> **Chế độ local demo (`pema-agent/infra/docker-compose.local.yml`, máy Ubuntu `i7-optiplex-3060`):** dịch vụ `frontend` (`3020`) mở trên cả loopback `127.0.0.1:3020` và Tailscale `100.65.130.95:3020` (không bao giờ bind `0.0.0.0`), trong khi `postgres` (`15432`), `redis` (`16379`), `api` (`18020`), `agent` (`18088`), `zalo` (`18089`) và `hub-connectors` (`18090`) vẫn chỉ bind `127.0.0.1`.
+
+| Dịch vụ | Cổng host (mặc định) | Cổng container | Bind mặc định | Mạng Docker | Vai trò & ghi chú |
+|---|---:|---:|---|---|---|
+| **Unified Web** (`frontend`, `pema-agent/frontend`) | `3020` (`PEMA_FRONTEND_PORT`) | `3000` | `127.0.0.1` (`PEMA_FRONTEND_BIND`) | `default`, `edge` | Thanh sidebar CRM giữ nguyên sạch sẽ 100%; nhân sự có quyền `admin.agents` có **bong bóng nổi `ZaloAgentBubble`** trên toàn màn hình CRM (chat với Điều hành `http-ops` / Lễ tân `http`, duyệt nháp `SendGuard` ngay trên bong bóng) và nút bánh răng mở **vùng cấu hình tab ngang `/admin/agent/*`** (`AgentPluginsProvider` chỉ bọc riêng bên trong `src/routes/_admin/admin/agent/route.tsx`, không tải trên màn hình CRM thường; dùng để quét QR / cấu hình Zalo OA, nhập API key Model, quản lý Connectors và Kho tri thức). Đọc runtime `PEMA_API_INTERNAL_URL`, `PEMA_AGENT_INTERNAL_URL`, `PEMA_CONNECTOR_URLS` cho server proxy `/api/v1/**`, `/agent/**`, `/connect/**`, `/connectors/**`. Profile `frontend`/`app`/`proxy`; gỡ publish khi chạy sau Caddy. |
+| **CRM API** (`api`, `pema-crm`) | `18020` (`PEMA_API_PORT`) | `8000` | `127.0.0.1` (`PEMA_API_BIND`) | `default`, `edge` | API Rust thuần của phòng khám, xác thực phiên `pema_session`, phát hành EdDSA agent-token (`/api/v1/auth/agent-token`) và JWKS (`/api/v1/.well-known/jwks.json`). Gỡ publish khi chạy sau Caddy. |
+| **Agent Core** (`agent`) | `18088` (`PEMA_AGENT_PORT`, chỉ publish ở `docker-compose.local.yml`) | `8088` | `127.0.0.1` (`PEMA_AGENT_BIND`) | `default` | Lõi CNB Agent Rust thuần (hồ sơ `agents/rag`). Trong `infra/docker-compose.yml` chuẩn chỉ `expose: 8088` nội bộ; local/dev override publish `127.0.0.1:18088`. Không gắn mạng `edge`. |
+| **Zalo Connector** (`zalo`) | `18089` (`PEMA_ZALO_PORT`, chỉ publish ở `docker-compose.local.yml`) | `8089` | `127.0.0.1` (`PEMA_ZALO_BIND`) | `default` | Dịch vụ connector Zalo độc lập (`connectors/zalo`: Zalo Bot, Zalo cá nhân/QR, Zalo OA). Trong `infra/docker-compose.yml` chuẩn chỉ `expose: 8089` nội bộ; local/dev override publish `127.0.0.1:18089`. Không gắn mạng `edge`. |
+| **Hub Connectors** (`hub-connectors`) | `18090` (`PEMA_HUB_CONNECTOR_PORT`, chỉ publish ở `docker-compose.local.yml`) | `8090` | `127.0.0.1` (cố định, không đổi được bằng biến) | `default` | `18090 -> hub-connectors:8090`. Connector Pancake/Facebook và TikTok (`connectors/hub`). Trong `infra/docker-compose.yml` chuẩn chỉ `expose: 8090` nội bộ. Kiểm sẵn sàng ở `/ready`. Không gắn mạng `edge`. |
+| **PostgreSQL 17 + pgvector** (`postgres`) | `5432` (`PEMA_PG_PORT`) | `5432` | `127.0.0.1` (`PEMA_PG_BIND`) | `default` | Một instance vật lý, **tách cứng 3 database & 3 runtime role (L1)**: DB `pema` (role `be_app`, migrate bởi `migrate`), DB `cnb_agent` (role `agent_rt_app`, schema `agent_rt`, migrate bởi `agent-migrate`) và DB `pema_hub_conn` (role `hub_conn_app`, migrate bởi `hub-migrate`). `--data-checksums`, `scram-sha-256`. |
+| **Redis 7** (`redis`) | `6379` (`PEMA_REDIS_PORT`) | `6379` | `127.0.0.1` (`PEMA_REDIS_BIND`) | `default` | Hàng đợi, khóa phân tán và bộ nhớ đệm của `pema-crm`. Bật `--requirepass`, AOF (`--appendonly yes`), `maxmemory-policy noeviction`. |
+| **Squid Egress Proxy** (`egress`) | *(không publish)* | `3128` | Nội bộ (`egress:3128`) | `default` | Proxy ra internet cho HTTP client của `api`, `agent`, `zalo` và `hub-connectors` (`HTTP_PROXY`/`HTTPS_PROXY=http://egress:3128`). Giai đoạn 1 ghi log toàn bộ đích ra `stdout`, tắt cache và xóa `X-Forwarded-For`; chỉ nhận nguồn từ dải private stack. |
+| **Caddy Reverse Proxy** (`caddy`, tùy chọn) | `80` / `443` TCP & `443/udp` (`PEMA_PROXY_HTTP_PORT` / `PEMA_PROXY_HTTPS_PORT`) | `80`, `443` (health `127.0.0.1:8081` nội bộ) | `127.0.0.1` (`PEMA_PROXY_BIND`; public đặt `0.0.0.0` hoặc IP máy) | `edge` (`172.29.81.2`) | Profile `proxy`. Cửa công khai duy nhất với TLS (`auto`/`internal`/`off`), tắt admin API (`admin off`), không nén SSE (`/api/v1/events`, `/agent/v1/chat*`), chặn 404 `/api/v1/agent-gateway/*` và `/api/v1/hub-internal/*` (webhook công khai `/api/v1/hub/webhooks/ghtk/*` vẫn qua `/api/v1/*`). |
+
+### Các đường chuyển tiếp nội bộ (Unified Web server routes cho CRM, `ZaloAgentBubble` & `/admin/agent/*`)
+
+| Tiền tố trình duyệt | Server route & proxy module | Dịch vụ đích mặc định | Xác thực & quy tắc chuyển tiếp |
+|---|---|---|---|
+| `/api/v1/**`, `/healthz` | `src/routes/api/$.ts`, `src/routes/healthz.ts` → `src/lib/server/api-proxy.ts` | `PEMA_API_INTERNAL_URL` (`http://api:8000`; có `docker-compose.local.yml` thì `http://crm-api:8000`; ngoài Docker `http://127.0.0.1:18020`) | Chuyển nguyên `pema_session` cookie (first-party, không CORS); chặn path traversal (`.`, `..`, `%2f`, `\`, `\0`); xóa header hop-by-hop và `x-forwarded-*` / `forwarded` / `x-real-ip`. |
+| `/agent/v1/**`, `/agent/ui/**` | `src/routes/agent/$.ts` → `src/lib/server/agent-proxy.ts` | `PEMA_AGENT_INTERNAL_URL` (`http://agent:8088` / `http://127.0.0.1:18088`) | Phục vụ bong bóng nổi `ZaloAgentBubble` (`POST /agent/v1/chat`, `/agent/v1/ingress/*`, duyệt nháp `SendGuard` `/agent/v1/plugins/web/quick-connect/send-guard/*`…) và vùng cấu hình `/admin/agent/*` (Model, Connectors, Kho tri thức…). Đọc cookie `pema_session`, đổi lấy short-lived EdDSA token qua `POST /api/v1/auth/agent-token` (kiểm quyền `admin.agents`, cache theo SHA-256 của session với biên 20 giây), **xóa `Cookie`**, gửi `Authorization: Bearer <token>`, xóa `Set-Cookie` chiều về (fallback `contete_session` khi không có `pema_session`). |
+| `/connectors`, `/connectors/<name>/{v1,ui}/**` | `src/routes/connectors/{index,$.ts}` → `src/lib/server/connector-proxy.ts` | `PEMA_CONNECTOR_URLS` (`zalo=http://zalo:8089`, `pancake=http://hub-connectors:8090/pancake`, `tiktok=http://hub-connectors:8090/tiktok`) | Dùng chung cơ chế đổi token EdDSA và kiểm phiên với `agent-proxy.ts` cho thao tác/trạng thái connector Zalo từ `ZaloAgentBubble` và vùng `/admin/agent/*` (quét QR / cấu hình Zalo OA); người chưa đăng nhập nhận 401 ngay (không lộ danh sách connector). |
+| `/connect/v1/**` | `src/routes/connect/$.ts` → `src/lib/server/connect-proxy.ts` | `PEMA_AGENT_INTERNAL_URL` (`http://agent:8088`) | **Allowlist cứng đúng 8 cặp `(METHOD, path)`** (`pair/claim`, `info`, `zalo/{groups,messages,send,capabilities,call}`, `chat`); **không bao giờ đọc hay chuyển cookie phiên**, xóa `Set-Cookie`, đặt `Cache-Control: no-store`, chỉ chuyển tiếp `Authorization: Bearer cnb_ch_...` và header được phép. |
+
+### Kênh & Liên thông (dịch vụ gốc `hub-connectors`)
+
+CRM không còn gọi ứng dụng PemaHub ngoài. Kênh Pancake/Facebook và TikTok do dịch vụ `hub-connectors` trong chính stack này đảm nhận: `18090 -> hub-connectors:8090`.
+
+**Màn hình** (nhóm "Kênh & Liên thông" trên sidebar, hiện theo quyền):
+
+| Đường | Màn hình |
+|---|---|
+| `/hub/inbox` | Hộp thư đa kênh |
+| `/hub/channels` | Kết nối kênh |
+| `/hub/shipping` | Vận chuyển & COD (vận đơn GHTK) |
+| `/hub/prescriptions` | Đơn thuốc Quốc gia |
+| `/hub/misa` | Kế toán MISA (có nút mở từ `/finance`) |
+
+**Đường nội bộ giữa các dịch vụ** (đều trên mạng `default`):
+
+| Từ | Tới | Biến địa chỉ |
+|---|---|---|
+| `frontend` | `hub-connectors:8090/pancake`, `/tiktok` | `PEMA_CONNECTOR_URLS` |
+| `api` | `hub-connectors:8090` | `PEMA_HUB_CONNECTOR_INTERNAL_URL` |
+| `hub-connectors` | `agent:8088` | `AGENT_URL` |
+| `agent` | `hub-connectors:8090` | `CALLBACK_URL` (do `hub-connectors` khai với agent) |
+| `agent` | `api:8000` (có `docker-compose.local.yml` thì `crm-api:8000`) | `HUB_API_INTERNAL_URL` |
+
+**Biến cấu hình** (không ghi giá trị khóa vào tài liệu này):
+
+| Biến trong container | Dịch vụ | Biến nguồn | Ý nghĩa |
+|---|---|---|---|
+| `HUB_MIGRATION_DATABASE_URL` | `hub-migrate` | ghép từ `PEMA_PG_SUPERUSER_PASSWORD` | Nối DB `postgres` để tạo DB `pema_hub_conn` |
+| `HUB_CONN_APP_PASSWORD` | `hub-migrate` | `PEMA_HUB_CONN_APP_PASSWORD` | Mật khẩu role `hub_conn_app`, chỉ chữ và số |
+| `HUB_DATABASE_URL` | `hub-connectors` | ghép từ `PEMA_HUB_CONN_APP_PASSWORD` | DB lúc chạy |
+| `HUB_SECRET_KEY` | `hub-connectors` | `PEMA_HUB_SECRET_KEY` | Niêm phong token nền tảng, đúng 64 ký tự hex |
+| `PEMA_HUB_INTERNAL_KEY` | `api`, `agent`, `hub-connectors` | `PEMA_HUB_INTERNAL_KEY` | Khóa gọi nội bộ, từ 32 ký tự, ba dịch vụ dùng chung một giá trị |
+| `PANCAKE_CONNECTOR_KEY`, `TIKTOK_CONNECTOR_KEY` | `hub-connectors` | cùng tên | Khóa do trang Connectors cấp; ở local đặt trong `infra/.env.local` (không commit) |
+| `PEMA_HUB_PUBLIC_URL` | `api` | `PEMA_HUB_PUBLIC_URL` | Địa chỉ công khai của hub, có thể để trống |
+
+- Ở lớp local, `frontend` và `agent` gọi API CRM qua bí danh `crm-api`, tên không stack nào khác trên máy dùng, để cookie phiên CRM không gửi nhầm chỗ.
+- Volume `pemahub-bridge-data` (dữ liệu liên kết của cầu nối cũ) vẫn khai trong compose nhưng không dịch vụ nào gắn.
+
+---
+
+## 3. Ranh giới các tầng L1–L7 (Mạng / Proxy / Auth / Ứng dụng / Dữ liệu)
+
+Ranh giới an toàn bắt buộc của toàn hệ thống (đối chiếu [`.claude/rules/agent-boundary.md`](../../.claude/rules/agent-boundary.md)) xuất phát từ giả định **agent tiếp xúc người ngoài qua Zalo/chat web và có thể bị jailbreak**: nếu bị tấn công, phạm vi ảnh hưởng bị khóa chặt trong vùng riêng của agent và đúng cuộc hội thoại đang diễn ra.
+
+### 3.1. Phân tách theo 5 tầng hạ tầng
+
+| Tầng | Thành phần | Ranh giới & kiểm soát chính |
+|---|---|---|
+| **Mạng (Network)** | Docker `edge` (`172.29.81.0/24`) vs `default`; loopback bind; `egress:3128` | Chỉ `caddy`, `api`, `frontend` nằm trên `edge`; `postgres`, `redis`, `agent`, `zalo`, `hub-connectors`, `egress` chỉ ở `default` nên tách biệt hoàn toàn khỏi cửa công khai. Stack không nối mạng Docker ngoài nào. Mọi port dev/host mặc định bind `127.0.0.1`. `api`, `agent`, `zalo` và `hub-connectors` ra internet qua `egress:3128`; tool lõi ra web qua `netguard` chặn IP private/loopback/metadata `169.254.169.254`; `platform_tools` khai `ToolNetwork::Internal` (`no_proxy`), chỉ gọi nội bộ CRM. |
+| **Proxy (Ingress & Same-Origin)** | `caddy` + Nitro server proxies (`api-proxy`, `agent-proxy`, `connector-proxy`, `connect-proxy`) | Caddy ghi đè `X-Forwarded-For` và có IP cố định `172.29.81.2` (`PEMA_TRUSTED_PROXIES`); chặn 404 `/api/v1/agent-gateway/*` và `/api/v1/hub-internal/*` (giữ mở webhook công khai `/api/v1/hub/webhooks/ghtk/*`); đặt trần body (`4/9/13 MiB`) và bỏ nén/buffer cho SSE. Các proxy trên `frontend` lọc path traversal, tách luồng cookie phiên khỏi luồng Quick Connect, và viết lại header `Location` tương đối. |
+| **Auth & SSO** | `pema-crm` (`pema_session` HS256 + EdDSA JWKS), `agent` (`web` plugin), `zalo` & `hub-connectors` (`AgentLogins`, HMAC-SHA256) | Một lần đăng nhập trên `pema-crm` cấp phiên `pema_session` (trần tuyệt đối 1–30 ngày, mặc định 7 ngày). Quyền truy cập Agent (`admin.agents`) được đổi thành EdDSA JWT ngắn hạn (`iss = "pema-clinic"`, `aud = "pema-agent"`) do `agent` xác thực bằng JWKS; `pema-crm` từ chối mọi JWT mang audience của agent (`pema-agent`, `pema-agent-gateway`, `pema-agent-events`). Giao tiếp `agent ↔ zalo` (`CONNECTOR_KEY`) và `agent ↔ hub-connectors` (2 khóa độc lập `PANCAKE_CONNECTOR_KEY`, `TIKTOK_CONNECTOR_KEY`) ký HMAC-SHA256 (thu hồi tức thì, cửa sổ lệch đồng hồ ±300s). Đường nội bộ `/api/v1/hub-internal/**` (`agent → api`) và `/internal/v1/**` (`api → hub-connectors`) ký `HMAC-SHA256` (`X-Hub-Timestamp`, `X-Hub-Signature`) bằng khóa chung `PEMA_HUB_INTERNAL_KEY`. |
+| **Ứng dụng (Application & Runtime)** | Rust `pema-crm`, Rust `agent` (**18 crate**, hồ sơ `rag`, **14 plugin**, 4 nhân sự: **12 / 5 / 13 / 30 tools**), Rust+Bun `zalo`, Rust `hub-connectors` | Container `agent`, `zalo`, `hub-connectors`, `egress` chạy `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges: true`. Agent ép `require_roles = true`, kiểm đồ thị lượt (`check_graph`), chọn vai theo kênh trong code (ngoại lệ hẹp giao việc `role.delegates` kiểm lại trước khi chạy và gắn kênh lượt con nội bộ `ops-_lead`/`http-_lead`), chặn công cụ `Internal` (`zalo_tools`, `social_tools`, `delegate_task`, 6 công cụ nội bộ `platform_tools`) với vai khách, áp `SendGuard` cho cả `zalo_tools` và `social_tools` (ảnh khám luôn tạo nháp), khóa 4 lệnh ghi `platform_tools` ngoài nhóm chat/tin chủ động/lượt ca và áp `PersonaFacetDecision.blocked_tools` (chỉ bớt tool, không thêm). |
+| **Dữ liệu (Data & Secrets)** | Postgres (`pema`, `cnb_agent` & `pema_hub_conn`), Redis, volume `pema-data`, `agent-home`, `zalo-data` | Tách hẳn 3 database và 3 role tối thiểu (`be_app`, `agent_rt_app`, `hub_conn_app`), không cross-DB query (`hub-connectors` không chạm `cnb_agent` hay `pema`). Khóa bí mật được niêm phong riêng theo dịch vụ (`secret-cipher` AES-256-GCM tại `/data/secret.key` của `agent`; `PEMA_ZALO_SECRET_KEY` cho SQLite `/data/zalo.db` của `zalo`; `HUB_SECRET_KEY` cho token nền tảng trong `pema_hub_conn` của `hub-connectors`; `agent-token-ed25519.pem` trong `pema-data` của `api`). |
+
+### 3.2. Đối chiếu chi tiết từng luật bất biến L1–L7
+
+| Luật | Tầng áp dụng | Ranh giới & quy định bất biến | Cơ chế thực thi trong stack hợp nhất `feat/native-hub-connectors` |
+|---|---|---|---|
+| **L1** | Dữ liệu | Trên Postgres tách cứng 3 database độc lập (quyết định 25/12/2026): `pema` (`be_app`), `cnb_agent` (`agent_rt_app`, chỉ `USAGE` trên `agent_rt`, `public`), `pema_hub_conn` (`hub_conn_app`). `agent_rt_app` không có `CONNECT` vào DB khác; `hub-connectors` không chạm `cnb_agent` hay `pema`; không cài `dblink`, `postgres_fdw`. | `migrate` khởi tạo DB `pema` + role `be_app` cho `api`; `agent-migrate` khởi tạo DB `cnb_agent` + role `agent_rt_app` cho `agent`; `hub-migrate` khởi tạo DB `pema_hub_conn` + role `hub_conn_app` (`NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`, `REVOKE CONNECT` khỏi `PUBLIC`) cho `hub-connectors`. Connector `zalo` không có kết nối Postgres, chỉ dùng SQLite nội bộ trong `zalo-data`. |
+| **L2** | Auth / Proxy | Tiến trình `agent` không giữ khóa ký phiên CRM, mật khẩu hay cookie đăng nhập của hệ thống khác; token dành cho Agent không thể dùng ngược lại để truy cập CRM API. | `agent-proxy.ts` và `connector-proxy.ts` đổi `pema_session` lấy EdDSA JWT ngắn hạn (`aud = "pema-agent"`) rồi **xóa `Cookie`** trước khi gọi `agent:8088` / `zalo:8089` / `hub-connectors:8090`. `agent` chỉ đọc khóa công khai `GET /api/v1/.well-known/jwks.json`. `pema-crm` (`session_jwt.rs`) từ chối mọi token có `aud` là `pema-agent`, `pema-agent-gateway` hoặc `pema-agent-events`. `/api/v1/agent-gateway/*` mặc định trả 404 và bị Caddy chặn 404 từ ngoài. |
+| **L3** | Auth / Ứng dụng | Tiến trình `agent` không nắm tài khoản ghi ngược vào CRM; nếu kích hoạt đồng bộ sự kiện từ CRM sang Agent thì chỉ theo chiều CRM đẩy đi với token riêng biệt. | Mặc định `PEMA_AGENT_EVENTS_URL` rỗng (tắt). Khi bật, `pema-crm` ký EdDSA JWT với audience riêng `aud = "pema-agent-events"` để gửi sự kiện một chiều tới Agent; Agent không nhận quyền gọi lại CRM bằng phiên nhân sự (các đường gọi hub nội bộ đi theo cơ chế hẹp đã duyệt ở L5). |
+| **L4** | Ứng dụng / Dữ liệu | Dữ liệu vào Agent chỉ qua kho tri thức đã duyệt; mã nguồn gắn cứng kênh, danh tính người chat và chọn nhân sự theo kênh — model và connector không được tự chọn vai hay tra cứu người khác. **Ngoại lệ hẹp giao việc (`role.delegates`):** nhân sự có khai danh sách cấp dưới được nêu tên một cấp dưới trong danh sách đó; code kiểm lại ngay trước khi chạy và tự gắn kênh lượt con nội bộ (`ops-_lead`, `http-_lead`), không mở được từ cổng hay connector. | Kênh connector `require_role = true` (Zalo QR, Zalo OA, Pancake/Facebook, TikTok) chỉ trả lời khi đã gán vai trên bảng điều khiển. Trưởng nhóm chỉ mở trên kênh nội bộ `http-lead` (admin đã đăng nhập, mặc định trong `ZaloAgentBubble`) và chỉ giao việc theo `role.delegates` cho Điều hành (`ops-_lead`) và Lễ tân (`http-_lead`); hai kênh lượt con này là dữ liệu khai sẵn trong code, không nhận yêu cầu từ cổng HTTP hay connector. Điều hành mở trên `http-ops` (admin đã đăng nhập), `ops-*` (tin riêng từ danh sách chủ kênh; cấm đặt tên connector là `ops` / `ops-*`) và lượt con `ops-_lead`. Kênh phụ `http-<tên>` kiểm theo đúng thứ tự 400 (dạng) → 403 (quyền) → 404 (khớp tên chính xác). |
+| **L5** | Ứng dụng / Proxy | Mọi đường tích hợp mới giữa Agent và hệ thống ngoài (CRM, lịch, thanh toán…), endpoint/quyền/trường mới phải do chủ hệ thống duyệt bằng văn bản; không tự mở. | Cổng Kết nối nhanh `/connect/v1/*` bị khóa cứng tại 8 cặp `(METHOD, path)` trong `connect-proxy.ts`, cô lập hoàn toàn cookie phiên; khóa `cnb_ch_*` mặc định chỉ đọc, quyền sửa và gửi bật riêng từng khóa. **Quyết định 25/12/2026:** mở hai đường gọi nội bộ ký `HMAC-SHA256` (`X-Hub-Timestamp`, `X-Hub-Signature`) bằng `PEMA_HUB_INTERNAL_KEY` dùng chung giữa `api`, `agent`, `hub-connectors` (không lộ ra `frontend`/trình duyệt): (1) `/api/v1/hub-internal/**` trên `api:8000` (trả 404 khi chưa đặt khóa và bị **Caddy chặn 404** công khai `/api/v1/hub-internal/*`), và (2) `/internal/v1/**` trên `hub-connectors:8090` (chỉ nằm trên mạng `default`, không gắn `edge`). |
+| **L6** | Mạng / Proxy | Tool ra internet chỉ thuộc lõi và đi qua `netguard` (chỉ `http/https`, địa chỉ công khai, kiểm lại mọi redirect); HTTP client của `api`, `agent`, `zalo` và `hub-connectors` đi qua `egress:3128`; container hardened chỉ đọc. | `core-llm-tools::netguard` chặn IP nội bộ/loopback/`169.254.169.254`; `platform_tools` khai `ToolNetwork::Internal` (`no_proxy`, không redirect), chỉ gọi API nội bộ CRM. `api`, `agent`, `zalo` và `hub-connectors` dùng `HTTP_PROXY`/`HTTPS_PROXY=http://egress:3128` (giai đoạn 1 ghi log đích; giai đoạn 2 allowlist; dịch vụ nội bộ trong `NO_PROXY`). `agent`, `zalo`, `hub-connectors` (25/12/2026) và `egress` đều bật `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges: true`. Chỉ `caddy`, `api`, `frontend` ở mạng `edge`. |
+| **L7** | Ứng dụng | Danh sách plugin hồ sơ `rag`, danh sách công cụ theo từng nhân sự, bản thể theo liên hệ, phanh gửi tin `SendGuard` và mô hình connector tách ngoài là danh sách cố định do chủ duyệt; cấm tuyệt đối tool đọc file/chạy lệnh/chạy mã trong tiến trình agent. | `agents/rag/agent.toml` đặt `require_roles = true` với **14 plugin** (`web`, `knowledge`, `jev`, `skills`, `conversations`, `follow_up`, `connectors`, `social_tools`, `platform_tools`, `le_tan`, `zalo_tools`, `dieu_hanh`, `delegation`, `truong_nhom`; thêm `social_tools` và `platform_tools` theo quyết định 25/12/2026, còn `delegation` và `truong_nhom` giữ ghi chú phương án mặc định 24/12/2026 chờ chủ duyệt chi tiết). **4 nhân sự ảo (12 / 5 / 13 / 30 công cụ):** **Lễ tân 12 công cụ** (10 công cụ nền + 2 công cụ chỉ-đọc `ghtk_estimate_fee`, `ghtk_track_order` khai `Anyone`, đầu ra lọc trường cho phép, duyệt 25/12/2026); **Chăm sóc 5 công cụ** (mặc định tắt theo kênh, giữ nguyên); **Trưởng nhóm (`truong_nhom`, kênh `http-lead`) 13 công cụ** (12 công cụ của Lễ tân + `delegate_task` của `delegation` khai `Internal`); **Điều hành (`dieu_hanh`, kênh `http-ops`, `ops-*`, `ops-_lead`) 30 công cụ** (12 công cụ của Lễ tân + 6 `zalo_tools` khai `Internal` + 6 `social_tools` khai `Internal`, bị `SocialChannelHook` khóa chỉ cho `http-ops`/`ops-*` và chặn nhóm chat, 3 thao tác gửi qua `SendGuard`, riêng `social_push_clinical_photo` luôn tạo nháp bất kể công tắc duyệt + 6 `platform_tools` nội bộ khai `Internal`, chặn nhóm chat: 2 chỉ đọc `misa_reconcile`/`rx_validate` và 4 thao tác ghi thật `ghtk_create_order`/`ghtk_cancel_order`/`misa_sync_voucher`/`rx_submit` chạy trực tiếp trên CRM không qua nháp `SendGuard`, chặn nhóm chat/tin chủ động/lượt ca, không tự gửi lại khi chưa rõ kết quả). Giao việc: Trưởng nhóm chỉ giao cho Điều hành (`ops-_lead`) và Lễ tân (`http-_lead`), chưa giao cho Chăm sóc; người nhận không giao tiếp nối; tối đa 3 việc/lượt, 90 giây/việc, tính vào trần token chung. Bản thể (`auto_persona = false`) chỉ bớt tool qua `blocked_tools`, giữ nháp riêng `sk_persona_draft`. `SendGuard` (khóa `sg:` trong kho plugin `web`) áp trần 5 tin/người/ngày, 20 tin/nhóm/ngày, sổ gửi 30 ngày không lưu nội dung, tạo nháp chờ duyệt (24h, duyệt qua UI hoặc `duyệt`/`hủy` trên `ops-*`, miễn cho 3 tín hiệu typing/seen/delivered). Connector `zalo` (`CONNECTOR_KEY`) và `hub-connectors` (`pancake` & `tiktok` với 2 khóa độc lập `PANCAKE_CONNECTOR_KEY`, `TIKTOK_CONNECTOR_KEY`) chạy độc lập, ký HMAC-SHA256, quản trị proxy qua `/connectors/{zalo,pancake,tiktok}/*`. |
+
+---
+
+## 4. Lưu trữ lịch sử: PORT-MAP `zalo-agent` (TypeScript) → Pema Agent (Python)
+
+> **Lịch sử (2026-10-16, lưu trữ sau commit `71f1eabc`).** Toàn bộ các bảng bên dưới phản ánh giai đoạn port từ `zalo-agent` (TypeScript) sang Pema Agent (Python). Schema `agent`, `clinic_agent`, role `agent_worker`, chuỗi migration Python cũ, Hộp thư và hàng chờ duyệt đã bị gỡ; mã backend hiện tại là Rust thuần (`pema-agent/backend/rust/` cho `pema-crm` và `pema-agent/backend/agent-rust/` cho CNB Agent). Tham chiếu DB hiện hành: [PLAN-db-baseline](PLAN-db-baseline.md), [PLAN-rust-agent-core](PLAN-rust-agent-core.md).
 
 Produced by package A. Coverage is machine-checked by `backend/apps/api/tests/test_port_map.py` against the clone below.
 

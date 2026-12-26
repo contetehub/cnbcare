@@ -1,3 +1,29 @@
+# Build context is pema-agent/. Keep frontend/, backend/openapi.json, and plugin/connector ui/src
+# while ignoring the rest of backend and connectors.
+backend/*
+!backend/openapi.json
+!backend/apps
+backend/apps/*
+!backend/apps/agent
+backend/apps/agent/*
+!backend/apps/agent/plugins
+backend/apps/agent/plugins/*/*
+!backend/apps/agent/plugins/*/ui
+backend/apps/agent/plugins/*/ui/*
+!backend/apps/agent/plugins/*/ui/src
+!backend/apps/agent/plugins/*/ui/src/**
+
+connectors/*/*
+!connectors/*/ui
+connectors/*/ui/*
+!connectors/*/ui/src
+!connectors/*/ui/src/**
+
+infra
+kb-samples
+evals
+docs
+.git
 **/node_modules
 **/.output
 **/.nitro
@@ -7,11 +33,5 @@
 **/.env.*
 **/.venv
 **/__pycache__
-backend
-infra
-kb-samples
-evals
-docs
-.git
 **/test-results
 **/visual-ref

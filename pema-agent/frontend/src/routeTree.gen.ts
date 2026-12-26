@@ -13,20 +13,28 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteRouteImport } from './routes/_admin/route'
 import { Route as HealthzRouteImport } from './routes/healthz'
 import { Route as AdminFinanceRouteRouteImport } from './routes/_admin/finance/route'
+import { Route as AdminHubRouteRouteImport } from './routes/_admin/hub/route'
+import { Route as AgentSplatRouteImport } from './routes/agent/$'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
+import { Route as ConnectSplatRouteImport } from './routes/connect/$'
+import { Route as ConnectorsIndexRouteImport } from './routes/connectors/index'
+import { Route as ConnectorsSplatRouteImport } from './routes/connectors/$'
 import { Route as LoginIndexRouteImport } from './routes/login/index'
+import { Route as AdminAdminAgentRouteRouteImport } from './routes/_admin/admin/agent/route'
 import { Route as AdminAskIndexRouteImport } from './routes/_admin/ask/index'
 import { Route as AdminCashierIndexRouteImport } from './routes/_admin/cashier/index'
 import { Route as AdminCrmIndexRouteImport } from './routes/_admin/crm/index'
 import { Route as AdminDashboardIndexRouteImport } from './routes/_admin/dashboard/index'
 import { Route as AdminFinanceIndexRouteImport } from './routes/_admin/finance/index'
 import { Route as AdminGuideIndexRouteImport } from './routes/_admin/guide/index'
+import { Route as AdminHubIndexRouteImport } from './routes/_admin/hub/index'
 import { Route as AdminPatientsIndexRouteImport } from './routes/_admin/patients/index'
 import { Route as AdminResourcesIndexRouteImport } from './routes/_admin/resources/index'
 import { Route as AdminScheduleIndexRouteImport } from './routes/_admin/schedule/index'
 import { Route as AdminServicesIndexRouteImport } from './routes/_admin/services/index'
 import { Route as AdminStudioIndexRouteImport } from './routes/_admin/studio/index'
 import { Route as AdminTodayIndexRouteImport } from './routes/_admin/today/index'
+import { Route as AdminAdminAgentIndexRouteImport } from './routes/_admin/admin/agent/index'
 import { Route as AdminAdminAuthIndexRouteImport } from './routes/_admin/admin/auth/index'
 import { Route as AdminDevKitIndexRouteImport } from './routes/_admin/dev/kit/index'
 import { Route as AdminFinanceEntriesIndexRouteImport } from './routes/_admin/finance/entries/index'
@@ -34,9 +42,28 @@ import { Route as AdminFinanceExportIndexRouteImport } from './routes/_admin/fin
 import { Route as AdminFinancePaymentsIndexRouteImport } from './routes/_admin/finance/payments/index'
 import { Route as AdminFinancePeriodsIndexRouteImport } from './routes/_admin/finance/periods/index'
 import { Route as AdminFinanceRatesIndexRouteImport } from './routes/_admin/finance/rates/index'
+import { Route as AdminHubChannelsIndexRouteImport } from './routes/_admin/hub/channels/index'
+import { Route as AdminHubInboxIndexRouteImport } from './routes/_admin/hub/inbox/index'
+import { Route as AdminHubMisaIndexRouteImport } from './routes/_admin/hub/misa/index'
+import { Route as AdminHubPrescriptionsIndexRouteImport } from './routes/_admin/hub/prescriptions/index'
+import { Route as AdminHubShippingIndexRouteImport } from './routes/_admin/hub/shipping/index'
 import { Route as AdminOrdersIdIndexRouteImport } from './routes/_admin/orders/$id/index'
 import { Route as AdminPatientsIdIndexRouteImport } from './routes/_admin/patients/$id/index'
+import { Route as AdminAdminAgentCasesIndexRouteImport } from './routes/_admin/admin/agent/cases/index'
+import { Route as AdminAdminAgentChatIndexRouteImport } from './routes/_admin/admin/agent/chat/index'
+import { Route as AdminAdminAgentConnectIndexRouteImport } from './routes/_admin/admin/agent/connect/index'
+import { Route as AdminAdminAgentModelIndexRouteImport } from './routes/_admin/admin/agent/model/index'
+import { Route as AdminAdminAgentOverviewIndexRouteImport } from './routes/_admin/admin/agent/overview/index'
+import { Route as AdminAdminAgentPluginsIndexRouteImport } from './routes/_admin/admin/agent/plugins/index'
+import { Route as AdminAdminAgentSendLogIndexRouteImport } from './routes/_admin/admin/agent/send-log/index'
+import { Route as AdminAdminAgentSessionsIndexRouteImport } from './routes/_admin/admin/agent/sessions/index'
+import { Route as AdminAdminAgentSettingsIndexRouteImport } from './routes/_admin/admin/agent/settings/index'
+import { Route as AdminAdminAgentTokensIndexRouteImport } from './routes/_admin/admin/agent/tokens/index'
+import { Route as AdminAdminAgentToolsIndexRouteImport } from './routes/_admin/admin/agent/tools/index'
+import { Route as AdminAdminAgentTracesIndexRouteImport } from './routes/_admin/admin/agent/traces/index'
 import { Route as AdminOrdersIdPrintIndexRouteImport } from './routes/_admin/orders/$id/print/index'
+import { Route as AdminAdminAgentPluginsNameIndexRouteImport } from './routes/_admin/admin/agent/plugins/$name/index'
+import { Route as AdminAdminAgentPluginsNamePageIndexRouteImport } from './routes/_admin/admin/agent/plugins/$name/$page/index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -57,15 +84,45 @@ const AdminFinanceRouteRoute = AdminFinanceRouteRouteImport.update({
   path: '/finance',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminHubRouteRoute = AdminHubRouteRouteImport.update({
+  id: '/hub',
+  path: '/hub',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AgentSplatRoute = AgentSplatRouteImport.update({
+  id: '/agent/$',
+  path: '/agent/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSplatRoute = ApiSplatRouteImport.update({
   id: '/api/$',
   path: '/api/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnectSplatRoute = ConnectSplatRouteImport.update({
+  id: '/connect/$',
+  path: '/connect/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnectorsIndexRoute = ConnectorsIndexRouteImport.update({
+  id: '/connectors/',
+  path: '/connectors/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnectorsSplatRoute = ConnectorsSplatRouteImport.update({
+  id: '/connectors/$',
+  path: '/connectors/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginIndexRoute = LoginIndexRouteImport.update({
   id: '/login/',
   path: '/login/',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AdminAdminAgentRouteRoute = AdminAdminAgentRouteRouteImport.update({
+  id: '/admin/agent',
+  path: '/admin/agent',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminAskIndexRoute = AdminAskIndexRouteImport.update({
   id: '/ask/',
@@ -97,6 +154,11 @@ const AdminGuideIndexRoute = AdminGuideIndexRouteImport.update({
   path: '/guide/',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminHubIndexRoute = AdminHubIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminHubRouteRoute,
+} as any)
 const AdminPatientsIndexRoute = AdminPatientsIndexRouteImport.update({
   id: '/patients/',
   path: '/patients/',
@@ -126,6 +188,11 @@ const AdminTodayIndexRoute = AdminTodayIndexRouteImport.update({
   id: '/today/',
   path: '/today/',
   getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminAdminAgentIndexRoute = AdminAdminAgentIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminAdminAgentRouteRoute,
 } as any)
 const AdminAdminAuthIndexRoute = AdminAdminAuthIndexRouteImport.update({
   id: '/admin/auth/',
@@ -165,6 +232,32 @@ const AdminFinanceRatesIndexRoute = AdminFinanceRatesIndexRouteImport.update({
   path: '/rates/',
   getParentRoute: () => AdminFinanceRouteRoute,
 } as any)
+const AdminHubChannelsIndexRoute = AdminHubChannelsIndexRouteImport.update({
+  id: '/channels/',
+  path: '/channels/',
+  getParentRoute: () => AdminHubRouteRoute,
+} as any)
+const AdminHubInboxIndexRoute = AdminHubInboxIndexRouteImport.update({
+  id: '/inbox/',
+  path: '/inbox/',
+  getParentRoute: () => AdminHubRouteRoute,
+} as any)
+const AdminHubMisaIndexRoute = AdminHubMisaIndexRouteImport.update({
+  id: '/misa/',
+  path: '/misa/',
+  getParentRoute: () => AdminHubRouteRoute,
+} as any)
+const AdminHubPrescriptionsIndexRoute =
+  AdminHubPrescriptionsIndexRouteImport.update({
+    id: '/prescriptions/',
+    path: '/prescriptions/',
+    getParentRoute: () => AdminHubRouteRoute,
+  } as any)
+const AdminHubShippingIndexRoute = AdminHubShippingIndexRouteImport.update({
+  id: '/shipping/',
+  path: '/shipping/',
+  getParentRoute: () => AdminHubRouteRoute,
+} as any)
 const AdminOrdersIdIndexRoute = AdminOrdersIdIndexRouteImport.update({
   id: '/orders/$id/',
   path: '/orders/$id/',
@@ -175,30 +268,122 @@ const AdminPatientsIdIndexRoute = AdminPatientsIdIndexRouteImport.update({
   path: '/patients/$id/',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminAdminAgentCasesIndexRoute =
+  AdminAdminAgentCasesIndexRouteImport.update({
+    id: '/cases/',
+    path: '/cases/',
+    getParentRoute: () => AdminAdminAgentRouteRoute,
+  } as any)
+const AdminAdminAgentChatIndexRoute =
+  AdminAdminAgentChatIndexRouteImport.update({
+    id: '/chat/',
+    path: '/chat/',
+    getParentRoute: () => AdminAdminAgentRouteRoute,
+  } as any)
+const AdminAdminAgentConnectIndexRoute =
+  AdminAdminAgentConnectIndexRouteImport.update({
+    id: '/connect/',
+    path: '/connect/',
+    getParentRoute: () => AdminAdminAgentRouteRoute,
+  } as any)
+const AdminAdminAgentModelIndexRoute =
+  AdminAdminAgentModelIndexRouteImport.update({
+    id: '/model/',
+    path: '/model/',
+    getParentRoute: () => AdminAdminAgentRouteRoute,
+  } as any)
+const AdminAdminAgentOverviewIndexRoute =
+  AdminAdminAgentOverviewIndexRouteImport.update({
+    id: '/overview/',
+    path: '/overview/',
+    getParentRoute: () => AdminAdminAgentRouteRoute,
+  } as any)
+const AdminAdminAgentPluginsIndexRoute =
+  AdminAdminAgentPluginsIndexRouteImport.update({
+    id: '/plugins/',
+    path: '/plugins/',
+    getParentRoute: () => AdminAdminAgentRouteRoute,
+  } as any)
+const AdminAdminAgentSendLogIndexRoute =
+  AdminAdminAgentSendLogIndexRouteImport.update({
+    id: '/send-log/',
+    path: '/send-log/',
+    getParentRoute: () => AdminAdminAgentRouteRoute,
+  } as any)
+const AdminAdminAgentSessionsIndexRoute =
+  AdminAdminAgentSessionsIndexRouteImport.update({
+    id: '/sessions/',
+    path: '/sessions/',
+    getParentRoute: () => AdminAdminAgentRouteRoute,
+  } as any)
+const AdminAdminAgentSettingsIndexRoute =
+  AdminAdminAgentSettingsIndexRouteImport.update({
+    id: '/settings/',
+    path: '/settings/',
+    getParentRoute: () => AdminAdminAgentRouteRoute,
+  } as any)
+const AdminAdminAgentTokensIndexRoute =
+  AdminAdminAgentTokensIndexRouteImport.update({
+    id: '/tokens/',
+    path: '/tokens/',
+    getParentRoute: () => AdminAdminAgentRouteRoute,
+  } as any)
+const AdminAdminAgentToolsIndexRoute =
+  AdminAdminAgentToolsIndexRouteImport.update({
+    id: '/tools/',
+    path: '/tools/',
+    getParentRoute: () => AdminAdminAgentRouteRoute,
+  } as any)
+const AdminAdminAgentTracesIndexRoute =
+  AdminAdminAgentTracesIndexRouteImport.update({
+    id: '/traces/',
+    path: '/traces/',
+    getParentRoute: () => AdminAdminAgentRouteRoute,
+  } as any)
 const AdminOrdersIdPrintIndexRoute = AdminOrdersIdPrintIndexRouteImport.update({
   id: '/orders/$id/print/',
   path: '/orders/$id/print/',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminAdminAgentPluginsNameIndexRoute =
+  AdminAdminAgentPluginsNameIndexRouteImport.update({
+    id: '/plugins/$name/',
+    path: '/plugins/$name/',
+    getParentRoute: () => AdminAdminAgentRouteRoute,
+  } as any)
+const AdminAdminAgentPluginsNamePageIndexRoute =
+  AdminAdminAgentPluginsNamePageIndexRouteImport.update({
+    id: '/plugins/$name/$page/',
+    path: '/plugins/$name/$page/',
+    getParentRoute: () => AdminAdminAgentRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/healthz': typeof HealthzRoute
   '/finance': typeof AdminFinanceRouteRouteWithChildren
+  '/hub': typeof AdminHubRouteRouteWithChildren
+  '/agent/$': typeof AgentSplatRoute
   '/api/$': typeof ApiSplatRoute
+  '/connect/$': typeof ConnectSplatRoute
+  '/connectors/$': typeof ConnectorsSplatRoute
+  '/connectors/': typeof ConnectorsIndexRoute
   '/login/': typeof LoginIndexRoute
+  '/admin/agent': typeof AdminAdminAgentRouteRouteWithChildren
   '/ask/': typeof AdminAskIndexRoute
   '/cashier/': typeof AdminCashierIndexRoute
   '/crm/': typeof AdminCrmIndexRoute
   '/dashboard/': typeof AdminDashboardIndexRoute
   '/finance/': typeof AdminFinanceIndexRoute
   '/guide/': typeof AdminGuideIndexRoute
+  '/hub/': typeof AdminHubIndexRoute
   '/patients/': typeof AdminPatientsIndexRoute
   '/resources/': typeof AdminResourcesIndexRoute
   '/schedule/': typeof AdminScheduleIndexRoute
   '/services/': typeof AdminServicesIndexRoute
   '/studio/': typeof AdminStudioIndexRoute
   '/today/': typeof AdminTodayIndexRoute
+  '/admin/agent/': typeof AdminAdminAgentIndexRoute
   '/admin/auth/': typeof AdminAdminAuthIndexRoute
   '/dev/kit/': typeof AdminDevKitIndexRoute
   '/finance/entries/': typeof AdminFinanceEntriesIndexRoute
@@ -206,14 +391,37 @@ export interface FileRoutesByFullPath {
   '/finance/payments/': typeof AdminFinancePaymentsIndexRoute
   '/finance/periods/': typeof AdminFinancePeriodsIndexRoute
   '/finance/rates/': typeof AdminFinanceRatesIndexRoute
+  '/hub/channels/': typeof AdminHubChannelsIndexRoute
+  '/hub/inbox/': typeof AdminHubInboxIndexRoute
+  '/hub/misa/': typeof AdminHubMisaIndexRoute
+  '/hub/prescriptions/': typeof AdminHubPrescriptionsIndexRoute
+  '/hub/shipping/': typeof AdminHubShippingIndexRoute
   '/orders/$id/': typeof AdminOrdersIdIndexRoute
   '/patients/$id/': typeof AdminPatientsIdIndexRoute
+  '/admin/agent/cases/': typeof AdminAdminAgentCasesIndexRoute
+  '/admin/agent/chat/': typeof AdminAdminAgentChatIndexRoute
+  '/admin/agent/connect/': typeof AdminAdminAgentConnectIndexRoute
+  '/admin/agent/model/': typeof AdminAdminAgentModelIndexRoute
+  '/admin/agent/overview/': typeof AdminAdminAgentOverviewIndexRoute
+  '/admin/agent/plugins/': typeof AdminAdminAgentPluginsIndexRoute
+  '/admin/agent/send-log/': typeof AdminAdminAgentSendLogIndexRoute
+  '/admin/agent/sessions/': typeof AdminAdminAgentSessionsIndexRoute
+  '/admin/agent/settings/': typeof AdminAdminAgentSettingsIndexRoute
+  '/admin/agent/tokens/': typeof AdminAdminAgentTokensIndexRoute
+  '/admin/agent/tools/': typeof AdminAdminAgentToolsIndexRoute
+  '/admin/agent/traces/': typeof AdminAdminAgentTracesIndexRoute
   '/orders/$id/print/': typeof AdminOrdersIdPrintIndexRoute
+  '/admin/agent/plugins/$name/': typeof AdminAdminAgentPluginsNameIndexRoute
+  '/admin/agent/plugins/$name/$page/': typeof AdminAdminAgentPluginsNamePageIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/healthz': typeof HealthzRoute
+  '/agent/$': typeof AgentSplatRoute
   '/api/$': typeof ApiSplatRoute
+  '/connect/$': typeof ConnectSplatRoute
+  '/connectors/$': typeof ConnectorsSplatRoute
+  '/connectors': typeof ConnectorsIndexRoute
   '/login': typeof LoginIndexRoute
   '/ask': typeof AdminAskIndexRoute
   '/cashier': typeof AdminCashierIndexRoute
@@ -221,12 +429,14 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AdminDashboardIndexRoute
   '/finance': typeof AdminFinanceIndexRoute
   '/guide': typeof AdminGuideIndexRoute
+  '/hub': typeof AdminHubIndexRoute
   '/patients': typeof AdminPatientsIndexRoute
   '/resources': typeof AdminResourcesIndexRoute
   '/schedule': typeof AdminScheduleIndexRoute
   '/services': typeof AdminServicesIndexRoute
   '/studio': typeof AdminStudioIndexRoute
   '/today': typeof AdminTodayIndexRoute
+  '/admin/agent': typeof AdminAdminAgentIndexRoute
   '/admin/auth': typeof AdminAdminAuthIndexRoute
   '/dev/kit': typeof AdminDevKitIndexRoute
   '/finance/entries': typeof AdminFinanceEntriesIndexRoute
@@ -234,9 +444,28 @@ export interface FileRoutesByTo {
   '/finance/payments': typeof AdminFinancePaymentsIndexRoute
   '/finance/periods': typeof AdminFinancePeriodsIndexRoute
   '/finance/rates': typeof AdminFinanceRatesIndexRoute
+  '/hub/channels': typeof AdminHubChannelsIndexRoute
+  '/hub/inbox': typeof AdminHubInboxIndexRoute
+  '/hub/misa': typeof AdminHubMisaIndexRoute
+  '/hub/prescriptions': typeof AdminHubPrescriptionsIndexRoute
+  '/hub/shipping': typeof AdminHubShippingIndexRoute
   '/orders/$id': typeof AdminOrdersIdIndexRoute
   '/patients/$id': typeof AdminPatientsIdIndexRoute
+  '/admin/agent/cases': typeof AdminAdminAgentCasesIndexRoute
+  '/admin/agent/chat': typeof AdminAdminAgentChatIndexRoute
+  '/admin/agent/connect': typeof AdminAdminAgentConnectIndexRoute
+  '/admin/agent/model': typeof AdminAdminAgentModelIndexRoute
+  '/admin/agent/overview': typeof AdminAdminAgentOverviewIndexRoute
+  '/admin/agent/plugins': typeof AdminAdminAgentPluginsIndexRoute
+  '/admin/agent/send-log': typeof AdminAdminAgentSendLogIndexRoute
+  '/admin/agent/sessions': typeof AdminAdminAgentSessionsIndexRoute
+  '/admin/agent/settings': typeof AdminAdminAgentSettingsIndexRoute
+  '/admin/agent/tokens': typeof AdminAdminAgentTokensIndexRoute
+  '/admin/agent/tools': typeof AdminAdminAgentToolsIndexRoute
+  '/admin/agent/traces': typeof AdminAdminAgentTracesIndexRoute
   '/orders/$id/print': typeof AdminOrdersIdPrintIndexRoute
+  '/admin/agent/plugins/$name': typeof AdminAdminAgentPluginsNameIndexRoute
+  '/admin/agent/plugins/$name/$page': typeof AdminAdminAgentPluginsNamePageIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -244,20 +473,28 @@ export interface FileRoutesById {
   '/_admin': typeof AdminRouteRouteWithChildren
   '/healthz': typeof HealthzRoute
   '/_admin/finance': typeof AdminFinanceRouteRouteWithChildren
+  '/_admin/hub': typeof AdminHubRouteRouteWithChildren
+  '/agent/$': typeof AgentSplatRoute
   '/api/$': typeof ApiSplatRoute
+  '/connect/$': typeof ConnectSplatRoute
+  '/connectors/$': typeof ConnectorsSplatRoute
+  '/connectors/': typeof ConnectorsIndexRoute
   '/login/': typeof LoginIndexRoute
+  '/_admin/admin/agent': typeof AdminAdminAgentRouteRouteWithChildren
   '/_admin/ask/': typeof AdminAskIndexRoute
   '/_admin/cashier/': typeof AdminCashierIndexRoute
   '/_admin/crm/': typeof AdminCrmIndexRoute
   '/_admin/dashboard/': typeof AdminDashboardIndexRoute
   '/_admin/finance/': typeof AdminFinanceIndexRoute
   '/_admin/guide/': typeof AdminGuideIndexRoute
+  '/_admin/hub/': typeof AdminHubIndexRoute
   '/_admin/patients/': typeof AdminPatientsIndexRoute
   '/_admin/resources/': typeof AdminResourcesIndexRoute
   '/_admin/schedule/': typeof AdminScheduleIndexRoute
   '/_admin/services/': typeof AdminServicesIndexRoute
   '/_admin/studio/': typeof AdminStudioIndexRoute
   '/_admin/today/': typeof AdminTodayIndexRoute
+  '/_admin/admin/agent/': typeof AdminAdminAgentIndexRoute
   '/_admin/admin/auth/': typeof AdminAdminAuthIndexRoute
   '/_admin/dev/kit/': typeof AdminDevKitIndexRoute
   '/_admin/finance/entries/': typeof AdminFinanceEntriesIndexRoute
@@ -265,9 +502,28 @@ export interface FileRoutesById {
   '/_admin/finance/payments/': typeof AdminFinancePaymentsIndexRoute
   '/_admin/finance/periods/': typeof AdminFinancePeriodsIndexRoute
   '/_admin/finance/rates/': typeof AdminFinanceRatesIndexRoute
+  '/_admin/hub/channels/': typeof AdminHubChannelsIndexRoute
+  '/_admin/hub/inbox/': typeof AdminHubInboxIndexRoute
+  '/_admin/hub/misa/': typeof AdminHubMisaIndexRoute
+  '/_admin/hub/prescriptions/': typeof AdminHubPrescriptionsIndexRoute
+  '/_admin/hub/shipping/': typeof AdminHubShippingIndexRoute
   '/_admin/orders/$id/': typeof AdminOrdersIdIndexRoute
   '/_admin/patients/$id/': typeof AdminPatientsIdIndexRoute
+  '/_admin/admin/agent/cases/': typeof AdminAdminAgentCasesIndexRoute
+  '/_admin/admin/agent/chat/': typeof AdminAdminAgentChatIndexRoute
+  '/_admin/admin/agent/connect/': typeof AdminAdminAgentConnectIndexRoute
+  '/_admin/admin/agent/model/': typeof AdminAdminAgentModelIndexRoute
+  '/_admin/admin/agent/overview/': typeof AdminAdminAgentOverviewIndexRoute
+  '/_admin/admin/agent/plugins/': typeof AdminAdminAgentPluginsIndexRoute
+  '/_admin/admin/agent/send-log/': typeof AdminAdminAgentSendLogIndexRoute
+  '/_admin/admin/agent/sessions/': typeof AdminAdminAgentSessionsIndexRoute
+  '/_admin/admin/agent/settings/': typeof AdminAdminAgentSettingsIndexRoute
+  '/_admin/admin/agent/tokens/': typeof AdminAdminAgentTokensIndexRoute
+  '/_admin/admin/agent/tools/': typeof AdminAdminAgentToolsIndexRoute
+  '/_admin/admin/agent/traces/': typeof AdminAdminAgentTracesIndexRoute
   '/_admin/orders/$id/print/': typeof AdminOrdersIdPrintIndexRoute
+  '/_admin/admin/agent/plugins/$name/': typeof AdminAdminAgentPluginsNameIndexRoute
+  '/_admin/admin/agent/plugins/$name/$page/': typeof AdminAdminAgentPluginsNamePageIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -275,20 +531,28 @@ export interface FileRouteTypes {
     | '/'
     | '/healthz'
     | '/finance'
+    | '/hub'
+    | '/agent/$'
     | '/api/$'
+    | '/connect/$'
+    | '/connectors/$'
+    | '/connectors/'
     | '/login/'
+    | '/admin/agent'
     | '/ask/'
     | '/cashier/'
     | '/crm/'
     | '/dashboard/'
     | '/finance/'
     | '/guide/'
+    | '/hub/'
     | '/patients/'
     | '/resources/'
     | '/schedule/'
     | '/services/'
     | '/studio/'
     | '/today/'
+    | '/admin/agent/'
     | '/admin/auth/'
     | '/dev/kit/'
     | '/finance/entries/'
@@ -296,14 +560,37 @@ export interface FileRouteTypes {
     | '/finance/payments/'
     | '/finance/periods/'
     | '/finance/rates/'
+    | '/hub/channels/'
+    | '/hub/inbox/'
+    | '/hub/misa/'
+    | '/hub/prescriptions/'
+    | '/hub/shipping/'
     | '/orders/$id/'
     | '/patients/$id/'
+    | '/admin/agent/cases/'
+    | '/admin/agent/chat/'
+    | '/admin/agent/connect/'
+    | '/admin/agent/model/'
+    | '/admin/agent/overview/'
+    | '/admin/agent/plugins/'
+    | '/admin/agent/send-log/'
+    | '/admin/agent/sessions/'
+    | '/admin/agent/settings/'
+    | '/admin/agent/tokens/'
+    | '/admin/agent/tools/'
+    | '/admin/agent/traces/'
     | '/orders/$id/print/'
+    | '/admin/agent/plugins/$name/'
+    | '/admin/agent/plugins/$name/$page/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/healthz'
+    | '/agent/$'
     | '/api/$'
+    | '/connect/$'
+    | '/connectors/$'
+    | '/connectors'
     | '/login'
     | '/ask'
     | '/cashier'
@@ -311,12 +598,14 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/finance'
     | '/guide'
+    | '/hub'
     | '/patients'
     | '/resources'
     | '/schedule'
     | '/services'
     | '/studio'
     | '/today'
+    | '/admin/agent'
     | '/admin/auth'
     | '/dev/kit'
     | '/finance/entries'
@@ -324,29 +613,56 @@ export interface FileRouteTypes {
     | '/finance/payments'
     | '/finance/periods'
     | '/finance/rates'
+    | '/hub/channels'
+    | '/hub/inbox'
+    | '/hub/misa'
+    | '/hub/prescriptions'
+    | '/hub/shipping'
     | '/orders/$id'
     | '/patients/$id'
+    | '/admin/agent/cases'
+    | '/admin/agent/chat'
+    | '/admin/agent/connect'
+    | '/admin/agent/model'
+    | '/admin/agent/overview'
+    | '/admin/agent/plugins'
+    | '/admin/agent/send-log'
+    | '/admin/agent/sessions'
+    | '/admin/agent/settings'
+    | '/admin/agent/tokens'
+    | '/admin/agent/tools'
+    | '/admin/agent/traces'
     | '/orders/$id/print'
+    | '/admin/agent/plugins/$name'
+    | '/admin/agent/plugins/$name/$page'
   id:
     | '__root__'
     | '/'
     | '/_admin'
     | '/healthz'
     | '/_admin/finance'
+    | '/_admin/hub'
+    | '/agent/$'
     | '/api/$'
+    | '/connect/$'
+    | '/connectors/$'
+    | '/connectors/'
     | '/login/'
+    | '/_admin/admin/agent'
     | '/_admin/ask/'
     | '/_admin/cashier/'
     | '/_admin/crm/'
     | '/_admin/dashboard/'
     | '/_admin/finance/'
     | '/_admin/guide/'
+    | '/_admin/hub/'
     | '/_admin/patients/'
     | '/_admin/resources/'
     | '/_admin/schedule/'
     | '/_admin/services/'
     | '/_admin/studio/'
     | '/_admin/today/'
+    | '/_admin/admin/agent/'
     | '/_admin/admin/auth/'
     | '/_admin/dev/kit/'
     | '/_admin/finance/entries/'
@@ -354,16 +670,39 @@ export interface FileRouteTypes {
     | '/_admin/finance/payments/'
     | '/_admin/finance/periods/'
     | '/_admin/finance/rates/'
+    | '/_admin/hub/channels/'
+    | '/_admin/hub/inbox/'
+    | '/_admin/hub/misa/'
+    | '/_admin/hub/prescriptions/'
+    | '/_admin/hub/shipping/'
     | '/_admin/orders/$id/'
     | '/_admin/patients/$id/'
+    | '/_admin/admin/agent/cases/'
+    | '/_admin/admin/agent/chat/'
+    | '/_admin/admin/agent/connect/'
+    | '/_admin/admin/agent/model/'
+    | '/_admin/admin/agent/overview/'
+    | '/_admin/admin/agent/plugins/'
+    | '/_admin/admin/agent/send-log/'
+    | '/_admin/admin/agent/sessions/'
+    | '/_admin/admin/agent/settings/'
+    | '/_admin/admin/agent/tokens/'
+    | '/_admin/admin/agent/tools/'
+    | '/_admin/admin/agent/traces/'
     | '/_admin/orders/$id/print/'
+    | '/_admin/admin/agent/plugins/$name/'
+    | '/_admin/admin/agent/plugins/$name/$page/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRouteRoute: typeof AdminRouteRouteWithChildren
   HealthzRoute: typeof HealthzRoute
+  AgentSplatRoute: typeof AgentSplatRoute
   ApiSplatRoute: typeof ApiSplatRoute
+  ConnectSplatRoute: typeof ConnectSplatRoute
+  ConnectorsSplatRoute: typeof ConnectorsSplatRoute
+  ConnectorsIndexRoute: typeof ConnectorsIndexRoute
   LoginIndexRoute: typeof LoginIndexRoute
 }
 
@@ -397,11 +736,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminFinanceRouteRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/_admin/hub': {
+      id: '/_admin/hub'
+      path: '/hub'
+      fullPath: '/hub'
+      preLoaderRoute: typeof AdminHubRouteRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/agent/$': {
+      id: '/agent/$'
+      path: '/agent/$'
+      fullPath: '/agent/$'
+      preLoaderRoute: typeof AgentSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/$': {
       id: '/api/$'
       path: '/api/$'
       fullPath: '/api/$'
       preLoaderRoute: typeof ApiSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connect/$': {
+      id: '/connect/$'
+      path: '/connect/$'
+      fullPath: '/connect/$'
+      preLoaderRoute: typeof ConnectSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connectors/': {
+      id: '/connectors/'
+      path: '/connectors'
+      fullPath: '/connectors/'
+      preLoaderRoute: typeof ConnectorsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connectors/$': {
+      id: '/connectors/$'
+      path: '/connectors/$'
+      fullPath: '/connectors/$'
+      preLoaderRoute: typeof ConnectorsSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login/': {
@@ -410,6 +784,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/login/'
       preLoaderRoute: typeof LoginIndexRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_admin/admin/agent': {
+      id: '/_admin/admin/agent'
+      path: '/admin/agent'
+      fullPath: '/admin/agent'
+      preLoaderRoute: typeof AdminAdminAgentRouteRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/_admin/ask/': {
       id: '/_admin/ask/'
@@ -453,6 +834,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminGuideIndexRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/_admin/hub/': {
+      id: '/_admin/hub/'
+      path: '/'
+      fullPath: '/hub/'
+      preLoaderRoute: typeof AdminHubIndexRouteImport
+      parentRoute: typeof AdminHubRouteRoute
+    }
     '/_admin/patients/': {
       id: '/_admin/patients/'
       path: '/patients'
@@ -494,6 +882,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/today/'
       preLoaderRoute: typeof AdminTodayIndexRouteImport
       parentRoute: typeof AdminRouteRoute
+    }
+    '/_admin/admin/agent/': {
+      id: '/_admin/admin/agent/'
+      path: '/'
+      fullPath: '/admin/agent/'
+      preLoaderRoute: typeof AdminAdminAgentIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
     }
     '/_admin/admin/auth/': {
       id: '/_admin/admin/auth/'
@@ -544,6 +939,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminFinanceRatesIndexRouteImport
       parentRoute: typeof AdminFinanceRouteRoute
     }
+    '/_admin/hub/channels/': {
+      id: '/_admin/hub/channels/'
+      path: '/channels'
+      fullPath: '/hub/channels/'
+      preLoaderRoute: typeof AdminHubChannelsIndexRouteImport
+      parentRoute: typeof AdminHubRouteRoute
+    }
+    '/_admin/hub/inbox/': {
+      id: '/_admin/hub/inbox/'
+      path: '/inbox'
+      fullPath: '/hub/inbox/'
+      preLoaderRoute: typeof AdminHubInboxIndexRouteImport
+      parentRoute: typeof AdminHubRouteRoute
+    }
+    '/_admin/hub/misa/': {
+      id: '/_admin/hub/misa/'
+      path: '/misa'
+      fullPath: '/hub/misa/'
+      preLoaderRoute: typeof AdminHubMisaIndexRouteImport
+      parentRoute: typeof AdminHubRouteRoute
+    }
+    '/_admin/hub/prescriptions/': {
+      id: '/_admin/hub/prescriptions/'
+      path: '/prescriptions'
+      fullPath: '/hub/prescriptions/'
+      preLoaderRoute: typeof AdminHubPrescriptionsIndexRouteImport
+      parentRoute: typeof AdminHubRouteRoute
+    }
+    '/_admin/hub/shipping/': {
+      id: '/_admin/hub/shipping/'
+      path: '/shipping'
+      fullPath: '/hub/shipping/'
+      preLoaderRoute: typeof AdminHubShippingIndexRouteImport
+      parentRoute: typeof AdminHubRouteRoute
+    }
     '/_admin/orders/$id/': {
       id: '/_admin/orders/$id/'
       path: '/orders/$id'
@@ -558,12 +988,110 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPatientsIdIndexRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/_admin/admin/agent/cases/': {
+      id: '/_admin/admin/agent/cases/'
+      path: '/cases'
+      fullPath: '/admin/agent/cases/'
+      preLoaderRoute: typeof AdminAdminAgentCasesIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
+    }
+    '/_admin/admin/agent/chat/': {
+      id: '/_admin/admin/agent/chat/'
+      path: '/chat'
+      fullPath: '/admin/agent/chat/'
+      preLoaderRoute: typeof AdminAdminAgentChatIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
+    }
+    '/_admin/admin/agent/connect/': {
+      id: '/_admin/admin/agent/connect/'
+      path: '/connect'
+      fullPath: '/admin/agent/connect/'
+      preLoaderRoute: typeof AdminAdminAgentConnectIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
+    }
+    '/_admin/admin/agent/model/': {
+      id: '/_admin/admin/agent/model/'
+      path: '/model'
+      fullPath: '/admin/agent/model/'
+      preLoaderRoute: typeof AdminAdminAgentModelIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
+    }
+    '/_admin/admin/agent/overview/': {
+      id: '/_admin/admin/agent/overview/'
+      path: '/overview'
+      fullPath: '/admin/agent/overview/'
+      preLoaderRoute: typeof AdminAdminAgentOverviewIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
+    }
+    '/_admin/admin/agent/plugins/': {
+      id: '/_admin/admin/agent/plugins/'
+      path: '/plugins'
+      fullPath: '/admin/agent/plugins/'
+      preLoaderRoute: typeof AdminAdminAgentPluginsIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
+    }
+    '/_admin/admin/agent/send-log/': {
+      id: '/_admin/admin/agent/send-log/'
+      path: '/send-log'
+      fullPath: '/admin/agent/send-log/'
+      preLoaderRoute: typeof AdminAdminAgentSendLogIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
+    }
+    '/_admin/admin/agent/sessions/': {
+      id: '/_admin/admin/agent/sessions/'
+      path: '/sessions'
+      fullPath: '/admin/agent/sessions/'
+      preLoaderRoute: typeof AdminAdminAgentSessionsIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
+    }
+    '/_admin/admin/agent/settings/': {
+      id: '/_admin/admin/agent/settings/'
+      path: '/settings'
+      fullPath: '/admin/agent/settings/'
+      preLoaderRoute: typeof AdminAdminAgentSettingsIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
+    }
+    '/_admin/admin/agent/tokens/': {
+      id: '/_admin/admin/agent/tokens/'
+      path: '/tokens'
+      fullPath: '/admin/agent/tokens/'
+      preLoaderRoute: typeof AdminAdminAgentTokensIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
+    }
+    '/_admin/admin/agent/tools/': {
+      id: '/_admin/admin/agent/tools/'
+      path: '/tools'
+      fullPath: '/admin/agent/tools/'
+      preLoaderRoute: typeof AdminAdminAgentToolsIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
+    }
+    '/_admin/admin/agent/traces/': {
+      id: '/_admin/admin/agent/traces/'
+      path: '/traces'
+      fullPath: '/admin/agent/traces/'
+      preLoaderRoute: typeof AdminAdminAgentTracesIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
+    }
     '/_admin/orders/$id/print/': {
       id: '/_admin/orders/$id/print/'
       path: '/orders/$id/print'
       fullPath: '/orders/$id/print/'
       preLoaderRoute: typeof AdminOrdersIdPrintIndexRouteImport
       parentRoute: typeof AdminRouteRoute
+    }
+    '/_admin/admin/agent/plugins/$name/': {
+      id: '/_admin/admin/agent/plugins/$name/'
+      path: '/plugins/$name'
+      fullPath: '/admin/agent/plugins/$name/'
+      preLoaderRoute: typeof AdminAdminAgentPluginsNameIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
+    }
+    '/_admin/admin/agent/plugins/$name/$page/': {
+      id: '/_admin/admin/agent/plugins/$name/$page/'
+      path: '/plugins/$name/$page'
+      fullPath: '/admin/agent/plugins/$name/$page/'
+      preLoaderRoute: typeof AdminAdminAgentPluginsNamePageIndexRouteImport
+      parentRoute: typeof AdminAdminAgentRouteRoute
     }
   }
 }
@@ -589,8 +1117,72 @@ const AdminFinanceRouteRouteChildren: AdminFinanceRouteRouteChildren = {
 const AdminFinanceRouteRouteWithChildren =
   AdminFinanceRouteRoute._addFileChildren(AdminFinanceRouteRouteChildren)
 
+interface AdminHubRouteRouteChildren {
+  AdminHubIndexRoute: typeof AdminHubIndexRoute
+  AdminHubChannelsIndexRoute: typeof AdminHubChannelsIndexRoute
+  AdminHubInboxIndexRoute: typeof AdminHubInboxIndexRoute
+  AdminHubMisaIndexRoute: typeof AdminHubMisaIndexRoute
+  AdminHubPrescriptionsIndexRoute: typeof AdminHubPrescriptionsIndexRoute
+  AdminHubShippingIndexRoute: typeof AdminHubShippingIndexRoute
+}
+
+const AdminHubRouteRouteChildren: AdminHubRouteRouteChildren = {
+  AdminHubIndexRoute: AdminHubIndexRoute,
+  AdminHubChannelsIndexRoute: AdminHubChannelsIndexRoute,
+  AdminHubInboxIndexRoute: AdminHubInboxIndexRoute,
+  AdminHubMisaIndexRoute: AdminHubMisaIndexRoute,
+  AdminHubPrescriptionsIndexRoute: AdminHubPrescriptionsIndexRoute,
+  AdminHubShippingIndexRoute: AdminHubShippingIndexRoute,
+}
+
+const AdminHubRouteRouteWithChildren = AdminHubRouteRoute._addFileChildren(
+  AdminHubRouteRouteChildren,
+)
+
+interface AdminAdminAgentRouteRouteChildren {
+  AdminAdminAgentIndexRoute: typeof AdminAdminAgentIndexRoute
+  AdminAdminAgentCasesIndexRoute: typeof AdminAdminAgentCasesIndexRoute
+  AdminAdminAgentChatIndexRoute: typeof AdminAdminAgentChatIndexRoute
+  AdminAdminAgentConnectIndexRoute: typeof AdminAdminAgentConnectIndexRoute
+  AdminAdminAgentModelIndexRoute: typeof AdminAdminAgentModelIndexRoute
+  AdminAdminAgentOverviewIndexRoute: typeof AdminAdminAgentOverviewIndexRoute
+  AdminAdminAgentPluginsIndexRoute: typeof AdminAdminAgentPluginsIndexRoute
+  AdminAdminAgentSendLogIndexRoute: typeof AdminAdminAgentSendLogIndexRoute
+  AdminAdminAgentSessionsIndexRoute: typeof AdminAdminAgentSessionsIndexRoute
+  AdminAdminAgentSettingsIndexRoute: typeof AdminAdminAgentSettingsIndexRoute
+  AdminAdminAgentTokensIndexRoute: typeof AdminAdminAgentTokensIndexRoute
+  AdminAdminAgentToolsIndexRoute: typeof AdminAdminAgentToolsIndexRoute
+  AdminAdminAgentTracesIndexRoute: typeof AdminAdminAgentTracesIndexRoute
+  AdminAdminAgentPluginsNameIndexRoute: typeof AdminAdminAgentPluginsNameIndexRoute
+  AdminAdminAgentPluginsNamePageIndexRoute: typeof AdminAdminAgentPluginsNamePageIndexRoute
+}
+
+const AdminAdminAgentRouteRouteChildren: AdminAdminAgentRouteRouteChildren = {
+  AdminAdminAgentIndexRoute: AdminAdminAgentIndexRoute,
+  AdminAdminAgentCasesIndexRoute: AdminAdminAgentCasesIndexRoute,
+  AdminAdminAgentChatIndexRoute: AdminAdminAgentChatIndexRoute,
+  AdminAdminAgentConnectIndexRoute: AdminAdminAgentConnectIndexRoute,
+  AdminAdminAgentModelIndexRoute: AdminAdminAgentModelIndexRoute,
+  AdminAdminAgentOverviewIndexRoute: AdminAdminAgentOverviewIndexRoute,
+  AdminAdminAgentPluginsIndexRoute: AdminAdminAgentPluginsIndexRoute,
+  AdminAdminAgentSendLogIndexRoute: AdminAdminAgentSendLogIndexRoute,
+  AdminAdminAgentSessionsIndexRoute: AdminAdminAgentSessionsIndexRoute,
+  AdminAdminAgentSettingsIndexRoute: AdminAdminAgentSettingsIndexRoute,
+  AdminAdminAgentTokensIndexRoute: AdminAdminAgentTokensIndexRoute,
+  AdminAdminAgentToolsIndexRoute: AdminAdminAgentToolsIndexRoute,
+  AdminAdminAgentTracesIndexRoute: AdminAdminAgentTracesIndexRoute,
+  AdminAdminAgentPluginsNameIndexRoute: AdminAdminAgentPluginsNameIndexRoute,
+  AdminAdminAgentPluginsNamePageIndexRoute:
+    AdminAdminAgentPluginsNamePageIndexRoute,
+}
+
+const AdminAdminAgentRouteRouteWithChildren =
+  AdminAdminAgentRouteRoute._addFileChildren(AdminAdminAgentRouteRouteChildren)
+
 interface AdminRouteRouteChildren {
   AdminFinanceRouteRoute: typeof AdminFinanceRouteRouteWithChildren
+  AdminHubRouteRoute: typeof AdminHubRouteRouteWithChildren
+  AdminAdminAgentRouteRoute: typeof AdminAdminAgentRouteRouteWithChildren
   AdminAskIndexRoute: typeof AdminAskIndexRoute
   AdminCashierIndexRoute: typeof AdminCashierIndexRoute
   AdminCrmIndexRoute: typeof AdminCrmIndexRoute
@@ -611,6 +1203,8 @@ interface AdminRouteRouteChildren {
 
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminFinanceRouteRoute: AdminFinanceRouteRouteWithChildren,
+  AdminHubRouteRoute: AdminHubRouteRouteWithChildren,
+  AdminAdminAgentRouteRoute: AdminAdminAgentRouteRouteWithChildren,
   AdminAskIndexRoute: AdminAskIndexRoute,
   AdminCashierIndexRoute: AdminCashierIndexRoute,
   AdminCrmIndexRoute: AdminCrmIndexRoute,
@@ -637,7 +1231,11 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRouteRoute: AdminRouteRouteWithChildren,
   HealthzRoute: HealthzRoute,
+  AgentSplatRoute: AgentSplatRoute,
   ApiSplatRoute: ApiSplatRoute,
+  ConnectSplatRoute: ConnectSplatRoute,
+  ConnectorsSplatRoute: ConnectorsSplatRoute,
+  ConnectorsIndexRoute: ConnectorsIndexRoute,
   LoginIndexRoute: LoginIndexRoute,
 }
 export const routeTree = rootRouteImport

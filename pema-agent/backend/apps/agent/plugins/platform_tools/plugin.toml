@@ -1,0 +1,5 @@
+name = "platform_tools"
+version = "0.1.0"
+description = "Cong cu GHTK (bao phi va tra don cho Le tan, tao/huy don), MISA va Don thuoc Quoc gia."
+api = 1
+runtime = "builtin"

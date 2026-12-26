@@ -28,7 +28,14 @@ pub fn build_router(state: CrmHttpState) -> Router {
         .merge(crm_feat_agent_gateway::router())
         .merge(crm_feat_orders::router())
         .merge(crm_feat_cskh::router())
-        .merge(crm_feat_finance::router());
+        .merge(crm_feat_finance::router())
+        .merge(crm_feat_hub_ghtk::router())
+        .merge(crm_feat_hub_ghtk::internal_write_router())
+        .merge(crm_feat_hub_misa::router())
+        .merge(crm_feat_hub_misa::internal_router())
+        .merge(crm_feat_hub_rx::router())
+        .merge(crm_feat_hub_rx::internal_router())
+        .merge(crm_feat_hub_social::router());
 
     Router::new()
         .merge(system_router())

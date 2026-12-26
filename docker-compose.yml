@@ -1,14 +1,19 @@
-# The Pema CRM stack (Rust API + Bun TanStack Start frontend) with ONE command, from the repo root:
+# The unified Pema stack (CRM Rust API + Agent core + Zalo and hub connectors + Squid egress + Bun TanStack Start frontend)
+# with ONE command, from the repo root:
 #
 #   docker compose up --build
 #
 # (`docker compose build` alone only builds the images; `up --build` builds and starts everything.)
 #
-#   http://localhost:3020   Pema CRM web (TanStack Start + Bun)  demo accounts: see the `seed` service
+#   http://localhost:3020   Pema unified web (CRM + Agent + Zalo dashboard; demo accounts: see the `seed` service)
 #   http://localhost:18020  Pema CRM API (Rust `pema-crm`, /healthz)
+#   http://localhost:18088  Pema Agent core (Rust `agent`, /health; loopback only)
+#   http://localhost:18089  Pema Zalo connector (Rust `zalo-connector`, /ready; loopback only)
+#   http://localhost:18090  Pema hub connectors (Rust `hub-server`: Pancake/Facebook, TikTok, /ready; loopback only)
 #
-# The stack (postgres, redis, migrate, api, frontend, seed) comes from pema-agent/infra: its compose file
-# plus docker-compose.local.yml, with the demo values of infra/.env.local-demo (local use only, ports on 127.0.0.1).
+# The stack (postgres, redis, migrate, api, agent-migrate, egress, agent, zalo, hub-migrate, hub-connectors, frontend,
+# seed) comes from pema-agent/infra: its compose file plus docker-compose.local.yml, with the demo values of infra/.env.local-demo
+# (local use only, every published port binds to 127.0.0.1).
 # Login (owner): admin@gmail.com / Admin@123, set in infra/.env.local-demo (PEMA_SEED_OWNER_EMAIL, PEMA_SEED_PASSWORD;
 # the shell wins; with the password empty a random one is printed once by `docker compose logs seed`).
 # Stop: `docker compose down` (add -v to also drop data; the seed only runs on an empty database).

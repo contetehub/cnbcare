@@ -5,6 +5,7 @@
 // session, there is no role picker: the owner alone flips between "Toàn phòng khám" and "Cá nhân" (`?scope=own`), a
 // doctor only ever has the personal one. The tabs only list the pages; the BE refuses every call of a role without
 // the permission.
+import { Link } from "@/lib/link";
 import { usePathname, useRouter, useSearchParams } from "@/lib/navigation";
 import { Suspense, useCallback, useMemo, useState, type ReactNode } from "react";
 
@@ -19,7 +20,7 @@ import {
   type FinanceScope,
 } from "@/lib/finance/finance-view";
 import { useSession } from "@/lib/session/session-context";
-import { Button } from "@/ui/button";
+import { Button, buttonClass } from "@/ui/button";
 import { Field, FIELD_BASE_CLASS } from "@/ui/field";
 import { PageHeading } from "@/ui/workspace";
 
@@ -107,6 +108,9 @@ function FinanceShell({ children }: { children: ReactNode }) {
               <Button variant="secondary" onClick={reload}>
                 Làm mới
               </Button>
+              <Link href="/hub/misa" className={buttonClass("secondary")}>
+                Kế toán MISA →
+              </Link>
             </>
           }
         />

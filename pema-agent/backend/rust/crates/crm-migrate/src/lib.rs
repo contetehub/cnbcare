@@ -34,6 +34,9 @@ pub const REV_0002_PATIENT_CHANNEL: &str = "0002_patient_channel";
 /// Revision identifier for `clinic.agent_event`.
 pub const REV_0003_AGENT_EVENT: &str = "0003_agent_event";
 
+/// Revision identifier for the native hub tables.
+pub const REV_0004_NATIVE_HUB: &str = "0004_native_hub";
+
 /// Embedded verbatim SQL for `0001_baseline`.
 pub const SQL_0001_BASELINE: &str = include_str!("../sql/0001_baseline.sql");
 
@@ -42,6 +45,9 @@ pub const SQL_0002_PATIENT_CHANNEL: &str = include_str!("../sql/0002_patient_cha
 
 /// Embedded SQL for `0003_agent_event`.
 pub const SQL_0003_AGENT_EVENT: &str = include_str!("../sql/0003_agent_event.sql");
+
+/// Embedded SQL for `0004_native_hub`.
+pub const SQL_0004_NATIVE_HUB: &str = include_str!("../sql/0004_native_hub.sql");
 
 /// Deterministic advisory lock key ("pemamigr") to serialize concurrent migration runs.
 const MIGRATION_ADVISORY_LOCK_ID: i64 = 0x7065_6d61_6d69_6772;
@@ -67,6 +73,11 @@ const MIGRATIONS: &[Migration] = &[
         revision: REV_0003_AGENT_EVENT,
         down_revision: Some(REV_0002_PATIENT_CHANNEL),
         sql: SQL_0003_AGENT_EVENT,
+    },
+    Migration {
+        revision: REV_0004_NATIVE_HUB,
+        down_revision: Some(REV_0003_AGENT_EVENT),
+        sql: SQL_0004_NATIVE_HUB,
     },
 ];
 
@@ -340,8 +351,8 @@ async fn revoke_temporary_public(tx: &mut Transaction<'_, Postgres>) -> Result<(
     Ok(())
 }
 
-/// Apply embedded migrations (`0001_baseline`, `0002_patient_channel`, `0003_agent_event`)
-/// idempotently, ensure the singleton clinic row exists, and verify fail-closed that
+/// Apply embedded migrations (`0001_baseline`, `0002_patient_channel`, `0003_agent_event`,
+/// `0004_native_hub`) idempotently, ensure the singleton clinic row exists, and verify fail-closed that
 /// `clinic.clinic` contains exactly one row (matching `clinic_id` if provided).
 ///
 /// Returns `(installed_clinic_id, installed_clinic_name)`.

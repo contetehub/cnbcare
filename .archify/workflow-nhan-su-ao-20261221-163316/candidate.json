@@ -1,0 +1,372 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Nhân sự ảo là plugin: khai role → kiểm lúc khởi động → chọn theo lượt",
+    "locale": "vi",
+    "quality_profile": "showcase",
+    "output": ".archify/workflow-nhan-su-ao-20261221-163316/nhan-su-ao.html"
+  },
+  "lanes": [
+    {
+      "id": "decl",
+      "label": "Khai báo (plugin, hồ sơ)"
+    },
+    {
+      "id": "host",
+      "label": "Host plugin"
+    },
+    {
+      "id": "boot",
+      "label": "Bảng nhân sự: role_table()"
+    },
+    {
+      "id": "fail",
+      "label": "Sai luật",
+      "variant": "exception"
+    },
+    {
+      "id": "turn",
+      "label": "Mỗi lượt: làn trả lời khách"
+    },
+    {
+      "id": "care",
+      "label": "Làn chủ động (ca)"
+    }
+  ],
+  "phases": [
+    {
+      "id": "p_decl",
+      "label": "Khai role",
+      "fromCol": 0,
+      "toCol": 1
+    },
+    {
+      "id": "p_check",
+      "label": "Kiểm lúc khởi động",
+      "fromCol": 2,
+      "toCol": 3,
+      "variant": "security"
+    },
+    {
+      "id": "p_pick",
+      "label": "Chọn theo lượt",
+      "fromCol": 4,
+      "toCol": 5,
+      "variant": "emphasis"
+    }
+  ],
+  "mainPath": [
+    "le_tan",
+    "host_load",
+    "gather",
+    "rule1",
+    "rules26",
+    "table",
+    "for_turn",
+    "reply_role"
+  ],
+  "nodes": [
+    {
+      "id": "le_tan",
+      "lane": "decl",
+      "col": 0,
+      "type": "backend",
+      "label": "Lễ tân · le_tan",
+      "sublabel": "làn khách, default",
+      "tag": "10 công cụ",
+      "explanation": "plugins-roles/src/le_tan.rs: register trả PluginBundle chỉ có role (title Lễ tân, channels rỗng, default = true, proactive = false, turn_graph = true, prompt rỗng). Công cụ (chủ quyết 21/12/2026, giữ memory): get_datetime, memory, web_search, web_fetch, kb_search, kb_read, scenario_search, skill_list, skill_view, skill_search. plugin.toml: requires = knowledge, skills, conversations, web. memory chỉ có trong known_tools khi hồ sơ bật [memory] enabled (agent-server/src/assembly.rs dòng 409–411)."
+    },
+    {
+      "id": "cham_soc",
+      "lane": "decl",
+      "col": 1,
+      "type": "backend",
+      "label": "Chăm sóc · follow_up",
+      "sublabel": "làn chủ động, default",
+      "tag": "5 công cụ",
+      "explanation": "plugins-care-jev/src/follow_up/mod.rs dòng 53–62: bundle.role = RoleSpec (title Chăm sóc, default = true, proactive = true, turn_graph = false). Công cụ: get_datetime, kb_search, kb_read, case_done, case_wait_until."
+    },
+    {
+      "id": "profile",
+      "lane": "decl",
+      "col": 4,
+      "type": "database",
+      "label": "agent.toml (rag)",
+      "sublabel": "require_roles = true",
+      "explanation": "backend/apps/agent/agents/rag/agent.toml dòng 13 (require_roles = true) và dòng 75 ([plugins] enabled có le_tan). Đọc qua settings.current_sync().profile.agent.require_roles ở agent-server/src/runtime.rs dòng 67. [memory] enabled = true (dòng 28–29) để memory có trong known_tools cho Lễ tân."
+    },
+    {
+      "id": "host_load",
+      "lane": "host",
+      "col": 1,
+      "type": "security",
+      "label": "Nạp plugin",
+      "sublabel": "check_shape",
+      "tag": "tầng 1",
+      "explanation": "runtime-cases-plugins/src/host.rs dòng 440–442 áp [plugins.<tên>.role] (apply_overrides); dòng 840–843 gọi RoleSpec::check_shape trong validate_candidate: title rỗng, tiền tố kênh sai ký tự, một tiền tố hay công cụ ghi hai lần. Luật ở agent-proto/src/roles.rs dòng 62–80."
+    },
+    {
+      "id": "gather",
+      "lane": "host",
+      "col": 2,
+      "type": "backend",
+      "label": "contributions()",
+      "sublabel": "gom RoleEntry",
+      "explanation": "runtime-cases-plugins/src/host.rs dòng 562–567: mỗi plugin đang nạp có role thì thêm RoleEntry vào Contributions.roles. Lõi chỉ đọc role như dữ liệu, không biết tên nhân sự nào (H1)."
+    },
+    {
+      "id": "registry",
+      "lane": "host",
+      "col": 3,
+      "type": "backend",
+      "label": "Registry công cụ",
+      "sublabel": "known_tool_names()",
+      "explanation": "agent-server/src/assembly.rs dòng 398: mọi tên công cụ registry có thể có, trước khi lọc công cụ quản trị viên tắt."
+    },
+    {
+      "id": "rule1",
+      "lane": "boot",
+      "col": 2,
+      "type": "security",
+      "label": "Luật 1 · missing_requires",
+      "sublabel": "requires đã bật?",
+      "explanation": "agent-server/src/runtime.rs dòng 52–62 (role_table) gọi host.missing_requires() (host.rs dòng 573–590): plugin nhân sự khai requires mà plugin đó chưa nạp thì lỗi \"nhân sự {plugin} cần plugin {req} đang bật\". role_table() chạy trong start() (runtime.rs dòng 666–676) và mỗi lần dựng lại snapshot (dòng 427)."
+    },
+    {
+      "id": "rules26",
+      "lane": "boot",
+      "col": 3,
+      "type": "security",
+      "label": "Luật 2–6 · check_roles",
+      "sublabel": "công cụ, tiền tố, default",
+      "tag": "tầng 2",
+      "explanation": "agent-proto/src/roles.rs dòng 127–201. 2: công cụ phải có trong known_tools. 3: hai nhân sự cùng làn không trùng hệt một tiền tố. 4: mỗi làn có nhân sự thì đúng một default. 5: default là tập con công cụ của mọi nhân sự khác cùng làn. 6: require_roles = true thì làn trả lời khách phải có nhân sự, và làn chủ động phải có khi có ca."
+    },
+    {
+      "id": "table",
+      "lane": "boot",
+      "col": 4,
+      "type": "backend",
+      "label": "RoleTable",
+      "sublabel": "lưu last_roles",
+      "explanation": "start() lưu bảng vào last_roles rồi live.rebuild() (agent-server/src/runtime.rs dòng 670–675); builder đặt LiveAgentSnapshot.roles (dòng 427–434, 460)."
+    },
+    {
+      "id": "plugin_off",
+      "lane": "fail",
+      "col": 1,
+      "type": "security",
+      "label": "Plugin không nạp",
+      "sublabel": "PluginError::load",
+      "explanation": "host.rs dòng 840–843 đổi lỗi check_shape thành PluginError::load. Plugin không có trong bảng; nếu nó là nhân sự bắt buộc thì luật 6 hoặc luật 1 của plugin khác sẽ chặn khởi động."
+    },
+    {
+      "id": "no_start",
+      "lane": "fail",
+      "col": 2,
+      "type": "security",
+      "label": "Agent không khởi động",
+      "sublabel": "start() Err, thoát 1",
+      "explanation": "agent-server/src/runtime.rs dòng 670–671: \"bảng nhân sự không hợp lệ: …\"; cli.rs dòng 431 in \"error: failed starting runtime\"."
+    },
+    {
+      "id": "keep_old",
+      "lane": "fail",
+      "col": 3,
+      "type": "security",
+      "label": "Giữ bảng cũ",
+      "sublabel": "warn!",
+      "explanation": "agent-server/src/runtime.rs dòng 427–445: builder gặp lỗi thì đọc last_roles; có bảng cũ thì ghi warn! và giữ nó. Danh sách cho phép chỉ thu hẹp, nên bảng cũ không mở thêm quyền."
+    },
+    {
+      "id": "ingress",
+      "lane": "turn",
+      "col": 3,
+      "type": "external",
+      "label": "Lượt vào",
+      "sublabel": "dispatcher / CLI",
+      "tag": "kênh do code gắn (L4)",
+      "explanation": "runtime-dispatch/src/dispatcher.rs dòng 1086 gọi snapshot.for_turn(&lead.channel, proactive) và ghi log role; CLI: agent-server/src/cli.rs dòng 1562 (lượt) và lệnh /prompt dùng cùng env. Model không có tham số nào chọn nhân sự."
+    },
+    {
+      "id": "for_turn",
+      "lane": "turn",
+      "col": 4,
+      "type": "backend",
+      "label": "for_turn(kênh, chủ động)",
+      "sublabel": "tiền tố dài nhất / default",
+      "explanation": "runtime-dispatch/src/live.rs dòng 86–120 và RoleTable::pick (agent-proto/src/roles.rs dòng 210–226): chỉ xét nhân sự cùng làn, tiền tố kênh dài nhất thắng, không ai khớp thì lấy default của làn. Bảng rỗng hoặc không chọn được thì trả như chế độ cũ."
+    },
+    {
+      "id": "reply_role",
+      "lane": "turn",
+      "col": 5,
+      "type": "frontend",
+      "label": "Lễ tân",
+      "sublabel": "10 công cụ, có turn_graph",
+      "explanation": "live.rs dòng 97–105: allowed_tools = role.tools; env.tool_names lọc theo role.tools, persona nối role.prompt (customer_env, dòng 77); turn_graph giữ vì role.turn_graph = true; extra_instructions rỗng. Có memory trong env.tool_names nên lời nhắc giữ hướng dẫn ghi chú."
+    },
+    {
+      "id": "care_role",
+      "lane": "care",
+      "col": 5,
+      "type": "frontend",
+      "label": "Chăm sóc",
+      "sublabel": "5 công cụ, không turn_graph",
+      "explanation": "live.rs dòng 106–119: allowed_tools = role.tools; env mượn của nhân sự trả lời cùng kênh (Lễ tân) để lời nhắc phiên không đổi vân tay (H9); turn_graph = None (H8); role.prompt khác rỗng thì vào extra_instructions."
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_le_tan",
+      "from": "le_tan",
+      "to": "host_load",
+      "label": "role",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_cham_soc",
+      "from": "cham_soc",
+      "to": "host_load",
+      "label": "role"
+    },
+    {
+      "id": "e_loaded",
+      "from": "host_load",
+      "to": "gather",
+      "label": "hợp lệ",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_shape_bad",
+      "from": "host_load",
+      "to": "plugin_off",
+      "label": "sai hình",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "e_role_table",
+      "from": "gather",
+      "to": "rule1",
+      "label": "role_table()",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_req_ok",
+      "from": "rule1",
+      "to": "rules26",
+      "label": "đủ",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_req_bad",
+      "from": "rule1",
+      "to": "no_start",
+      "label": "thiếu",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "e_known",
+      "from": "registry",
+      "to": "rules26",
+      "label": "known_tools"
+    },
+    {
+      "id": "e_require",
+      "from": "profile",
+      "to": "rules26",
+      "label": "require_roles",
+      "role": "branch"
+    },
+    {
+      "id": "e_valid",
+      "from": "rules26",
+      "to": "table",
+      "label": "hợp lệ",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_bad_boot",
+      "from": "rules26",
+      "to": "no_start",
+      "label": "sai lúc start()",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "e_bad_live",
+      "from": "rules26",
+      "to": "keep_old",
+      "label": "sai khi đang chạy",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "e_snapshot",
+      "from": "table",
+      "to": "for_turn",
+      "label": "snapshot.roles",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_old",
+      "from": "keep_old",
+      "to": "for_turn",
+      "label": "bảng cũ",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "e_turn",
+      "from": "ingress",
+      "to": "for_turn",
+      "label": "kênh, chủ động"
+    },
+    {
+      "id": "e_reply",
+      "from": "for_turn",
+      "to": "reply_role",
+      "label": "chủ động = false",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e_care",
+      "from": "for_turn",
+      "to": "care_role",
+      "label": "chủ động = true",
+      "role": "branch"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Hai nhân sự hiện có",
+      "items": [
+        "Lễ tân (le_tan), 10 công cụ: get_datetime, memory, web_search, web_fetch, kb_search, kb_read, scenario_search, skill_list, skill_view, skill_search",
+        "Chăm sóc (follow_up), 5 công cụ: get_datetime, kb_search, kb_read, case_done, case_wait_until",
+        "Cả hai không khai tiền tố kênh, nên mọi kênh (zalo*, qc-*, http, cli) ra default của làn"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "TurnSetup của một lượt",
+      "items": [
+        "allowed_tools: danh sách công cụ của nhân sự",
+        "env: tool_names lọc theo nhân sự, persona nối prompt",
+        "turn_graph: chỉ lượt khách, khi role.turn_graph = true",
+        "extra_instructions: prompt của nhân sự làn chủ động"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Nguồn",
+      "items": [
+        "Bản làm việc chưa commit trên nhánh feat/nhan-su-ao-plugin (gốc c5274a87); số dòng ghi trong phần giải thích của từng nút",
+        "Model không chọn được nhân sự (L4); lõi không biết tên nhân sự nào (H1, H10)"
+      ]
+    }
+  ]
+}

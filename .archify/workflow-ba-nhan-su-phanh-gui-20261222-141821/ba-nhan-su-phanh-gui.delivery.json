@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "19931040-c78f-4643-ae24-7adb89913a17",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "E:\\Desktop\\cnbcare\\.archify\\workflow-ba-nhan-su-phanh-gui-20261222-141821\\candidate.json",
+  "output": "E:\\Desktop\\cnbcare\\.archify\\workflow-ba-nhan-su-phanh-gui-20261222-141821\\ba-nhan-su-phanh-gui.html",
+  "specification": {
+    "sha256": "968c87bb9bfca98fd7aee95206a88b2edaa0310d5029d17c8d7eac7a96625baa",
+    "bytes": 19790
+  },
+  "artifact": {
+    "sha256": "78add3b27493d3be7a2949087f4eda8c05d147824c8de7d1a98814209d22453c",
+    "bytes": 989132
+  }
+}

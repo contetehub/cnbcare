@@ -24,6 +24,11 @@ crm-feat-agent-gateway = { path = "../crm-feat-agent-gateway" }
 crm-feat-orders = { path = "../crm-feat-orders" }
 crm-feat-cskh = { path = "../crm-feat-cskh" }
 crm-feat-finance = { path = "../crm-feat-finance" }
+crm-hub-types = { path = "../crm-hub-types" }
+crm-feat-hub-ghtk = { path = "../crm-feat-hub-ghtk" }
+crm-feat-hub-misa = { path = "../crm-feat-hub-misa" }
+crm-feat-hub-rx = { path = "../crm-feat-hub-rx" }
+crm-feat-hub-social = { path = "../crm-feat-hub-social" }
 axum.workspace = true
 tokio.workspace = true
 sqlx.workspace = true

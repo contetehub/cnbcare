@@ -15,13 +15,18 @@ import { IconGrid, IconHeart, IconUsers } from "@/components/admin/shared/dashbo
 import { IconClipboardCheck, IconUser } from "@/components/admin/shared/ops-icons";
 import type { Permission } from "@/lib/session/session-context";
 import {
+  IconAccounting,
   IconBanknote,
   IconBook,
   IconCalendar,
+  IconConnectors,
+  IconFileRx,
   IconImages,
+  IconInbox,
   IconReceipt,
   IconSparkles,
   IconStethoscope,
+  IconTruck,
 } from "@/ui/icons";
 
 export type IconFn = (p: SVGProps<SVGSVGElement> & { size?: number }) => ReactNode;
@@ -110,6 +115,45 @@ export const NAV_SECTIONS: NavSection[] = [
         label: "Tài chính & tiền thủ thuật",
         icon: IconBanknote,
         needs: ["finance.read", "finance.read_own"],
+      },
+    ],
+  },
+  // Not in the old sidebar: the PemaHub screens. No `/hub` alias on the inbox: `isItemActive` matches every path
+  // below an alias, so the inbox would light up together with each of its siblings.
+  {
+    title: "Kênh & Liên thông",
+    items: [
+      {
+        to: "/hub/inbox",
+        label: "Hộp thư đa kênh",
+        tabLabel: "Hộp thư",
+        icon: IconInbox,
+        needs: ["crm.task.read", "appointment.read", "patient.read"],
+        tab: true,
+      },
+      {
+        to: "/hub/channels",
+        label: "Kết nối kênh",
+        icon: IconConnectors,
+        needs: ["crm.task.read", "appointment.read", "admin.accounts", "admin.agents"],
+      },
+      {
+        to: "/hub/shipping",
+        label: "Vận chuyển & COD",
+        icon: IconTruck,
+        needs: ["order.read", "order.write", "finance.read"],
+      },
+      {
+        to: "/hub/prescriptions",
+        label: "Đơn thuốc Quốc gia",
+        icon: IconFileRx,
+        needs: ["session.read", "session.write", "patient.read_360"],
+      },
+      {
+        to: "/hub/misa",
+        label: "Kế toán MISA",
+        icon: IconAccounting,
+        needs: ["finance.read", "finance.write", "order.read"],
       },
     ],
   },

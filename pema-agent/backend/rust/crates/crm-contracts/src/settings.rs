@@ -15,6 +15,7 @@ pub const DEFAULT_CLINIC_NAME: &str = "Pema Clinic";
 pub const DEFAULT_DATABASE_URL: &str = "postgres://be_app@localhost:5432/pema";
 pub const DEFAULT_MIGRATION_DATABASE_URL: &str = "postgres://postgres@localhost:5432/pema";
 pub const DEFAULT_REDIS_URL: &str = "redis://localhost:6379/0";
+pub const DEFAULT_HUB_CONNECTOR_INTERNAL_URL: &str = "http://hub-connectors:8090";
 pub const DEFAULT_SESSION_ABSOLUTE_DAYS: u32 = 7;
 pub const MIN_SESSION_ABSOLUTE_DAYS: u32 = 1;
 pub const MAX_SESSION_ABSOLUTE_DAYS: u32 = 30;
@@ -62,6 +63,11 @@ pub struct Settings {
     pub agent_gateway_public_keys: Option<String>,
     pub agent_events_url: Option<String>,
 
+    // native hub ("Kênh & Liên thông"; `/api/v1/hub-internal/*` answers 404 while the key is None)
+    pub hub_internal_key: Option<String>,
+    pub hub_connector_internal_url: String,
+    pub hub_public_url: String,
+
     // background runners & retention (Decree 13/2023)
     pub crm_runner_interval_seconds: u64,
     pub retention_interval_seconds: u64,
@@ -95,6 +101,15 @@ impl fmt::Debug for Settings {
             .field("session_absolute_days", &self.session_absolute_days)
             .field("agent_gateway_public_keys", &self.agent_gateway_public_keys)
             .field("agent_events_url", &self.agent_events_url)
+            .field(
+                "hub_internal_key",
+                &self.hub_internal_key.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field(
+                "hub_connector_internal_url",
+                &self.hub_connector_internal_url,
+            )
+            .field("hub_public_url", &self.hub_public_url)
             .field(
                 "crm_runner_interval_seconds",
                 &self.crm_runner_interval_seconds,
@@ -135,6 +150,9 @@ impl Default for Settings {
             session_absolute_days: DEFAULT_SESSION_ABSOLUTE_DAYS,
             agent_gateway_public_keys: None,
             agent_events_url: None,
+            hub_internal_key: None,
+            hub_connector_internal_url: DEFAULT_HUB_CONNECTOR_INTERNAL_URL.to_string(),
+            hub_public_url: String::new(),
             crm_runner_interval_seconds: 900,
             retention_interval_seconds: 86_400,
             retention_batch_size: 500,
@@ -266,6 +284,20 @@ impl Settings {
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty());
 
+        let hub_internal_key = lookup("PEMA_HUB_INTERNAL_KEY")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+
+        // Both hub URLs are kept without a trailing slash, so callers append `/path`.
+        let hub_connector_internal_url = lookup("PEMA_HUB_CONNECTOR_INTERNAL_URL")
+            .map(|v| v.trim().trim_end_matches('/').to_string())
+            .filter(|v| !v.is_empty())
+            .unwrap_or(defaults.hub_connector_internal_url);
+
+        let hub_public_url = lookup("PEMA_HUB_PUBLIC_URL")
+            .map(|v| v.trim().trim_end_matches('/').to_string())
+            .unwrap_or(defaults.hub_public_url);
+
         let crm_runner_interval_seconds = match lookup("PEMA_CRM_RUNNER_INTERVAL_SECONDS") {
             Some(v) if !v.trim().is_empty() => {
                 parse_u64("PEMA_CRM_RUNNER_INTERVAL_SECONDS", &v)?
@@ -322,6 +354,9 @@ impl Settings {
             session_absolute_days,
             agent_gateway_public_keys,
             agent_events_url,
+            hub_internal_key,
+            hub_connector_internal_url,
+            hub_public_url,
             crm_runner_interval_seconds,
             retention_interval_seconds,
             retention_batch_size,

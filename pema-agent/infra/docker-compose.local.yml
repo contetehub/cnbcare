@@ -2,7 +2,10 @@
 # infra/docker-compose.yml on its own (make up, make up-app, make up-proxy) is unchanged.
 #
 #   - the frontend starts without a profile, so a plain `docker compose up --build` runs
-#     everything;
+#     everything (postgres, redis, migrate, api, agent-migrate, egress, agent, zalo, hub-migrate, hub-connectors,
+#     frontend, seed);
+#   - agent (18088) and zalo (18089) publish loopback ports only (127.0.0.1 by default, never 0.0.0.0);
+#     hub-connectors (18090) is always on 127.0.0.1;
 #   - `seed` is a one-shot (`pema-crm seed-demo`) that creates the fictional demo clinic (users of every role,
 #     patients, conversations).
 #     Login: PEMA_SEED_OWNER_EMAIL / PEMA_SEED_PASSWORD from infra/.env.local-demo (admin@gmail.com / Admin@123;
@@ -10,6 +13,11 @@
 #     `docker compose logs seed`. The other accounts keep manager@example.test, doctor.mai@example.test,
 #     cs.maianh@example.test, reception.lan@example.test, ... with the same password.
 #     A second run finds the data and changes nothing.
+#   - the connector keys issued on the Connectors page go in infra/.env.local (never committed): CONNECTOR_KEY (zalo),
+#     PANCAKE_CONNECTOR_KEY and TIKTOK_CONNECTOR_KEY (hub-connectors). `environment` wins over `env_file`, so the
+#     `!reset null` lines below drop the (empty) values of docker-compose.yml that would otherwise hide them;
+#   - the frontend and the agent call the CRM API by its alias `crm-api`, a name no other stack on this machine uses
+#     (`api` is common): the CRM session cookie can never reach another stack's API.
 #   - nothing restarts by itself: a container runs only after `docker compose up`, never when Docker starts with
 #     Windows (restart: "no"); `docker compose stop` ends it for good.
 services:
@@ -21,10 +29,58 @@ services:
 
   api:
     restart: "no"
+    networks:
+      default:
+        aliases:
+          - crm-api
+      edge:
+        aliases:
+          - crm-api
+
+  egress:
+    restart: "no"
+
+  agent:
+    restart: "no"
+    ports:
+      - "${PEMA_AGENT_BIND:-127.0.0.1}:${PEMA_AGENT_PORT:-18088}:8088"
+    environment:
+      HUB_API_INTERNAL_URL: http://crm-api:8000
+
+  zalo:
+    restart: "no"
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      CONNECTOR_KEY: !reset null
+    ports:
+      - "${PEMA_ZALO_BIND:-127.0.0.1}:${PEMA_ZALO_PORT:-18089}:8089"
+
+  hub-migrate:
+    restart: "no"
+
+  hub-connectors:
+    restart: "no"
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      PANCAKE_CONNECTOR_KEY: !reset null
+      TIKTOK_CONNECTOR_KEY: !reset null
+    ports:
+      - "127.0.0.1:${PEMA_HUB_CONNECTOR_PORT:-18090}:8090"
 
   frontend:
     profiles: !reset []
     restart: "no"
+    environment:
+      PEMA_API_INTERNAL_URL: ${PEMA_API_INTERNAL_URL:-http://crm-api:8000}
+    networks:
+      - default
+      - edge
+    ports:
+      - "100.65.130.95:${PEMA_FRONTEND_PORT:-3020}:3000"
 
   seed:
     extends:

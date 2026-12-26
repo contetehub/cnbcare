@@ -2,11 +2,13 @@
 # imports /etc/caddy/mode.caddy (the TLS mode: auto | internal | off, see infra/caddy/modes/ and infra/README.md).
 #
 # What is routed, and what never is:
-#   /api/v1/*   -> api:8000        (except the agent gateway, see below)
+#   /api/v1/*   -> api:8000        (except agent-gateway and hub-internal, see below; /api/v1/hub/webhooks/ghtk/* stays open)
 #   /healthz    -> api:8000
-#   everything else -> frontend:3000 (the TanStack Start dashboard)
-#   Postgres, Redis and the Zalo bridge are NOT routed and cannot be: Caddy is attached only to the `edge` network,
-#   where only api and frontend live. /docs, /openapi.json and every other API path fall to the frontend (404).
+#   /agent/*    -> frontend:3000   (13 MiB body ceiling for knowledge uploads, flush_interval -1 for chat SSE)
+#   everything else -> frontend:3000 (the TanStack Start dashboard, including /connectors/*)
+#   Postgres, Redis, agent, egress, the Zalo connector and hub-connectors are NOT routed and cannot be: Caddy is
+#   attached only to the `edge` network, where only api and frontend live. /docs, /openapi.json and every other API
+#   path fall to the frontend (404).
 #
 # Caddy is the only container that publishes 80/443. It overwrites X-Forwarded-For with the address it sees (no
 # trusted_proxies is configured: nothing sits in front of it), and the API believes that header only from this
@@ -39,10 +41,10 @@ import mode.caddy
 {$PEMA_PUBLIC_DOMAIN:localhost} {
 	import pema_tls
 
-	# Compression never touches the live-update stream: a gzip/zstd writer holds bytes back until a block is
-	# full, and the browser would see events late or in a lump. (/api/v1/events is a server-sent events stream:
-	# no body ceiling, no response timeout in this file, `flush_interval -1` in `to_api` pushes every write.)
-	@compressible not path /api/v1/events
+	# Compression never touches live-update or agent chat streams: a gzip/zstd writer holds bytes back until a block
+	# is full, and the browser would see events late or in a lump. (/api/v1/events and /agent/v1/chat* are server-sent
+	# events streams; `flush_interval -1` pushes every write.)
+	@compressible not path /api/v1/events /agent/v1/chat*
 	encode @compressible zstd gzip
 
 	header {
@@ -80,6 +82,12 @@ import mode.caddy
 		respond "Not found" 404
 	}
 
+	# Only hub-connectors calls hub-internal over the compose network; never reachable from outside.
+	# Public webhooks (e.g. /api/v1/hub/webhooks/ghtk/*) continue through `handle /api/v1/*`.
+	handle /api/v1/hub-internal/* {
+		respond "Not found" 404
+	}
+
 	# The photo upload sends raw bytes that the API cuts at MEDIA_MAX_BYTES (8 MiB): this ceiling only needs to be
 	# above it. Every other request body is small JSON and gets the API's own 4 MiB (BodyLimitMiddleware,
 	# MAX_BODY_BYTES); Caddy refuses a larger body with 413 before the API reads it. The photo handle is nested:
@@ -105,6 +113,19 @@ import mode.caddy
 
 	handle /healthz {
 		import to_api
+	}
+
+	# Agent API, UI and SSE chat streams proxied through the dashboard server; knowledge uploads allow up to
+	# 12 MiB (plugin knowledge: max_body_kb 12288), so the ceiling is 13 MiB.
+	handle /agent/* {
+		request_body {
+			max_size 13MiB
+		}
+		reverse_proxy frontend:3000 {
+			lb_try_duration 15s
+			lb_try_interval 250ms
+			flush_interval -1
+		}
 	}
 
 	handle {

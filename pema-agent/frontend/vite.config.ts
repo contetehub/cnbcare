@@ -14,9 +14,11 @@ const { version } = JSON.parse(
 };
 
 /**
- * The browser only ever talks to this origin. `/api/v1/**` and `/healthz` are server routes
- * (`src/routes/api/$.ts`, `src/routes/healthz.ts`) that read `PEMA_API_INTERNAL_URL` (or `PEMA_API_URL`)
- * on EVERY request, so one image runs against any API address, set when the container starts.
+ * The browser only ever talks to this origin. `/api/v1/**`, `/agent/**`, `/connectors/**`, `/connect/**`,
+ * and `/healthz` are server routes (`src/routes/{api,agent,connect,connectors}/$.ts`,
+ * `src/routes/connectors/index.ts`, `src/routes/healthz.ts`) that read their internal upstream URLs
+ * (`PEMA_API_INTERNAL_URL` / `PEMA_API_URL`, `CONTETE_AGENT_INTERNAL_URL`, connector URLs) on EVERY
+ * request, so one image runs against any service addresses, set when the container starts.
  * `bun run build` writes the production server to `.output/` (Nitro, preset bun): `bun .output/server/index.mjs`.
  */
 export default defineConfig({

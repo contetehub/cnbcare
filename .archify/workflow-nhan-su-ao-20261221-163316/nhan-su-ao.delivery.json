@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "3c4e77f4-0daf-40a4-8617-85f7236c42f9",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "E:\\Desktop\\cnbcare\\.archify\\workflow-nhan-su-ao-20261221-163316\\candidate.json",
+  "output": "E:\\Desktop\\cnbcare\\.archify\\workflow-nhan-su-ao-20261221-163316\\nhan-su-ao.html",
+  "specification": {
+    "sha256": "18cd11c77b862d6ac723dd514206283c6bb564dccdd5c6c372fa5fc41094bb95",
+    "bytes": 12869
+  },
+  "artifact": {
+    "sha256": "5fa47e08f1b03697c7ecf1f6dadacef12e5e741d43ccb9946559c600753be752",
+    "bytes": 974395
+  }
+}

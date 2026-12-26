@@ -1,0 +1,9 @@
+[package]
+name = "plugins-roles"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+agent-proto.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true

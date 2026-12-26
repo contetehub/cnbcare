@@ -1,0 +1,19 @@
+[package]
+name = "crm-feat-hub-rx"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+crm-auth-http = { path = "../crm-auth-http" }
+crm-contracts = { path = "../crm-contracts" }
+crm-db-core = { path = "../crm-db-core" }
+crm-domain = { path = "../crm-domain" }
+crm-hub-types = { path = "../crm-hub-types" }
+axum.workspace = true
+tokio.workspace = true
+sqlx.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+tracing.workspace = true

@@ -1,0 +1,6 @@
+name = "zalo_tools"
+version = "0.1.0"
+description = "Zalo tools (6: zalo_list_groups, zalo_get_group_messages, zalo_send_group_message, zalo_list_capabilities, zalo_call_api, zalo_recent_events) and their channel guard, for staff who work Zalo; needs the `connectors` plugin enabled. Not enabled for the `rag` receptionist."
+api = 1
+runtime = "builtin"
+requires = ["connectors"]

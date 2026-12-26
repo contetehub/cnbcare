@@ -1,0 +1,49 @@
+name = "skills"
+version = "0.1.0"
+description = "Skills, rules, multi-scope personas, role policies and reply drafts kept in the database: bound to the whole agent, a chat plugin, a channel, a contact role, or an individual contact, with version history and automatic persona cloning."
+api = 1
+runtime = "builtin"
+
+[ui]
+dir = "ui/dist"
+entry = "client.js"
+
+[migrations]
+dir = "migrations"
+prefix = "sk_"
+
+[user_config.index_chars]
+type = "integer"
+title = "Skills index size"
+description = "Most characters of the skills index a question carries; a longer list is cut and the agent is told to use skill_search."
+default = 6000
+
+[user_config.context_chars]
+type = "integer"
+title = "Rules and persona size"
+description = "Most characters of rules and persona text a question carries."
+default = 8000
+
+[user_config.refresh_s]
+type = "number"
+title = "Refresh"
+description = "Seconds between two readings of the items from the database (a change made here shows at once)."
+default = 60.0
+
+[user_config.agent_writes]
+type = "boolean"
+title = "Agent writes skills"
+description = "Give CNB Agent skill_write and skill_patch: what it writes is active at once, and an admin can archive it on the page. Off for an agent that talks to external contacts."
+default = false
+
+[user_config.auto_persona]
+type = "boolean"
+title = "Auto persona cloning"
+description = "Learn per-contact tone, pronouns and persona summaries from the owner's own replies and enforce role-based memory and autonomy policies."
+default = true
+
+[user_config.clone_min_own_messages]
+type = "integer"
+title = "Minimum own messages to clone"
+description = "Minimum number of owner messages sent to a contact before auto persona cloning builds or refreshes that contact's persona."
+default = 3

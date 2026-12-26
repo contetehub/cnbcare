@@ -1,0 +1,25 @@
+# Build context is pema-agent/. Keep it small and keep secrets out of the image.
+**/node_modules
+**/dist
+**/.local
+**/.env
+**/.env.*
+frontend
+kb-samples
+evals
+docs
+backend/**/tests
+.git
+.claude
+.agents
+.archify
+.idea
+.serena
+backend/rust
+backend/agent-rust/target
+**/target
+backend/packages
+backend/apps/agent/agent_app
+backend/apps/agent/plugin_kit
+backend/apps/agent/scripts
+connectors

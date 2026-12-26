@@ -1,0 +1,5 @@
+name = "delegation"
+version = "0.1.0"
+description = "Delegation tool: lets a virtual staff hand one task to another staff listed in its role and wait for the answer."
+api = 1
+runtime = "builtin"

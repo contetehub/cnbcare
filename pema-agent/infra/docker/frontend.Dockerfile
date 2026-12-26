@@ -17,6 +17,10 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 FROM oven/bun:1-alpine AS builder
 WORKDIR /app/frontend
 COPY --from=deps /app/frontend/node_modules ./node_modules
+# plugin and connector UI sources scanned during the frontend build
+COPY backend/apps/agent/plugins /app/backend/apps/agent/plugins
+COPY connectors/zalo/ui/src /app/connectors/zalo/ui/src
+COPY connectors/hub/ui/src /app/connectors/hub/ui/src
 # the OpenAPI file is the input of `bun run gen:types` (kept committed, so a build does not regenerate it)
 COPY frontend/ ./
 RUN mkdir -p public && bun run build

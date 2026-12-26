@@ -1,13 +1,16 @@
-# Pema CRM stack (pure Rust + Bun): postgres, redis, migrate, api, frontend. The agent is a separate product
-# (branch split/agent, stack name `contete-agent` on 172.29.80.0/24); the API keeps its gateway and event sender,
-# both off until their variables are set (see service api).
+# Pema unified stack (CRM Rust API + Agent core + Zalo connector + hub connectors (Pancake/Facebook, TikTok) + Squid
+# egress + Bun TanStack Start frontend):
+# postgres (DB `pema` for CRM role `be_app`, DB `cnb_agent` for agent role `agent_rt_app`, DB `pema_hub_conn` for role
+# `hub_conn_app`), redis, migrate, api, agent-migrate, egress, agent, zalo, hub-migrate, hub-connectors, frontend.
 # ONE STACK = ONE CLINIC (single tenant): its own postgres, redis, secrets, and domain. A second clinic is a second,
 # completely separate stack (other `name:`/-p project, other .env, other host ports, other volumes); see
 # infra/README.md "One system, one clinic".
 #
-#   default (no profile)  postgres, redis, migrate (one-shot), api
-#   profile frontend      TanStack Start dashboard (Nitro server run by bun; it forwards /api/v1 to PEMA_API_INTERNAL_URL, read at
-#                         RUNTIME, so one image serves any API address).
+#   default (no profile)  postgres, redis, migrate (one-shot), api, agent-migrate (one-shot), egress, agent, zalo,
+#                         hub-migrate (one-shot), hub-connectors
+#   profile frontend      TanStack Start dashboard (Nitro server run by bun; forwards /api/v1 to PEMA_API_INTERNAL_URL,
+#                         /agent/* to PEMA_AGENT_INTERNAL_URL and /connectors/<name>/* to PEMA_CONNECTOR_URLS, all read
+#                         at RUNTIME, so one image serves any internal address).
 #   profile proxy         Caddy reverse proxy (TLS, security headers) plus the dashboard behind it. The only service
 #                         that publishes 80/443. Run it with the override file docker-compose.proxy.yml, which turns
 #                         the loopback ports of api and frontend into `expose` (see infra/README.md, "Reverse proxy").
@@ -28,6 +31,18 @@ name: pema-crm
 x-backend-build: &backend-build
   context: ..
   dockerfile: infra/docker/api.Dockerfile
+
+x-agent-build: &agent-build
+  context: ..
+  dockerfile: infra/docker/agent.Dockerfile
+
+x-egress-build: &egress-build
+  context: ..
+  dockerfile: infra/docker/egress.Dockerfile
+
+x-hub-build: &hub-build
+  context: ../connectors/hub
+  dockerfile: Dockerfile
 
 # Variables read by the Rust `pema-crm` binary (prefix PEMA_). Inside the compose network the hosts are service
 # names, so the URLs are composed here from the passwords in .env, not copied from it.
@@ -147,6 +162,8 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+      egress:
+        condition: service_started
     environment:
       <<: [*backend-env, *api-database, *retention-common-env, *retention-clinic-env]
       # Hard ceiling of a dashboard session counted from the login (1-30 days; out of range refuses to start).
@@ -165,6 +182,15 @@ services:
       # Where the API sends what changed in the visits of the people the agent chats with (signed with the API's
       # own key; the agent checks it with the public JWKS). Empty: no event is written and no worker runs.
       PEMA_AGENT_EVENTS_URL: ${PEMA_AGENT_EVENTS_URL:-}
+      # Hub (channels, shipping, prescriptions, accounting). The internal key is shared by api, agent and hub-connectors
+      # only; it never reaches the browser or the frontend. PEMA_HUB_PUBLIC_URL: public address of the hub (optional).
+      PEMA_HUB_INTERNAL_KEY: ${PEMA_HUB_INTERNAL_KEY:-}
+      PEMA_HUB_CONNECTOR_INTERNAL_URL: http://hub-connectors:8090
+      PEMA_HUB_PUBLIC_URL: ${PEMA_HUB_PUBLIC_URL:-}
+      # Outbound calls go through the egress proxy; the services of this stack are reached directly.
+      HTTPS_PROXY: http://egress:3128
+      HTTP_PROXY: http://egress:3128
+      NO_PROXY: localhost,127.0.0.1,postgres,redis,api,crm-api,frontend,agent,zalo,hub-connectors
     networks:
       - default
       - edge
@@ -180,6 +206,177 @@ services:
       retries: 6
       start_period: 15s
 
+  # One-shot: bootstrap the agent's separate database (`cnb_agent`) and runtime role (`agent_rt_app`, L1 isolation
+  # from CRM `pema` / `be_app`), then apply agent plugin migrations.
+  agent-migrate:
+    build: *agent-build
+    image: pema-agent-core:${PEMA_IMAGE_TAG:-local}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      AGENT_MIGRATION_DATABASE_URL: postgresql://postgres:${PEMA_PG_SUPERUSER_PASSWORD:?set it in infra/.env}@postgres:5432/cnb_agent
+      AGENT_RT_APP_PASSWORD: ${PEMA_AGENT_RT_APP_PASSWORD:?set it in infra/.env}
+    command: ["sh", "-c", "agent db bootstrap-role && agent db migrate-plugins"]
+
+  # Outbound HTTP(S) egress proxy (Squid) for api, agent, zalo and hub-connectors. Internal only (`default` network).
+  egress:
+    build: *egress-build
+    image: pema-agent-egress:${PEMA_IMAGE_TAG:-local}
+    restart: unless-stopped
+    expose:
+      - "3128"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+      - /var/run/squid:size=1m
+      - /var/log/squid:size=1m
+      - /var/spool/squid:size=1m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  # Agent core (profile agents/rag). Runs on the `default` network so it reaches postgres (DB `cnb_agent` as role
+  # `agent_rt_app`), api (for JWKS SSO), egress, zalo and frontend, while staying unreachable from Caddy on `edge`.
+  agent:
+    build: *agent-build
+    image: pema-agent-core:${PEMA_IMAGE_TAG:-local}
+    restart: unless-stopped
+    depends_on:
+      agent-migrate:
+        condition: service_completed_successfully
+      egress:
+        condition: service_started
+    environment:
+      AGENT_DATABASE_URL: postgresql://agent_rt_app:${PEMA_AGENT_RT_APP_PASSWORD:?set it in infra/.env}@postgres:5432/cnb_agent
+      HTTPS_PROXY: http://egress:3128
+      HTTP_PROXY: http://egress:3128
+      # `crm-api` is the alias of `api` in docker-compose.local.yml: without it here those calls would go to egress.
+      NO_PROXY: localhost,127.0.0.1,postgres,redis,api,crm-api,frontend,agent,zalo,hub-connectors
+      # Internal hub API of the CRM (same key as `api`).
+      HUB_API_INTERNAL_URL: http://api:8000
+      PEMA_HUB_INTERNAL_KEY: ${PEMA_HUB_INTERNAL_KEY:-}
+    command: ["agent", "serve", "--profile", "agents/rag", "--home", "/data", "--host", "0.0.0.0", "--port", "8088"]
+    expose:
+      - "8088"
+    volumes:
+      - agent-home:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "agent", "healthcheck", "--url", "http://127.0.0.1:8088/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  # Zalo connector service (`connectors/zalo`). Talks to `agent` via the connector protocol; internal only.
+  zalo:
+    build:
+      context: ../connectors/zalo
+      dockerfile: Dockerfile
+    image: pema-zalo-connector:${PEMA_IMAGE_TAG:-local}
+    restart: unless-stopped
+    depends_on:
+      egress:
+        condition: service_started
+    environment:
+      AGENT_URL: http://agent:8088
+      CALLBACK_URL: http://zalo:8089
+      CONNECTOR_NAME: zalo
+      CONNECTOR_KEY: ${ZALO_CONNECTOR_KEY:-}
+      ZALO_SECRET_KEY: ${PEMA_ZALO_SECRET_KEY:?set it in infra/.env}
+      PUBLIC_URL: ${ZALO_PUBLIC_URL:-}
+      HTTPS_PROXY: http://egress:3128
+      HTTP_PROXY: http://egress:3128
+      NO_PROXY: localhost,127.0.0.1,agent,zalo,postgres,redis,api,frontend
+    expose:
+      - "8089"
+    volumes:
+      - zalo-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "zalo-connector", "healthcheck", "--url", "http://127.0.0.1:8089/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  # One-shot: create the hub connectors' own database (`pema_hub_conn`) and runtime role (`hub_conn_app`), then apply
+  # their migrations. Connects to the maintenance database `postgres` because the target database may not exist yet.
+  hub-migrate:
+    build: *hub-build
+    image: pema-hub-connectors:${PEMA_IMAGE_TAG:-local}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      HUB_MIGRATION_DATABASE_URL: postgresql://postgres:${PEMA_PG_SUPERUSER_PASSWORD:?set it in infra/.env}@postgres:5432/postgres
+      HUB_CONN_APP_PASSWORD: ${PEMA_HUB_CONN_APP_PASSWORD:-pema_hub_conn_local_pw_change_me}
+    command: ["hub-server", "migrate"]
+
+  # Hub connectors (`connectors/hub`): Pancake/Facebook and TikTok channels in one service. Talks to `agent` via the
+  # connector protocol and to the platforms through `egress`; internal only (`default` network, never on `edge`).
+  # The keys have no built-in default on purpose: empty here means not configured.
+  hub-connectors:
+    build: *hub-build
+    image: pema-hub-connectors:${PEMA_IMAGE_TAG:-local}
+    restart: unless-stopped
+    depends_on:
+      hub-migrate:
+        condition: service_completed_successfully
+      egress:
+        condition: service_started
+    environment:
+      HUB_DATABASE_URL: postgresql://hub_conn_app:${PEMA_HUB_CONN_APP_PASSWORD:-pema_hub_conn_local_pw_change_me}@postgres:5432/pema_hub_conn
+      # Seals the platform tokens (64 hex characters).
+      HUB_SECRET_KEY: ${PEMA_HUB_SECRET_KEY:-}
+      # Shared with `api` and `agent`.
+      PEMA_HUB_INTERNAL_KEY: ${PEMA_HUB_INTERNAL_KEY:-}
+      AGENT_URL: http://agent:8088
+      CALLBACK_URL: http://hub-connectors:8090
+      # One key per connector, issued by the agent on the Connectors page.
+      PANCAKE_CONNECTOR_KEY: ${PANCAKE_CONNECTOR_KEY:-}
+      TIKTOK_CONNECTOR_KEY: ${TIKTOK_CONNECTOR_KEY:-}
+      HTTPS_PROXY: http://egress:3128
+      HTTP_PROXY: http://egress:3128
+      NO_PROXY: localhost,127.0.0.1,postgres,redis,api,crm-api,frontend,agent,zalo,hub-connectors
+    expose:
+      - "8090"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "hub-server", "healthcheck", "--url", "http://127.0.0.1:8090/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
   frontend:
     profiles: ["frontend", "app", "proxy"]
     build:
@@ -190,12 +387,16 @@ services:
     depends_on:
       api:
         condition: service_healthy
+      agent:
+        condition: service_healthy
     environment:
       HOSTNAME: 0.0.0.0
       PORT: "3000"
-      # Where the dashboard server forwards /api/v1 and /healthz. Read on every request (route handler), not at
-      # build time: change it here and `docker compose up -d frontend`, no rebuild.
+      # Where the dashboard server forwards /api/v1, /healthz, /agent/* and /connectors/<name>/*. Read on every
+      # request (route handler), not at build time: change it here and `docker compose up -d frontend`, no rebuild.
       PEMA_API_INTERNAL_URL: ${PEMA_API_INTERNAL_URL:-http://api:8000}
+      PEMA_AGENT_INTERNAL_URL: ${PEMA_AGENT_INTERNAL_URL:-http://agent:8088}
+      PEMA_CONNECTOR_URLS: ${PEMA_CONNECTOR_URLS:-zalo=http://zalo:8089,pancake=http://hub-connectors:8090/pancake,tiktok=http://hub-connectors:8090/tiktok}
     networks:
       - default
       - edge
@@ -320,6 +521,10 @@ volumes:
   pg-data:
   redis-data:
   pema-data:
+  agent-home:
+  zalo-data:
+  # Mounted by no service any more (links kept by the former PemaHub bridge); declared so the old data stays.
+  pemahub-bridge-data:
   caddy-data:
   caddy-config:
   # ollama-models:  # TẠM TẮT LLM LOCAL (2026-10-02)

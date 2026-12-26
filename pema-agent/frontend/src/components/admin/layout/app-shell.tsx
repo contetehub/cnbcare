@@ -23,6 +23,7 @@ import { AppShell as ShellLayout } from "@/ui/app-shell";
 import { Sidebar } from "@/ui/sidebar";
 import { TopBar } from "@/ui/top-bar";
 
+import { ZaloAgentBubble } from "@/components/agent/zalo-agent-bubble";
 import { MobileTabBar } from "./mobile-tab-bar";
 
 type Me = { user: UserSummary; permissions: Permission[] };
@@ -134,6 +135,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         {children}
       </ShellFrame>
+      {allows(["admin.agents"]) && <ZaloAgentBubble />}
     </SessionProvider>
   );
 }

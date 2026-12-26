@@ -1,0 +1,33 @@
+[package]
+name = "plugins-auth-conn"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+agent-proto.workspace = true
+core-context.workspace = true
+runtime-store.workspace = true
+secret-cipher.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+bytes.workspace = true
+base64.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+hex.workspace = true
+hmac.workspace = true
+jsonwebtoken.workspace = true
+qrcode.workspace = true
+rand.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+scrypt.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true

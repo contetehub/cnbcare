@@ -17,4 +17,8 @@ services:
 
   frontend:
     environment:
-      PEMA_API_INTERNAL_URL: ${PEMA_API_INTERNAL_URL:-http://api:8000}
+      # PEMA_API_INTERNAL_URL is deliberately NOT set here: it would win over `http://crm-api:8000` of
+      # docker-compose.local.yml, and on pema_vttech_bridge the name `api` can be VTTech's API (it would get the CRM
+      # session cookie). The default of docker-compose.yml (`http://api:8000`) applies when that file is not loaded.
+      PEMA_AGENT_INTERNAL_URL: ${PEMA_AGENT_INTERNAL_URL:-http://agent:8088}
+      PEMA_CONNECTOR_URLS: ${PEMA_CONNECTOR_URLS:-zalo=http://zalo:8089}

@@ -1,0 +1,7 @@
+# Build context is pema-agent/. The egress image needs only its config.
+*
+!infra
+infra/*
+!infra/egress
+infra/egress/*
+!infra/egress/squid.conf
